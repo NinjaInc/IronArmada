@@ -214,7 +214,7 @@ class BotService
      *
      * @throws Throwable
      */
-    public function takeTurn(User $bot): void
+    public function takeTurn(User $bot, bool $force = false): void
     {
         $personality = in_array($bot->bot_personality, self::PERSONALITIES, true) ? $bot->bot_personality : 'balanced';
         $difficulty = self::DIFFICULTIES[$bot->bot_difficulty] ?? self::DIFFICULTIES[2];
@@ -223,7 +223,7 @@ class BotService
 
         // Pirates do not build an economy, they only raid (with strict protection rules for players).
         if ($personality === 'pirate') {
-            app(PirateService::class)->takeTurn($bot, $player);
+            app(PirateService::class)->takeTurn($bot, $player, $force);
             $this->considerAuction($bot);
             return;
         }
@@ -250,7 +250,7 @@ class BotService
         }
 
         // Fleet actions (colonising, raiding) once the economy has been looked after.
-        app(BotFleetService::class)->takeTurn($bot, $player, $personality);
+        app(BotFleetService::class)->takeTurn($bot, $player, $personality, $force);
 
         $this->considerAuction($bot);
     }

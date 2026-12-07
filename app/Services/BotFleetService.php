@@ -3,6 +3,7 @@
 namespace OGame\Services;
 
 use Exception;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Log;
 use OGame\Factories\PlanetServiceFactory;
 use OGame\Factories\PlayerServiceFactory;
@@ -26,7 +27,7 @@ use Throwable;
  *    is at least twice as strong as the target's ships + defence;
  *  - raiding real players is OFF by default (setting "bots_raid_players"); when enabled the same
  *    protection rules as pirate raids apply (minimum points, account age, cooldown, no admins);
- *  - one raid at a time per bot and a per-target cooldown.
+ *  - one raid at a time per bot and a per-target cooldown with random jitter so attacks don't lockstep.
  */
 class BotFleetService
 {
@@ -36,7 +37,14 @@ class BotFleetService
     /** Own attack fleet must be worth at least this many times the target's military + defence value. */
     private const MIN_STRENGTH_RATIO = 2.0;
 
+    /** Minimum per-target cooldown (seconds) for bot-vs-bot raids. */
     private const TARGET_COOLDOWN_SECONDS = 6 * 3600;
+
+    /** Maximum extra random cooldown (seconds) added per bot target on top of TARGET_COOLDOWN_SECONDS. */
+    private const TARGET_COOLDOWN_JITTER_SECONDS = 6 * 3600;
+
+    /** Chance (%) a raider bot attempts a raid on an eligible turn. */
+    private const RAID_CHANCE_PERCENT = 15;
 
     /** How far (in systems) a bot looks for a free colony slot around its home system. */
     private const COLONY_SEARCH_RADIUS = 12;
@@ -68,7 +76,7 @@ class BotFleetService
     /**
      * One fleet decision for a bot. Safe to call every turn: it does at most one thing.
      */
-    public function takeTurn(User $bot, PlayerService $player, string $personality): void
+    public function takeTurn(User $bot, PlayerService $player, string $personality, bool $force = false): void
     {
         try {
             $home = null;
@@ -91,7 +99,7 @@ class BotFleetService
             }
 
             if ($personality === 'raider' && $this->raidEnabled()) {
-                $this->tryRaid($bot, $player, $home);
+                $this->tryRaid($bot, $player, $home, $force);
             }
         } catch (Throwable $e) {
             Log::info('Bot fleet turn failed for bot ' . $bot->id . ': ' . $e->getMessage());
@@ -182,9 +190,12 @@ class BotFleetService
     /**
      * Raid a clearly weaker target with the ships already on the bot's home planet.
      */
-    private function tryRaid(User $bot, PlayerService $player, PlanetService $home): void
+    private function tryRaid(User $bot, PlayerService $player, PlanetService $home, bool $force = false): void
     {
         if (FleetMission::where('user_id', $bot->id)->where('mission_type', 1)->where('processed', 0)->exists()) {
+            return;
+        }
+        if (!$force && random_int(1, 100) > self::RAID_CHANCE_PERCENT) {
             return;
         }
 
@@ -198,7 +209,7 @@ class BotFleetService
             return;
         }
 
-        $target = $this->pickTarget($bot, $home);
+        $target = $this->pickTarget($bot, $home, $force);
         if ($target === null) {
             return;
         }
@@ -215,15 +226,21 @@ class BotFleetService
      * Another bot's planet in the same galaxy that has not been raided by this bot recently.
      * Real players are only considered when the admin switched that on.
      */
-    private function pickTarget(User $bot, PlanetService $home): PlanetService|null
+    private function pickTarget(User $bot, PlanetService $home, bool $force = false): PlanetService|null
     {
-        if ($this->raidPlayersEnabled() && $this->pirateService->isEnabled() && random_int(1, 4) === 1) {
+        if (
+            $this->raidPlayersEnabled()
+            && $this->pirateService->isEnabled()
+            && ($force || $this->pirateService->isRaidWindowOpen())
+            && random_int(1, 4) === 1
+        ) {
             $planet = $this->pirateService->pickTarget();
             if ($planet !== null) {
                 return $planet;
             }
         }
 
+        $now = (int)Date::now()->timestamp;
         $candidates = User::where('is_bot', true)
             ->where('id', '!=', $bot->id)
             ->where(function ($query) {
@@ -247,19 +264,34 @@ class BotFleetService
 
             $planet = $planets[array_rand($planets)];
 
-            $recentlyRaided = FleetMission::where('user_id', $bot->id)
+            $lastRaid = FleetMission::where('user_id', $bot->id)
                 ->where('mission_type', 1)
                 ->where('planet_id_to', $planet->getPlanetId())
-                ->where('time_departure', '>=', time() - self::TARGET_COOLDOWN_SECONDS)
-                ->exists();
-            if ($recentlyRaided) {
-                continue;
+                ->whereNull('parent_id')
+                ->orderByDesc('time_departure')
+                ->first(['id', 'time_departure']);
+            if ($lastRaid !== null) {
+                $cooldownSeconds = $this->computeBotTargetCooldownSeconds($lastRaid->id);
+                if ($lastRaid->time_departure >= $now - $cooldownSeconds) {
+                    continue;
+                }
             }
 
             return $planet;
         }
 
         return null;
+    }
+
+    /**
+     * Effective cooldown for a bot-vs-bot raid target: base cooldown plus stable per-mission jitter.
+     */
+    private function computeBotTargetCooldownSeconds(int $lastMissionId): int
+    {
+        $hashInt = intval(substr(hash('sha256', 'bot-cooldown:' . $lastMissionId), 0, 7), 16);
+        $jitter = $hashInt % (self::TARGET_COOLDOWN_JITTER_SECONDS + 1);
+
+        return self::TARGET_COOLDOWN_SECONDS + $jitter;
     }
 
     private function unitValue(UnitCollection $units): float

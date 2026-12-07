@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Support\Facades\Date;
 use OGame\GameObjects\Models\Units\UnitCollection;
 use OGame\Models\FleetMission;
 use OGame\Models\Highscore;
+use OGame\Models\Planet;
 use OGame\Models\User;
 use OGame\Services\BotService;
 use OGame\Services\PirateService;
@@ -41,7 +43,7 @@ class PirateTest extends IsolatedAccountTestCase
     private function makeCurrentUserEligible(): User
     {
         $user = User::findOrFail($this->currentUserId);
-        $user->created_at = now()->subDays(30);
+        $user->created_at = Date::now()->subDays(30);
         $user->save();
 
         Highscore::updateOrCreate(['player_id' => $user->id], ['general' => 50000]);
@@ -65,7 +67,7 @@ class PirateTest extends IsolatedAccountTestCase
     public function testNewAccountIsProtected(): void
     {
         $user = $this->makeCurrentUserEligible();
-        $user->created_at = now()->subDay();
+        $user->created_at = Date::now()->subDay();
         $user->save();
 
         $this->assertCurrentPlanetNotTargeted();
@@ -97,13 +99,11 @@ class PirateTest extends IsolatedAccountTestCase
     }
 
     /**
-     * A player that was just raided is left alone for the cooldown period.
+     * A player that was just raided is left alone for the cooldown period, and the next global
+     * raid window is pushed randomly into the future.
      */
     public function testPirateRaidIsRecordedAndPlayerGetsCooldown(): void
     {
-        // IsolatedAccountTestCase freezes the clock at 2024-01-01, but the cooldown query in PirateService
-        // compares mission departure times against the real time(). Use the real clock for this test so
-        // the raid that was just dispatched falls inside the cooldown window, as it does in production.
         $this->travelBack();
 
         $this->makeCurrentUserEligible();
@@ -111,9 +111,13 @@ class PirateTest extends IsolatedAccountTestCase
         $pirate->bot_next_action_at = time() - 10;
         $pirate->save();
 
-        // Disable the daily cap interplay by making sure raids are allowed.
-        app(SettingsService::class)->set('pirates_max_raids_per_day', 100);
+        // Make this test deterministic: 100% raid chance, open spacing window, high daily cap.
+        $settings = app(SettingsService::class);
+        $settings->set('pirates_max_raids_per_day', 100);
+        $settings->set('pirates_raid_chance_percent', 100);
+        $settings->set(PirateService::NEXT_RAID_AT_KEY, 0);
 
+        $before = (int)Date::now()->timestamp;
         $acted = app(BotService::class)->runDueBots();
         $this->assertSame(1, $acted);
 
@@ -122,7 +126,117 @@ class PirateTest extends IsolatedAccountTestCase
         $raided = FleetMission::where('user_id', $pirate->id)->where('mission_type', 1)->exists();
         if ($raided) {
             $this->assertCurrentPlanetNotTargeted();
+            $this->assertGreaterThan($before, (int)$settings->get(PirateService::NEXT_RAID_AT_KEY, 0));
         }
+    }
+
+    /**
+     * With raid chance set to 0%, scheduled turns do not dispatch raids, while a forced admin turn
+     * still bypasses the random gate.
+     */
+    public function testZeroRaidChanceSkipsScheduledRaidButForceBypassesIt(): void
+    {
+        $this->travelBack();
+
+        $this->makeCurrentUserEligible();
+        $pirate = app(BotService::class)->createBot('pirate', 2);
+        $pirate->bot_next_action_at = time() - 10;
+        $pirate->save();
+
+        $settings = app(SettingsService::class);
+        $settings->set('pirates_max_raids_per_day', 100);
+        $settings->set('pirates_raid_chance_percent', 0);
+        $settings->set(PirateService::NEXT_RAID_AT_KEY, 0);
+
+        app(BotService::class)->runDueBots();
+        $this->assertFalse(FleetMission::where('user_id', $pirate->id)->where('mission_type', 1)->exists());
+
+        // Forced turn (admin "Run turn now") bypasses the 0% chance gate and dispatches normally.
+        app(BotService::class)->takeTurn($pirate, true);
+        $this->assertTrue(FleetMission::where('user_id', $pirate->id)->where('mission_type', 1)->exists());
+    }
+
+    /**
+     * When the randomized global spacing window has not elapsed yet, scheduled pirate turns skip
+     * raiding so pirates cannot dump the daily cap in one synchronized burst.
+     */
+    public function testGlobalRaidSpacingBlocksBackToBackRaids(): void
+    {
+        $this->travelBack();
+
+        $this->makeCurrentUserEligible();
+        $pirate = app(BotService::class)->createBot('pirate', 2);
+        $pirate->bot_next_action_at = time() - 10;
+        $pirate->save();
+
+        $settings = app(SettingsService::class);
+        $settings->set('pirates_max_raids_per_day', 10);
+        $settings->set('pirates_raid_chance_percent', 100);
+        $settings->set(PirateService::NEXT_RAID_AT_KEY, (int)Date::now()->timestamp + 3600);
+
+        $pirateService = app(PirateService::class);
+        $this->assertFalse($pirateService->isRaidWindowOpen());
+
+        app(BotService::class)->runDueBots();
+        $this->assertFalse(FleetMission::where('user_id', $pirate->id)->where('mission_type', 1)->exists());
+
+        // Once the window expires, raiding is allowed again.
+        $settings->set(PirateService::NEXT_RAID_AT_KEY, (int)Date::now()->timestamp - 1);
+        $this->assertTrue($pirateService->isRaidWindowOpen());
+    }
+
+    /**
+     * Per-target cooldown jitter is stable for the same raid mission (so polling every few minutes
+     * cannot bias it toward the minimum) yet varies across missions so repeat raids drift across
+     * the day instead of locking to the same hour.
+     */
+    public function testCooldownJitterIsStablePerMissionAndVariesAcrossMissions(): void
+    {
+        $settings = app(SettingsService::class);
+        $settings->set('pirates_target_cooldown_hours', 24);
+        $settings->set('pirates_cooldown_jitter_hours', 12);
+
+        $pirateService = app(PirateService::class);
+        $minExpected = 24 * 3600;
+        $maxExpected = 36 * 3600;
+
+        $firstCall = $pirateService->computeTargetCooldownSeconds(42);
+        $this->assertSame($firstCall, $pirateService->computeTargetCooldownSeconds(42));
+
+        $distinct = [];
+        for ($missionId = 1; $missionId <= 20; $missionId++) {
+            $cooldown = $pirateService->computeTargetCooldownSeconds($missionId);
+            $this->assertGreaterThanOrEqual($minExpected, $cooldown);
+            $this->assertLessThanOrEqual($maxExpected, $cooldown);
+            $distinct[$cooldown] = true;
+        }
+        $this->assertGreaterThan(5, count($distinct), 'Cooldown jitter should vary across missions.');
+
+        // Setting jitter to 0 disables extra randomness and uses the exact base cooldown.
+        $settings->set('pirates_cooldown_jitter_hours', 0);
+        $this->assertSame($minExpected, $pirateService->computeTargetCooldownSeconds(42));
+    }
+
+    /**
+     * A raid by a regular raider bot also puts the target player on protection cooldown so pirates
+     * do not immediately pile onto the same player.
+     */
+    public function testRaiderBotRaidCountsTowardPlayerCooldown(): void
+    {
+        $this->makeCurrentUserEligible();
+        $raider = app(BotService::class)->createBot('raider', 2);
+        $raiderPlanet = Planet::where('user_id', $raider->id)->firstOrFail();
+
+        $mission = new FleetMission();
+        $mission->user_id = $raider->id;
+        $mission->planet_id_from = $raiderPlanet->id;
+        $mission->planet_id_to = $this->planetService->getPlanetId();
+        $mission->mission_type = 1;
+        $mission->time_departure = (int)Date::now()->timestamp - 60;
+        $mission->time_arrival = (int)Date::now()->timestamp + 600;
+        $mission->save();
+
+        $this->assertCurrentPlanetNotTargeted();
     }
 
     /**

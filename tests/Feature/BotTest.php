@@ -132,6 +132,24 @@ class BotTest extends IsolatedAccountTestCase
         $this->assertSame(3, $bot->bot_difficulty);
         // Checkbox not sent => disabled.
         $this->assertFalse($bot->bot_enabled);
+
+        $this->post('/admin/bots/pirates', [
+            'pirates_enabled' => 1,
+            'pirates_min_points' => 1500,
+            'pirates_min_account_age_days' => 5,
+            'pirates_strength_percent' => 55,
+            'pirates_target_cooldown_hours' => 18,
+            'pirates_cooldown_jitter_hours' => 8,
+            'pirates_max_raids_per_day' => 12,
+            'pirates_raid_chance_percent' => 15,
+            'pirates_min_fleet_value' => 10000,
+            'pirates_max_fleet_value' => 500000,
+        ])->assertRedirect('/admin/bots');
+
+        $this->get('/admin/bots')
+            ->assertStatus(200)
+            ->assertSee('pirates_cooldown_jitter_hours')
+            ->assertSee('pirates_raid_chance_percent');
     }
 
     public function testNormalUserCannotAccessBotAdmin(): void

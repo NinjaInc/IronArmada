@@ -101,7 +101,9 @@ class BotsController extends OGameController
             'pirates_min_account_age_days' => ['required', 'integer', 'min:0', 'max:365'],
             'pirates_strength_percent' => ['required', 'integer', 'min:1', 'max:200'],
             'pirates_target_cooldown_hours' => ['required', 'integer', 'min:1', 'max:720'],
+            'pirates_cooldown_jitter_hours' => ['required', 'integer', 'min:0', 'max:168'],
             'pirates_max_raids_per_day' => ['required', 'integer', 'min:0', 'max:1000'],
+            'pirates_raid_chance_percent' => ['required', 'integer', 'min:0', 'max:100'],
             'pirates_min_fleet_value' => ['required', 'integer', 'min:0'],
             'pirates_max_fleet_value' => ['required', 'integer', 'min:0'],
         ]);
@@ -110,6 +112,8 @@ class BotsController extends OGameController
             $settings->set($key, (int)$value);
         }
         $settings->set('pirates_enabled', $request->boolean('pirates_enabled') ? 1 : 0);
+        // Clear any pending randomized spacing window so updated rules take effect immediately.
+        $settings->set(PirateService::NEXT_RAID_AT_KEY, 0);
 
         return redirect()->route('admin.bots.index')->with('status', __('t_ingame.bots.pirates_saved'));
     }
@@ -171,7 +175,7 @@ class BotsController extends OGameController
         $bot = User::where('is_bot', true)->findOrFail($id);
 
         try {
-            $botService->takeTurn($bot);
+            $botService->takeTurn($bot, true);
         } catch (Throwable $e) {
             return redirect()->route('admin.bots.index')->withErrors(['bots' => __('t_ingame.bots.turn_failed', ['error' => $e->getMessage()])]);
         }

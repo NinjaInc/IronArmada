@@ -94,7 +94,7 @@
                             <label class="styled textBeefy">{{ __('t_ingame.bots.pirates_enabled') }}</label>
                             <div class="thefield"><input type="checkbox" name="pirates_enabled" value="1" {{ $pirate_settings['pirates_enabled'] ? 'checked' : '' }}></div>
                         </div>
-                        @foreach (['pirates_min_points', 'pirates_min_account_age_days', 'pirates_strength_percent', 'pirates_target_cooldown_hours', 'pirates_max_raids_per_day', 'pirates_min_fleet_value', 'pirates_max_fleet_value'] as $key)
+                        @foreach (['pirates_min_points', 'pirates_min_account_age_days', 'pirates_strength_percent', 'pirates_target_cooldown_hours', 'pirates_cooldown_jitter_hours', 'pirates_max_raids_per_day', 'pirates_raid_chance_percent', 'pirates_min_fleet_value', 'pirates_max_fleet_value'] as $key)
                             <div class="fieldwrapper">
                                 <label class="styled textBeefy">{{ __('t_ingame.bots.' . $key) }}</label>
                                 <div class="thefield"><input class="textInput w100" type="number" min="0" name="{{ $key }}" value="{{ $pirate_settings[$key] }}"></div>
