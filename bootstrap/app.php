@@ -9,6 +9,7 @@ use OGame\Http\Middleware\CheckFirstLogin;
 use OGame\Http\Middleware\GlobalGame;
 use OGame\Http\Middleware\Locale;
 use OGame\Http\Middleware\ServerTiming;
+use OGame\Http\Middleware\TrustCloudflareIp;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -22,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->prepend(ServerTiming::class);
+        $middleware->append(TrustCloudflareIp::class);
         // Locale must be APPENDED (not prepended) to the web group so that it executes
         // after StartSession. Prepending would place it before StartSession, making
         // $request->hasSession() return false and breaking session-based locale reading.
