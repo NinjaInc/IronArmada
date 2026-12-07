@@ -40,7 +40,7 @@ class AuctionClaimTest extends IsolatedAccountTestCase
         $this->travelToTimestamp($auction->ends_at);
         $this->assertTrue($this->auctions->settleIfDue($auction->id));
 
-        return $auction->fresh();
+        return $auction->refresh();
     }
 
     private function player(int $userId): PlayerService
@@ -109,7 +109,8 @@ class AuctionClaimTest extends IsolatedAccountTestCase
         $auction = $this->settledAuctionWonBy($this->currentUserId, $payload);
         $player = $this->player($this->currentUserId);
         $this->assertSame('', $this->auctions->claim($player, $auction->id, $this->currentPlanetId));
-        $claimedAt = $auction->fresh()->claimed_at;
+        $auction->refresh();
+        $claimedAt = $auction->claimed_at;
         $stockAfterFirst = $this->stock($this->currentPlanetId);
 
         $secondPlanetId = $this->secondPlanetService?->getPlanetId();
@@ -141,7 +142,8 @@ class AuctionClaimTest extends IsolatedAccountTestCase
         $this->assertSame('not_yours', $this->auctions->claim($this->player($foreignUserId), $auction->id, $foreignPlanetId));
 
         $this->assertSame($foreignBefore, $this->stock($foreignPlanetId));
-        $this->assertNull($auction->fresh()->claimed_at);
+        $auction->refresh();
+        $this->assertNull($auction->claimed_at);
         $this->assertCount(1, $this->auctions->unclaimedFor($this->currentUserId));
         $this->assertCount(0, $this->auctions->unclaimedFor($foreignUserId));
     }
@@ -158,8 +160,9 @@ class AuctionClaimTest extends IsolatedAccountTestCase
 
         $this->assertSame($foreignBefore, $this->stock($foreignPlanetId));
         $this->assertSame($ownBefore, $this->stock($this->currentPlanetId));
-        $this->assertNull($auction->fresh()->claimed_at);
-        $this->assertNull($auction->fresh()->claimed_planet_id);
+        $auction->refresh();
+        $this->assertNull($auction->claimed_at);
+        $this->assertNull($auction->claimed_planet_id);
 
         // A valid claim afterwards still works.
         $this->assertSame('', $this->auctions->claim($this->player($this->currentUserId), $auction->id, $this->currentPlanetId));
@@ -178,7 +181,8 @@ class AuctionClaimTest extends IsolatedAccountTestCase
         $this->assertNotNull($secondPlanetId);
         Planet::whereKey($secondPlanetId)->update(['destroyed' => 1]);
         $this->assertSame('bad_planet', $this->auctions->claim($player, $auction->id, $secondPlanetId));
-        $this->assertNull($auction->fresh()->claimed_at);
+        $auction->refresh();
+        $this->assertNull($auction->claimed_at);
     }
 
     public function testClaimIsRejectedUnlessSettled(): void
@@ -255,7 +259,8 @@ class AuctionClaimTest extends IsolatedAccountTestCase
         $this->assertSame('', $this->auctions->claim($this->player($this->currentUserId), $auction->id, $this->currentPlanetId));
 
         $this->assertSame($before, $this->stock($this->currentPlanetId));
-        $this->assertNotNull($auction->fresh()->claimed_at);
+        $auction->refresh();
+        $this->assertNotNull($auction->claimed_at);
     }
 
     public function testNonShipUnitInPayloadRollsTheWholeClaimBack(): void
@@ -274,8 +279,9 @@ class AuctionClaimTest extends IsolatedAccountTestCase
         }
 
         $this->assertSame($before, $this->stock($this->currentPlanetId));
-        $this->assertNull($auction->fresh()->claimed_at);
-        $this->assertNull($auction->fresh()->claimed_planet_id);
+        $auction->refresh();
+        $this->assertNull($auction->claimed_at);
+        $this->assertNull($auction->claimed_planet_id);
     }
 
     public function testBotWinnerIsAutoClaimedOntoItsHomeworldAtSettlement(): void

@@ -40,7 +40,7 @@ class AuctionTick extends Command
                 continue;
             }
             $settledCount++;
-            $auction = Auction::find($dueId);
+            $auction = Auction::find((int)$dueId);
             if ($auction === null) {
                 continue;
             }

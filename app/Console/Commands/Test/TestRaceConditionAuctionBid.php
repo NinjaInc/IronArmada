@@ -184,7 +184,7 @@ class TestRaceConditionAuctionBid extends TestCommand
         $main = $this->mainUser();
         $this->resetBalances([$main, $leader]);
 
-        $auction = $this->createAuction(Date::now()->timestamp + 3600);
+        $auction = $this->createAuction((int)Date::now()->timestamp + 3600);
         $leaderBid = resolve(AuctionService::class)->placeBid($leader, $auction->id, 500);
         if (!$leaderBid->accepted) {
             return $this->failCase("Setup: leader bid of 500 was rejected ({$leaderBid->errorKey}).");
@@ -234,7 +234,7 @@ class TestRaceConditionAuctionBid extends TestCommand
 
         // The leader bids through the service so the escrow state is consistent from the start. ends_at starts far
         // away and is pulled in right before the bid burst, so it is relative to when the burst begins.
-        $auction = $this->createAuction(Date::now()->timestamp + 3600);
+        $auction = $this->createAuction((int)Date::now()->timestamp + 3600);
         $leaderBid = resolve(AuctionService::class)->placeBid($leader, $auction->id, 500);
         if (!$leaderBid->accepted) {
             return $this->failCase("Setup: leader bid of 500 was rejected ({$leaderBid->errorKey}).");
@@ -336,7 +336,7 @@ class TestRaceConditionAuctionBid extends TestCommand
         $this->resetBalances([$main, $leader]);
         $lotMetal = 10000000;
 
-        $auction = $this->createAuction(Date::now()->timestamp + 3600, $lotMetal);
+        $auction = $this->createAuction((int)Date::now()->timestamp + 3600, $lotMetal);
         $service = resolve(AuctionService::class);
         $bid = $service->placeBid($main, $auction->id, 800);
         if (!$bid->accepted) {
@@ -344,7 +344,7 @@ class TestRaceConditionAuctionBid extends TestCommand
         }
 
         // End the auction now and settle it.
-        Auction::whereKey($auction->id)->update(['ends_at' => Date::now()->timestamp - 1]);
+        Auction::whereKey($auction->id)->update(['ends_at' => (int)Date::now()->timestamp - 1]);
         $service->settleIfDue($auction->id);
         $settled = Auction::find($auction->id);
         if ($settled === null || $settled->status !== Auction::STATUS_SETTLED || (int)$settled->winner_user_id !== $main->id) {

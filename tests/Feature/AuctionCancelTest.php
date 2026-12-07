@@ -128,8 +128,10 @@ class AuctionCancelTest extends IsolatedAccountTestCase
 
         // The winner keeps paying for the lot: nothing was refunded.
         $this->assertSame(4400, $this->balance($winner));
-        $this->assertSame(Auction::STATUS_SETTLED, $settled->fresh()->status);
-        $this->assertSame(Auction::STATUS_UNSOLD, $unsold->fresh()->status);
+        $settled->refresh();
+        $unsold->refresh();
+        $this->assertSame(Auction::STATUS_SETTLED, $settled->status);
+        $this->assertSame(Auction::STATUS_UNSOLD, $unsold->status);
         $this->assertAuctionHealthy($settled->id, [$winner->id], 5000);
     }
 

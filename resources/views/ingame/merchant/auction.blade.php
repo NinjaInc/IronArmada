@@ -118,98 +118,100 @@
                             </p>
                         </div>
 
-                        {{-- Live auction: shown when an auction is active. --}}
-                        <div id="ia-auction-live" class="ia-auction-live" data-auction-id="{{ $auction['id'] ?? '' }}" @if ($auction === null) hidden @endif>
+                        {{-- Live auction: rendered only when an auction is active (opening a new lot reloads the page). --}}
+                        @if ($auction !== null)
+                            <div id="ia-auction-live" class="ia-auction-live" data-auction-id="{{ $auction['id'] ?? '' }}">
 
-                            <div class="ia-auction-lot" id="ia-auction-lot">
-                                <img class="ia-auction-lot-icon" id="ia-auction-lot-icon" src="{{ $lotIcon }}" alt="{{ $lotName }}" width="96" height="96">
-                                <div class="ia-auction-lot-body">
-                                    <h3 class="ia-auction-lot-name" id="ia-auction-lot-name">{{ $lotName }}</h3>
-                                    <ul class="ia-auction-lot-contents" id="ia-auction-lot-contents">
-                                        @foreach ($lotResources as $resourceKey => $resourceAmount)
-                                            @if ((int)$resourceAmount > 0)
-                                                <li>{{ number_format((int)$resourceAmount, 0, '.', ',') }} {{ __('t_merchant.' . $resourceKey) }}</li>
-                                            @endif
+                                <div class="ia-auction-lot" id="ia-auction-lot">
+                                    <img class="ia-auction-lot-icon" id="ia-auction-lot-icon" src="{{ $lotIcon }}" alt="{{ $lotName }}" width="96" height="96">
+                                    <div class="ia-auction-lot-body">
+                                        <h3 class="ia-auction-lot-name" id="ia-auction-lot-name">{{ $lotName }}</h3>
+                                        <ul class="ia-auction-lot-contents" id="ia-auction-lot-contents">
+                                            @foreach ($lotResources as $resourceKey => $resourceAmount)
+                                                @if ((int)$resourceAmount > 0)
+                                                    <li>{{ number_format((int)$resourceAmount, 0, '.', ',') }} {{ __('t_merchant.' . $resourceKey) }}</li>
+                                                @endif
+                                            @endforeach
+                                            @foreach ($lotUnits as $unitKey => $unitCount)
+                                                <li>{{ number_format((int)$unitCount, 0, '.', ',') }} &times; {{ \Illuminate\Support\Facades\Lang::has('t_resources.' . $unitKey . '.title') ? __('t_resources.' . $unitKey . '.title') : $unitKey }}</li>
+                                            @endforeach
+                                        </ul>
+                                        <p class="ia-auction-lot-note">{{ __('t_merchant.auction.storage_bypass_note') }}</p>
+                                    </div>
+                                </div>
+
+                                <div class="ia-auction-status" id="ia-auction-status">
+                                    <dl class="ia-auction-status-list">
+                                        <dt>{{ __('t_merchant.auction.current_bid') }}</dt>
+                                        <dd id="ia-auction-current-bid">{{ number_format($currentBid, 0, '.', ',') }} {{ __('t_merchant.dark_matter') }}</dd>
+
+                                        <dt>{{ __('t_merchant.auction.leader') }}</dt>
+                                        <dd id="ia-auction-leader">
+                                            {{ $leaderName !== null ? $leaderName : __('t_merchant.auction.no_bids') }}
+                                        </dd>
+
+                                        <dt>{{ __('t_merchant.auction.starting_bid') }}</dt>
+                                        <dd id="ia-auction-starting-bid">{{ number_format((int)($auction['starting_bid'] ?? 0), 0, '.', ',') }} {{ __('t_merchant.dark_matter') }}</dd>
+
+                                        <dt>&nbsp;</dt>
+                                        <dd id="ia-auction-bid-count">{{ __('t_merchant.auction.bid_count', ['count' => (int)($auction['bid_count'] ?? 0)]) }}</dd>
+                                    </dl>
+
+                                    <span class="ia-auction-chip ia-auction-chip-leading" id="ia-auction-chip-leading" @if (!$youLead) hidden @endif>
+                                        {{ __('t_merchant.auction.you_lead') }}
+                                    </span>
+                                    <span class="ia-auction-chip ia-auction-chip-extended" id="ia-auction-chip-extended" @if ($extensionCount === 0) hidden @endif>
+                                        {{ __('t_merchant.auction.extended') }}
+                                    </span>
+
+                                    <div class="ia-auction-countdown" id="ia-auction-countdown"
+                                         data-ends-at="{{ $endsAt }}" data-server-now="{{ $serverNow }}">
+                                        {{ __('t_merchant.auction.ends_in', ['time' => $formatRemaining($endsAt - $serverNow)]) }}
+                                    </div>
+                                </div>
+
+                                <form method="POST" action="{{ route('merchant.auction.bid') }}" id="ia-auction-bid-form" class="ia-auction-bidform">
+                                    @csrf
+                                    <input type="hidden" name="auction_id" id="ia-auction-id" value="{{ $auction['id'] ?? '' }}">
+
+                                    <p class="ia-auction-balance" id="ia-auction-balance">
+                                        {{ __('t_merchant.auction.your_balance', ['amount' => number_format((int)$darkMatter, 0, '.', ',')]) }}
+                                    </p>
+                                    <p class="ia-auction-minimum" id="ia-auction-minimum">
+                                        {{ __('t_merchant.auction.minimum_bid', ['amount' => number_format($minNext, 0, '.', ',')]) }}
+                                    </p>
+
+                                    <div class="ia-auction-quick">
+                                        <button type="button" class="ia-auction-quick-btn" id="ia-auction-quick-min" data-amount="{{ $quickMin }}">{{ __('t_merchant.auction.quick_min') }}</button>
+                                        <button type="button" class="ia-auction-quick-btn" id="ia-auction-quick-10" data-amount="{{ $quick10 }}">{{ __('t_merchant.auction.quick_10') }}</button>
+                                        <button type="button" class="ia-auction-quick-btn" id="ia-auction-quick-25" data-amount="{{ $quick25 }}">{{ __('t_merchant.auction.quick_25') }}</button>
+                                    </div>
+
+                                    <div class="ia-auction-bid-row">
+                                        <input type="number" name="amount" id="ia-auction-amount" class="textinput ia-auction-amount"
+                                               min="{{ $minNext }}" step="1" value="{{ $minNext }}" inputmode="numeric"
+                                               aria-label="{{ __('t_merchant.auction.place_bid') }}">
+                                        <button type="submit" class="btn_blue ia-auction-submit" id="ia-auction-submit">{{ __('t_merchant.auction.place_bid') }}</button>
+                                    </div>
+
+                                    <p class="ia-auction-message" id="ia-auction-message" role="status" aria-live="polite"></p>
+                                    <p class="ia-auction-flash" id="ia-auction-flash" role="status" hidden>{{ __('t_merchant.auction.outbid_flash') }}</p>
+                                </form>
+
+                                <div class="ia-auction-feed" id="ia-auction-feed">
+                                    <h3>{{ __('t_merchant.auction.recent_bids') }}</h3>
+                                    <ol class="ia-auction-feed-list" id="ia-auction-feed-list">
+                                        @foreach ($recentBids as $bid)
+                                            <li>
+                                                <span class="ia-auction-feed-name">{{ $bid['name'] ?? '' }}</span>
+                                                <span class="ia-auction-feed-amount">{{ number_format((int)$bid['amount'], 0, '.', ',') }}</span>
+                                                <time class="ia-auction-feed-time">{{ gmdate('H:i', (int)$bid['placed_at']) }}</time>
+                                            </li>
                                         @endforeach
-                                        @foreach ($lotUnits as $unitKey => $unitCount)
-                                            <li>{{ number_format((int)$unitCount, 0, '.', ',') }} &times; {{ \Illuminate\Support\Facades\Lang::has('t_resources.' . $unitKey . '.title') ? __('t_resources.' . $unitKey . '.title') : $unitKey }}</li>
-                                        @endforeach
-                                    </ul>
-                                    <p class="ia-auction-lot-note">{{ __('t_merchant.auction.storage_bypass_note') }}</p>
+                                    </ol>
                                 </div>
                             </div>
-
-                            <div class="ia-auction-status" id="ia-auction-status">
-                                <dl class="ia-auction-status-list">
-                                    <dt>{{ __('t_merchant.auction.current_bid') }}</dt>
-                                    <dd id="ia-auction-current-bid">{{ number_format($currentBid, 0, '.', ',') }} {{ __('t_merchant.dark_matter') }}</dd>
-
-                                    <dt>{{ __('t_merchant.auction.leader') }}</dt>
-                                    <dd id="ia-auction-leader">
-                                        {{ $leaderName !== null ? $leaderName : __('t_merchant.auction.no_bids') }}
-                                    </dd>
-
-                                    <dt>{{ __('t_merchant.auction.starting_bid') }}</dt>
-                                    <dd id="ia-auction-starting-bid">{{ number_format((int)($auction['starting_bid'] ?? 0), 0, '.', ',') }} {{ __('t_merchant.dark_matter') }}</dd>
-
-                                    <dt>&nbsp;</dt>
-                                    <dd id="ia-auction-bid-count">{{ __('t_merchant.auction.bid_count', ['count' => (int)($auction['bid_count'] ?? 0)]) }}</dd>
-                                </dl>
-
-                                <span class="ia-auction-chip ia-auction-chip-leading" id="ia-auction-chip-leading" @if (!$youLead) hidden @endif>
-                                    {{ __('t_merchant.auction.you_lead') }}
-                                </span>
-                                <span class="ia-auction-chip ia-auction-chip-extended" id="ia-auction-chip-extended" @if ($extensionCount === 0) hidden @endif>
-                                    {{ __('t_merchant.auction.extended') }}
-                                </span>
-
-                                <div class="ia-auction-countdown" id="ia-auction-countdown"
-                                     data-ends-at="{{ $endsAt }}" data-server-now="{{ $serverNow }}">
-                                    {{ __('t_merchant.auction.ends_in', ['time' => $formatRemaining($endsAt - $serverNow)]) }}
-                                </div>
-                            </div>
-
-                            <form method="POST" action="{{ route('merchant.auction.bid') }}" id="ia-auction-bid-form" class="ia-auction-bidform">
-                                @csrf
-                                <input type="hidden" name="auction_id" id="ia-auction-id" value="{{ $auction['id'] ?? '' }}">
-
-                                <p class="ia-auction-balance" id="ia-auction-balance">
-                                    {{ __('t_merchant.auction.your_balance', ['amount' => number_format((int)$darkMatter, 0, '.', ',')]) }}
-                                </p>
-                                <p class="ia-auction-minimum" id="ia-auction-minimum">
-                                    {{ __('t_merchant.auction.minimum_bid', ['amount' => number_format($minNext, 0, '.', ',')]) }}
-                                </p>
-
-                                <div class="ia-auction-quick">
-                                    <button type="button" class="ia-auction-quick-btn" id="ia-auction-quick-min" data-amount="{{ $quickMin }}">{{ __('t_merchant.auction.quick_min') }}</button>
-                                    <button type="button" class="ia-auction-quick-btn" id="ia-auction-quick-10" data-amount="{{ $quick10 }}">{{ __('t_merchant.auction.quick_10') }}</button>
-                                    <button type="button" class="ia-auction-quick-btn" id="ia-auction-quick-25" data-amount="{{ $quick25 }}">{{ __('t_merchant.auction.quick_25') }}</button>
-                                </div>
-
-                                <div class="ia-auction-bid-row">
-                                    <input type="number" name="amount" id="ia-auction-amount" class="textinput ia-auction-amount"
-                                           min="{{ $minNext }}" step="1" value="{{ $minNext }}" inputmode="numeric"
-                                           aria-label="{{ __('t_merchant.auction.place_bid') }}">
-                                    <button type="submit" class="btn_blue ia-auction-submit" id="ia-auction-submit">{{ __('t_merchant.auction.place_bid') }}</button>
-                                </div>
-
-                                <p class="ia-auction-message" id="ia-auction-message" role="status" aria-live="polite"></p>
-                                <p class="ia-auction-flash" id="ia-auction-flash" role="status" hidden>{{ __('t_merchant.auction.outbid_flash') }}</p>
-                            </form>
-
-                            <div class="ia-auction-feed" id="ia-auction-feed">
-                                <h3>{{ __('t_merchant.auction.recent_bids') }}</h3>
-                                <ol class="ia-auction-feed-list" id="ia-auction-feed-list">
-                                    @foreach ($recentBids as $bid)
-                                        <li>
-                                            <span class="ia-auction-feed-name">{{ $bid['name'] ?? '' }}</span>
-                                            <span class="ia-auction-feed-amount">{{ number_format((int)$bid['amount'], 0, '.', ',') }}</span>
-                                            <time class="ia-auction-feed-time">{{ gmdate('H:i', (int)$bid['placed_at']) }}</time>
-                                        </li>
-                                    @endforeach
-                                </ol>
-                            </div>
-                        </div>
+                        @endif
 
                         {{-- Unclaimed wins: one claim form per lot. Shown only when there is something to claim. --}}
                         @if (!empty($unclaimed))

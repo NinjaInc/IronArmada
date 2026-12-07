@@ -196,12 +196,14 @@ class AuctionOpenSettleTest extends IsolatedAccountTestCase
         $this->travelToTimestamp($auction->ends_at);
 
         $this->assertTrue($this->auctions->settleIfDue($auction->id));
-        $settledAt = $auction->fresh()->settled_at;
+        $auction->refresh();
+        $settledAt = $auction->settled_at;
         $this->travelToTimestamp($auction->ends_at + 500);
         $this->assertFalse($this->auctions->settleIfDue($auction->id));
         $this->assertSame(0, $this->auctions->settleAllDue());
 
-        $this->assertSame($settledAt, $auction->fresh()->settled_at);
+        $auction->refresh();
+        $this->assertSame($settledAt, $auction->settled_at);
         $this->assertSame(4400, $this->balance($winner));
         $this->assertAuctionHealthy($auction->id, [$winner->id], 5000);
     }
@@ -213,7 +215,8 @@ class AuctionOpenSettleTest extends IsolatedAccountTestCase
         $originalEnd = $auction->ends_at;
         $this->travelToTimestamp($originalEnd - 30);
         $this->auctions->placeBid($winner, $auction->id, 600);
-        $newEnd = $auction->fresh()->ends_at;
+        $auction->refresh();
+        $newEnd = $auction->ends_at;
         $this->assertGreaterThan($originalEnd, $newEnd);
 
         $this->travelToTimestamp($originalEnd);
@@ -221,7 +224,8 @@ class AuctionOpenSettleTest extends IsolatedAccountTestCase
 
         $this->travelToTimestamp($newEnd);
         $this->assertTrue($this->auctions->settleIfDue($auction->id));
-        $this->assertSame($winner->id, (int)$auction->fresh()->winner_user_id);
+        $auction->refresh();
+        $this->assertSame($winner->id, (int)$auction->winner_user_id);
     }
 
     public function testNextDayOpensAfterSettlement(): void
@@ -303,7 +307,8 @@ class AuctionOpenSettleTest extends IsolatedAccountTestCase
         // Down for three days. The stale auction still holds the single active slot.
         $this->travelToUtc('2024-01-04 19:00:00');
         $this->assertNull($this->auctions->openIfDue());
-        $this->assertSame(Auction::STATUS_ACTIVE, $stale->fresh()->status);
+        $stale->refresh();
+        $this->assertSame(Auction::STATUS_ACTIVE, $stale->status);
 
         // Tick order: settle everything due, then open.
         $this->assertSame(1, $this->auctions->settleAllDue());
@@ -311,7 +316,8 @@ class AuctionOpenSettleTest extends IsolatedAccountTestCase
 
         $this->assertNotNull($today);
         $this->assertSame('2024-01-04', $today->auction_date);
-        $this->assertSame(Auction::STATUS_UNSOLD, $stale->fresh()->status);
+        $stale->refresh();
+        $this->assertSame(Auction::STATUS_UNSOLD, $stale->status);
         // Missed days are not backfilled.
         $this->assertSame(2, Auction::count());
         $this->assertSame(1, Auction::where('active_slot', 1)->count());

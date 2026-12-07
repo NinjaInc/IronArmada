@@ -67,7 +67,8 @@ class AuctionBidTest extends IsolatedAccountTestCase
         $this->assertSame(5000, $this->balance($bidder));
         $this->assertSame(0, AuctionBid::where('auction_id', $auction->id)->count());
         $this->assertSame(0, DarkMatterTransaction::where('user_id', $bidder->id)->count());
-        $this->assertNull($auction->fresh()->leader_user_id);
+        $auction->refresh();
+        $this->assertNull($auction->leader_user_id);
         $this->assertAuctionHealthy($auction->id, [$bidder->id], 5000);
     }
 
@@ -88,12 +89,11 @@ class AuctionBidTest extends IsolatedAccountTestCase
 
         $this->assertSame(4400, $this->balance($bidder));
 
-        $transactions = DarkMatterTransaction::where('user_id', $bidder->id)->get();
-        $this->assertCount(1, $transactions);
-        $this->assertSame(DarkMatterTransactionType::AUCTION_BID->value, $transactions[0]->type);
-        $this->assertSame(-600, $transactions[0]->amount);
-        $this->assertSame(4400, $transactions[0]->balance_after);
-        $this->assertSame("Auction #{$auction->id} bid", $transactions[0]->description);
+        $transaction = DarkMatterTransaction::where('user_id', $bidder->id)->sole();
+        $this->assertSame(DarkMatterTransactionType::AUCTION_BID->value, $transaction->type);
+        $this->assertSame(-600, $transaction->amount);
+        $this->assertSame(4400, $transaction->balance_after);
+        $this->assertSame("Auction #{$auction->id} bid", $transaction->description);
 
         $auction->refresh();
         $this->assertSame($bidder->id, (int)$auction->leader_user_id);
@@ -156,7 +156,8 @@ class AuctionBidTest extends IsolatedAccountTestCase
 
         for ($i = 0; $i < 12; $i++) {
             $bidder = $users[$i % 3];
-            $minimum = $this->auctions->minimumNextBid($auction->fresh());
+            $auction->refresh();
+            $minimum = $this->auctions->minimumNextBid($auction);
             $result = $this->auctions->placeBid($bidder, $auction->id, $minimum);
 
             $this->assertTrue($result->accepted, "bid #{$i}");
@@ -183,7 +184,8 @@ class AuctionBidTest extends IsolatedAccountTestCase
         $this->assertSame('already_leading', $result->errorKey);
         $this->assertSame(4400, $this->balance($bidder));
         $this->assertSame(1, AuctionBid::where('auction_id', $auction->id)->count());
-        $this->assertSame(600, $auction->fresh()->current_bid);
+        $auction->refresh();
+        $this->assertSame(600, $auction->current_bid);
         $this->assertAuctionHealthy($auction->id, [$bidder->id], 5000);
     }
 
@@ -261,10 +263,22 @@ class AuctionBidTest extends IsolatedAccountTestCase
     public function testBidExactlyAtSnipeWindowEdgeExtends(): void
     {
         $auction = $this->makeAuction();
-        $bidder = $this->makeBidder(5000);
-        $this->travelToTimestamp($auction->ends_at - 300);
+        $first = $this->makeBidder(5000);
+        $second = $this->makeBidder(5000);
 
-        $this->assertTrue($this->auctions->placeBid($bidder, $auction->id, 600)->extended);
+        // With equal snipe window and extension (300 s), bidding at ends_at - 300 leaves now + 300 == ends_at,
+        // so the clock does not move. One second inside (ends_at - 299) pushes ends_at forward by 1 s.
+        $this->travelToTimestamp($auction->ends_at - 300);
+        $this->assertFalse($this->auctions->placeBid($first, $auction->id, 600)->extended);
+
+        $this->travelToTimestamp($auction->ends_at - 299);
+        $this->assertTrue($this->auctions->placeBid($second, $auction->id, 700)->extended);
+
+        // When snipe extension exceeds the window, bidding on the exact <= boundary extends ends_at.
+        resolve(SettingsService::class)->set('auction_snipe_extension_seconds', 360);
+        $auction->refresh();
+        $this->travelToTimestamp($auction->ends_at - 300);
+        $this->assertTrue($this->auctions->placeBid($first, $auction->id, 800)->extended);
     }
 
     public function testBidIsStillAcceptedAtOldEndAfterExtension(): void
@@ -290,8 +304,8 @@ class AuctionBidTest extends IsolatedAccountTestCase
         $users = [$this->makeBidder(1000000), $this->makeBidder(1000000)];
         $ids = [$users[0]->id, $users[1]->id];
         $cap = $auction->original_ends_at + 3600;
-
         $capReached = false;
+
         for ($i = 0; $i < 60; $i++) {
             $auction->refresh();
             $this->travelToTimestamp($auction->ends_at - 10);
@@ -300,13 +314,13 @@ class AuctionBidTest extends IsolatedAccountTestCase
 
             $this->assertTrue($result->accepted, "bid #{$i} must be accepted until the capped end");
             $this->assertLessThanOrEqual($cap, $result->endsAt);
-            $this->assertLessThanOrEqual($cap, $auction->fresh()->ends_at);
+            $auction->refresh();
+            $this->assertLessThanOrEqual($cap, $auction->ends_at);
             $this->assertAuctionHealthy($auction->id, $ids, 2000000);
 
-            if ($auction->fresh()->ends_at === $cap) {
+            if ($auction->ends_at === $cap) {
                 $capReached = true;
                 // One more bid at the cap: accepted, but no further extension.
-                $auction->refresh();
                 $this->travelToTimestamp($cap - 10);
                 $next = $this->auctions->placeBid($users[($i + 1) % 2], $auction->id, $this->auctions->minimumNextBid($auction));
                 $this->assertTrue($next->accepted);
@@ -317,11 +331,12 @@ class AuctionBidTest extends IsolatedAccountTestCase
         }
 
         $this->assertTrue($capReached, 'The extension cap should be reached within 60 bids.');
-        $this->assertSame($cap, $auction->fresh()->ends_at);
+        $auction->refresh();
+        $this->assertSame($cap, $auction->ends_at);
 
         // At the capped end the auction is closed to bids.
         $this->travelToTimestamp($cap);
-        $late = $this->auctions->placeBid($users[0], $auction->id, $this->auctions->minimumNextBid($auction->fresh()));
+        $late = $this->auctions->placeBid($users[0], $auction->id, $this->auctions->minimumNextBid($auction));
         $this->assertSame('closed', $late->errorKey);
         $this->assertAuctionHealthy($auction->id, $ids, 2000000);
     }
@@ -413,8 +428,9 @@ class AuctionBidTest extends IsolatedAccountTestCase
         $auction = $this->makeAuction();
         $bidder = $this->makeBidder(5000);
         User::whereKey($bidder->id)->update(['vacation_mode' => true]);
+        $bidder->refresh();
 
-        $result = $this->auctions->placeBid($bidder->fresh(), $auction->id, 600);
+        $result = $this->auctions->placeBid($bidder, $auction->id, 600);
 
         $this->assertFalse($result->accepted);
         $this->assertSame('not_allowed', $result->errorKey);
@@ -426,11 +442,13 @@ class AuctionBidTest extends IsolatedAccountTestCase
         $auction = $this->makeAuction();
         $bot = $this->makeBidder(5000);
         User::whereKey($bot->id)->update(['is_bot' => true]);
+        $bot->refresh();
 
-        $this->assertSame('not_allowed', $this->auctions->placeBid($bot->fresh(), $auction->id, 600)->errorKey);
+        $this->assertSame('not_allowed', $this->auctions->placeBid($bot, $auction->id, 600)->errorKey);
 
         resolve(SettingsService::class)->set('auction_bots_enabled', 1);
-        $this->assertTrue($this->auctions->placeBid($bot->fresh(), $auction->id, 600)->accepted);
+        $bot->refresh();
+        $this->assertTrue($this->auctions->placeBid($bot, $auction->id, 600)->accepted);
         $this->assertTrue(AuctionBid::where('auction_id', $auction->id)->sole()->is_bot);
     }
 
@@ -450,14 +468,16 @@ class AuctionBidTest extends IsolatedAccountTestCase
         $leader = $this->makeBidder(5000);
         $other = $this->makeBidder(5000);
         $this->assertTrue($this->auctions->placeBid($leader, $auction->id, 600)->accepted);
-        $before = $auction->fresh()->getAttributes();
+        $auction->refresh();
+        $before = $auction->getAttributes();
 
         // Below the new minimum (650).
         $this->assertSame('too_low', $this->auctions->placeBid($other, $auction->id, 640)->errorKey);
         // Equal to the current bid.
         $this->assertSame('too_low', $this->auctions->placeBid($other, $auction->id, 600)->errorKey);
 
-        $this->assertSame($before, $auction->fresh()->getAttributes());
+        $auction->refresh();
+        $this->assertSame($before, $auction->getAttributes());
         $this->assertSame(5000, $this->balance($other));
         $this->assertAuctionHealthy($auction->id, [$leader->id, $other->id], 10000);
     }

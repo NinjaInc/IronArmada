@@ -139,11 +139,13 @@ class AuctionPageAndTickTest extends IsolatedAccountTestCase
         $this->travelToUtc('2024-01-01 12:00:00');
         $auction = $this->makeAuction(['ends_at' => $this->nowTs() + 600, 'original_ends_at' => $this->nowTs() + 600]);
 
-        $this->assertSame(0, Artisan::call('ogamex:scheduler:auction-tick'));
-        $this->assertSame(0, Artisan::call('ogamex:scheduler:auction-tick'));
+        $firstExit = Artisan::call('ogamex:scheduler:auction-tick');
+        $secondExit = Artisan::call('ogamex:scheduler:auction-tick');
+        $this->assertSame([0, 0], [$firstExit, $secondExit]);
 
         $this->assertSame(1, $this->countEvents('final_call'));
-        $this->assertTrue((bool)$auction->fresh()->final_call_sent);
+        $auction->refresh();
+        $this->assertTrue((bool)$auction->final_call_sent);
     }
 
     public function testTickDoesNothingWhenDisabled(): void
@@ -181,7 +183,8 @@ class AuctionPageAndTickTest extends IsolatedAccountTestCase
         $this->travelToUtc('2024-01-01 12:05:00');
         Artisan::call('ogamex:scheduler:auction-tick');
 
-        $this->assertSame(Auction::STATUS_SETTLED, $auction->fresh()->status);
+        $auction->refresh();
+        $this->assertSame(Auction::STATUS_SETTLED, $auction->status);
         $this->assertSame(1, $this->countEvents('won'));
         $this->assertSame(0, $this->countEvents('unsold'));
         $this->assertAuctionHealthy($auction->id, [$bidder->id], 5000);
@@ -196,7 +199,8 @@ class AuctionPageAndTickTest extends IsolatedAccountTestCase
         $this->travelToUtc('2024-01-01 12:05:00');
         Artisan::call('ogamex:scheduler:auction-tick');
 
-        $this->assertSame(Auction::STATUS_UNSOLD, $auction->fresh()->status);
+        $auction->refresh();
+        $this->assertSame(Auction::STATUS_UNSOLD, $auction->status);
         $this->assertSame(1, $this->countEvents('unsold'));
         $this->assertSame(0, AuctionBid::count());
     }

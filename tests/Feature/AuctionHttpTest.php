@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Route;
 use OGame\Jobs\NotifyAuctionEvent;
@@ -9,6 +10,8 @@ use OGame\Models\Auction;
 use OGame\Models\AuctionBid;
 use OGame\Models\Planet;
 use OGame\Models\User;
+use OGame\Services\AuctionNotifier;
+use OGame\Services\AuctionService;
 use OGame\Services\SettingsService;
 use Tests\IsolatedAccountTestCase;
 
@@ -171,7 +174,8 @@ class AuctionHttpTest extends IsolatedAccountTestCase
         $response->assertJson(['success' => false, 'message' => 'The auction has closed.']);
         $this->assertSame(5000, $this->darkMatter($this->currentUserId));
         $this->assertSame(0, AuctionBid::count());
-        $this->assertSame(0, $auction->fresh()->bid_count);
+        $auction->refresh();
+        $this->assertSame(0, $auction->bid_count);
     }
 
     public function testBidWhenNoAuctionIsActive(): void
@@ -198,7 +202,8 @@ class AuctionHttpTest extends IsolatedAccountTestCase
         // Post-bid balance (final review F2): the controller reloads the user after placeBid.
         $response->assertJsonPath('state.dark_matter', 4000);
         $this->assertSame(4000, $this->darkMatter($this->currentUserId));
-        $this->assertSame($this->currentUserId, (int)$auction->fresh()->leader_user_id);
+        $auction->refresh();
+        $this->assertSame($this->currentUserId, (int)$auction->leader_user_id);
 
         // No previous leader and no extension: no notifications.
         Bus::assertNotDispatched(NotifyAuctionEvent::class);
@@ -258,7 +263,7 @@ class AuctionHttpTest extends IsolatedAccountTestCase
         $this->giveDarkMatter($this->currentUserId, 5000);
 
         // The rival leads first, via the service (they are not the logged-in user).
-        $first = resolve(\OGame\Services\AuctionService::class)->placeBid($rival, $auction->id, 600);
+        $first = resolve(AuctionService::class)->placeBid($rival, $auction->id, 600);
         $this->assertTrue($first->accepted);
 
         Bus::fake();
@@ -285,7 +290,8 @@ class AuctionHttpTest extends IsolatedAccountTestCase
 
         $response->assertOk();
         $response->assertJson(['success' => true]);
-        $this->assertGreaterThan($now + 60, $auction->fresh()->ends_at);
+        $auction->refresh();
+        $this->assertGreaterThan($now + 60, $auction->ends_at);
         $response->assertJsonPath('state.auction.extension_count', 1);
         Bus::assertDispatched(NotifyAuctionEvent::class, fn (NotifyAuctionEvent $job) => $job->event === 'extended' && $job->auctionId === $auction->id);
         Bus::assertNotDispatched(NotifyAuctionEvent::class, fn (NotifyAuctionEvent $job) => $job->event === 'outbid');
@@ -329,7 +335,8 @@ class AuctionHttpTest extends IsolatedAccountTestCase
         $response->assertRedirect(route('merchant.auction.index'));
         $response->assertSessionHas('auction_success');
         $this->assertSame($before + 1000, (int)Planet::whereKey($this->currentPlanetId)->value('metal'));
-        $this->assertNotNull($auction->fresh()->claimed_at);
+        $auction->refresh();
+        $this->assertNotNull($auction->claimed_at);
 
         // Second claim is idempotent: refused, nothing delivered twice.
         $again = $this->post('/merchant/auction/claim', [
@@ -360,7 +367,8 @@ class AuctionHttpTest extends IsolatedAccountTestCase
 
         $response->assertRedirect(route('merchant.auction.index'));
         $response->assertSessionHas('auction_error', 'That lot is not yours.');
-        $this->assertNull($auction->fresh()->claimed_at);
+        $auction->refresh();
+        $this->assertNull($auction->claimed_at);
     }
 
     public function testClaimValidationAndDisabled(): void
@@ -391,7 +399,8 @@ class AuctionHttpTest extends IsolatedAccountTestCase
         $this->post('/merchant/auction/claim', ['auction_id' => $auction->id, 'planet_id' => $this->currentPlanetId])
             ->assertSessionHas('auction_success');
         $this->assertSame($before + 1000, (int)Planet::whereKey($this->currentPlanetId)->value('metal'));
-        $this->assertNotNull($auction->fresh()->claimed_at);
+        $auction->refresh();
+        $this->assertNotNull($auction->claimed_at);
     }
 
     public function testDueAuctionIsSettledByPollWhileFeatureIsDisabled(): void
@@ -403,7 +412,8 @@ class AuctionHttpTest extends IsolatedAccountTestCase
 
         $this->getJson('/ajax/merchant/auction/state')->assertOk();
 
-        $this->assertSame(Auction::STATUS_UNSOLD, $auction->fresh()->status);
+        $auction->refresh();
+        $this->assertSame(Auction::STATUS_UNSOLD, $auction->status);
     }
 
     /**
@@ -414,11 +424,11 @@ class AuctionHttpTest extends IsolatedAccountTestCase
         $auction = $this->makeAuction();
         $rival = $this->createUser();
         $this->giveDarkMatter($rival->id, 5000);
-        $this->assertTrue(resolve(\OGame\Services\AuctionService::class)->placeBid($rival, $auction->id, 600)->accepted);
+        $this->assertTrue(resolve(AuctionService::class)->placeBid($rival, $auction->id, 600)->accepted);
         $now = (int)now()->timestamp;
         Auction::whereKey($auction->id)->update(['ends_at' => $now - 10, 'original_ends_at' => $now - 10]);
 
-        return $auction->fresh();
+        return $auction->refresh();
     }
 
     private function wonJobCount(int $auctionId): int
@@ -433,12 +443,14 @@ class AuctionHttpTest extends IsolatedAccountTestCase
         Bus::fake();
 
         $this->getJson('/ajax/merchant/auction/state')->assertOk();
-        $this->assertSame(Auction::STATUS_SETTLED, $auction->fresh()->status);
-        $this->assertSame(1, $this->wonJobCount($auction->id));
+        $auction->refresh();
+        $this->assertSame(Auction::STATUS_SETTLED, $auction->status);
+        $firstCount = $this->wonJobCount($auction->id);
 
         // A second poll finds nothing to settle: no second notification.
         $this->getJson('/ajax/merchant/auction/state')->assertOk();
-        $this->assertSame(1, $this->wonJobCount($auction->id));
+        $secondCount = $this->wonJobCount($auction->id);
+        $this->assertSame([1, 1], [$firstCount, $secondCount]);
     }
 
     public function testTickNotifiesOnceWhenThePollDidNotSettleFirst(): void
@@ -447,14 +459,17 @@ class AuctionHttpTest extends IsolatedAccountTestCase
         $auction = $this->makeDueAuctionWithLeader();
         Bus::fake();
 
-        $this->artisan('ogamex:scheduler:auction-tick')->assertSuccessful();
-        $this->assertSame(Auction::STATUS_SETTLED, $auction->fresh()->status);
-        $this->assertSame(1, $this->wonJobCount($auction->id));
+        $firstExit = Artisan::call('ogamex:scheduler:auction-tick');
+        $auction->refresh();
+        $this->assertSame(Auction::STATUS_SETTLED, $auction->status);
+        $firstCount = $this->wonJobCount($auction->id);
 
         // A second tick run and a later poll must not notify again.
-        $this->artisan('ogamex:scheduler:auction-tick')->assertSuccessful();
+        $secondExit = Artisan::call('ogamex:scheduler:auction-tick');
         $this->getJson('/ajax/merchant/auction/state')->assertOk();
-        $this->assertSame(1, $this->wonJobCount($auction->id));
+        $secondCount = $this->wonJobCount($auction->id);
+        $this->assertSame([0, 0], [$firstExit, $secondExit]);
+        $this->assertSame([1, 1], [$firstCount, $secondCount]);
     }
 
     public function testTickStaysSilentWhenThePollSettledFirst(): void
@@ -465,30 +480,34 @@ class AuctionHttpTest extends IsolatedAccountTestCase
 
         // Poll settles first (and notifies once); the tick then finds nothing due and stays silent.
         $this->getJson('/ajax/merchant/auction/state')->assertOk();
-        $this->artisan('ogamex:scheduler:auction-tick')->assertSuccessful();
+        $this->assertSame(0, Artisan::call('ogamex:scheduler:auction-tick'));
 
         $this->assertSame(1, $this->wonJobCount($auction->id));
     }
 
     public function testTickStillSettlesWhileFeatureIsDisabled(): void
     {
-        $this->enableAuction(false);
+        $this->enableAuction(true);
         $auction = $this->makeDueAuctionWithLeader();
+        // Admin switches auctions off while an active auction has a held bid (final review F4).
+        $this->enableAuction(false);
         Bus::fake();
 
-        $this->artisan('ogamex:scheduler:auction-tick')->assertSuccessful();
+        $this->assertSame(0, Artisan::call('ogamex:scheduler:auction-tick'));
 
-        $this->assertSame(Auction::STATUS_SETTLED, $auction->fresh()->status);
+        $auction->refresh();
+        $this->assertSame(Auction::STATUS_SETTLED, $auction->status);
         $this->assertSame(1, $this->wonJobCount($auction->id));
         Bus::assertNotDispatched(NotifyAuctionEvent::class, fn (NotifyAuctionEvent $job) => $job->event === 'opened');
     }
 
     public function testNotifyJobPostsWonOnlyOnce(): void
     {
+        $this->enableAuction(true);
         $auction = $this->makeDueAuctionWithLeader();
-        resolve(\OGame\Services\AuctionService::class)->settleIfDue($auction->id);
+        resolve(AuctionService::class)->settleIfDue($auction->id);
 
-        $notifier = $this->createMock(\OGame\Services\AuctionNotifier::class);
+        $notifier = $this->createMock(AuctionNotifier::class);
         $notifier->expects($this->once())->method('handle');
 
         (new NotifyAuctionEvent('won', $auction->id))->handle($notifier);
@@ -523,6 +542,7 @@ class AuctionHttpTest extends IsolatedAccountTestCase
 
         $response->assertOk();
         $response->assertJsonPath('auction', null);
-        $this->assertSame(Auction::STATUS_UNSOLD, $auction->fresh()->status);
+        $auction->refresh();
+        $this->assertSame(Auction::STATUS_UNSOLD, $auction->status);
     }
 }

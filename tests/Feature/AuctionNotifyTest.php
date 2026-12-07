@@ -92,7 +92,7 @@ class AuctionNotifyTest extends IsolatedAccountTestCase
     {
         $this->enableDiscord();
         $notifier = resolve(AuctionNotifier::class);
-        $leader = User::find($this->currentUserId);
+        $leader = User::findOrFail($this->currentUserId);
         $auction = $this->makeAuction(['current_bid' => 1500, 'leader_user_id' => $leader->id, 'extension_count' => 1]);
 
         $notifier->opened($auction);
@@ -159,12 +159,13 @@ class AuctionNotifyTest extends IsolatedAccountTestCase
 
     public function testMessagesRespectPreference(): void
     {
-        $user = User::find($this->currentUserId);
+        $user = User::findOrFail($this->currentUserId);
         $prefs = $user->preferences ?? [];
         $prefs['auctioneerNotifications'] = 0;
         $user->preferences = $prefs;
         $user->save();
-        $this->assertSame(0, UserPreferencesService::get($user->fresh(), 'auctioneerNotifications'));
+        $user->refresh();
+        $this->assertSame(0, UserPreferencesService::get($user, 'auctioneerNotifications'));
 
         resolve(AuctionNotifier::class)->outbid($this->makeAuction(), $this->currentUserId, 2000);
 
