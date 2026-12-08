@@ -19,20 +19,23 @@ Stack: Laravel (PHP 8.5), Blade + legacy jQuery front end, Vite, MariaDB, Larave
 Latest first. Full history is in the commit log.
 
 **Art pass and UI**
-- Custom art for every page: banners for Facilities, Research, Shipyard, Defence, Fleet, Galaxy, Alliance, Merchant and Directives; menu icons; class and alliance-class emblems; moon, debris-field and missile icons; planet thumbnails for every biome; building, ship, defence and research tiles; resource and mission icons.
+- Custom art for every page: banners for Facilities, Research, Shipyard, Defence, Fleet, Galaxy, Alliance, Merchant, Directives, Messages, Battle Reports and Salvage Auction; menu icons; class and alliance-class emblems; moon, debris-field and missile icons; planet thumbnails for every biome; building, ship, defence and research tiles; resource, auction gavel and mission icons (including pirate raids and returning fleets).
 - Chamfered panels with amber HUD corner brackets and angled title plates, tile state rings (available / building / locked), planet list hover states, vignette and polished buttons.
-- New logo, favicons and login page.
+- New logo, favicons, space-battle login page and Android/iOS PWA launch splash screens.
 
 **Gameplay**
-- **Bots (NPC empires):** computer-controlled players with economy, research and fleet logic, difficulty levels and personalities. They colonise free slots and raid clearly weaker bots. Bot names end in `(NPC)`.
-- **Pirate raids:** a raid-only bot personality that attacks with a fleet sized relative to the target, so raids are beatable. Protection rules are configurable: never admins, banned or vacation players, accounts under N days old or N points; per-target cooldown; daily raid cap; global on/off.
+- **Armada Salvage Auction:** daily dark-matter auctions with live countdown, anti-sniping extensions, escrow/instant outbid refunds, unclaimed lot delivery onto any planet, Discord announcements and optional bot bidders.
+- **Bots (NPC empires):** computer-controlled players with economy, research and fleet logic, difficulty levels and personalities. They colonise free slots, bid in auctions (when enabled) and raid clearly weaker bots on randomized schedules. Bot names end in `(NPC)`.
+- **Pirate raids:** a raid-only bot personality that attacks with a fleet sized relative to the target, so raids are beatable. Protection rules and timing are configurable in Admin > Bots: never admins, banned or vacation players, accounts under N days old or N points; per-target cooldown with random jitter; per-turn raid chance and randomized daily spacing; daily raid cap; global on/off.
 - **Directives:** daily and weekly objectives (building and research gains, missions launched) that pay dark matter, claimable once per period.
+- **Expedition fleet templates:** pick a saved standard fleet directly from the Galaxy page to pre-select it on Fleet Dispatch.
 - **Queue as many as you can afford:** building and research queues accept every item you can pay for.
-- **Options page:** interface preferences are stored per player (autofocus, animations, popups, sort order, results per page and more) and the dropdowns work.
+- **Options page:** interface preferences are stored per player (events display position, autofocus, animations, popups, sort order, results per page and more) and the dropdowns work.
 
 **Platform**
-- **Mobile layout:** responsive in-game shell and card-style Galaxy view.
-- **Discord:** new-player and pirate-raid notifications and exception alerts via a webhook that is set in Admin > Server Settings (stored in the database, never in the repo).
+- **Mobile & PWA:** installable Progressive Web App (`manifest.webmanifest`, service worker, splash screens), responsive in-game shell and card-style Galaxy view.
+- **Multi-domain WebSockets & Cloudflare Tunnel real IP:** optional `REVERB_CLIENT_HOST=auto` follows the active domain, and trusted-proxy + `CF-Connecting-IP` handling resolves real visitor IPs behind Docker and Cloudflare Tunnel for logs, bans, multi-account detection and API rate limits.
+- **Discord:** new-player, auction and pirate-raid notifications, plus deduplicated exception alerts with request, user, real IP and commit context via a webhook set in Admin > Server Settings (stored in the database, never in the repo).
 - **Public highscore feed:** read-only JSON leaderboard for external sites, see [below](#public-highscore-feed).
 - **Cleanup:** dead premium, shop, payment and officer pages removed; dead outgame links fixed; Iron Armada copy and welcome message.
 - **Hardening:** build, research and unit requests with a missing CSRF token now answer with a normal error instead of a server exception.

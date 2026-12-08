@@ -194,7 +194,7 @@
                 <span class="reversal reversal_time" ref="{{ $member_fleet->id }}">
                     <a class="icon_link tooltipHTML recallFleet" data-fleet-id="{{ $member_fleet->real_mission_id ?? $member_fleet->id }}"
                        title="@lang('Recall'):| {{ date('d.m.Y', $member_fleet->active_recall_time) }}&lt;br&gt;{{ date('H:i:s', $member_fleet->active_recall_time) }}">
-                        <img src="/img/icons/89624964d4b06356842188dba05b1b.gif" height="16" width="16"/>
+                        <img src="/img/iron-armada/ui/mission_return.webp" height="16" width="16" class="ia-mission-icon" alt=""/>
                     </a>
                 </span>
             @endif

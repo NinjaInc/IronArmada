@@ -1275,9 +1275,15 @@ body#ingamepage #buttonz div.move-box:hover { background-color: var(--ia-amber-h
 .ia-auction-closed p, .ia-auction-disabled p { margin: 0; }
 
 /* merchant tile badge (rendered on merchant/index.blade.php, not on this page) */
-.ia-auction-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; vertical-align: middle; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 11px; line-height: 1.5;
+.ia-auction-badge { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 1px 6px; vertical-align: middle; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 11px; line-height: 1.5;
     letter-spacing: .06em; text-transform: uppercase; color: #1a1006; background: linear-gradient(180deg, var(--ia-amber-hi), var(--ia-amber)); border-radius: 2px; }
+.ia-auction-badge::before { content: ""; display: inline-block; width: 14px; height: 14px; flex: 0 0 14px; background: url("/img/iron-armada/ui/auction_gavel.webp") center / contain no-repeat; }
 .ia-auction-badge.is-closed { color: var(--ia-ink3); background: var(--ia-hull2); border: 1px solid var(--ia-seam); }
+.ia-auction-history h3 { display: flex; align-items: center; gap: 6px; }
+.ia-auction-history h3::before { content: ""; display: inline-block; width: 16px; height: 16px; flex: 0 0 16px; background: url("/img/iron-armada/ui/auction_gavel.webp") center / contain no-repeat; }
+
+/* Iron Armada mission icons in fleet event / movement rows */
+.ia-mission-icon { border-radius: 3px; vertical-align: middle; object-fit: contain; }
 
 /* desktop: chamfered lot and status panels with amber HUD brackets, same language as the frames pass */
 @media (min-width: 901px) {

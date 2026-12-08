@@ -13,7 +13,7 @@
         </td>
         <td class="arrivalTime">{{ date('H:i:s', $fleet_event_row->mission_time_arrival) }} Clock</td>
         <td class="missionFleet">
-            <img src="/img/fleet/{{ $fleet_event_row->mission_type }}.gif" class="tooltipHTML"
+            <img src="/img/iron-armada/ui/mission_return.webp" width="18" height="18" class="tooltipHTML ia-mission-icon"
                  title="Own fleet | {{ $fleet_event_row->mission_label }} (R)" alt=""/>
         </td>
 
@@ -138,8 +138,13 @@
         </td>
         <td class="arrivalTime">{{ date('H:i:s', $fleet_event_row->mission_time_arrival) }} Clock</td>
         <td class="missionFleet">
-            <img src="/img/fleet/{{ $fleet_event_row->mission_type }}.gif" class="tooltipHTML"
-                 title="Own fleet | {{ $fleet_event_row->mission_label }}" alt=""/>
+            @if ($fleet_event_row->is_pirate)
+                <img src="/img/iron-armada/ui/mission_pirate.webp" width="18" height="18" class="tooltipHTML ia-mission-icon"
+                     title="Pirate raid | {{ $fleet_event_row->mission_label }}" alt=""/>
+            @else
+                <img src="/img/fleet/{{ $fleet_event_row->mission_type }}.gif" class="tooltipHTML"
+                     title="Own fleet | {{ $fleet_event_row->mission_label }}" alt=""/>
+            @endif
         </td>
 
         <td class="originFleet">
@@ -245,7 +250,7 @@
                     <a class="icon_link tooltipHTML recallFleet" data-fleet-id="{{ $fleet_event_row->real_mission_id }}"
                        title="Recall:| {{ \Carbon\Carbon::parse($fleet_event_row->active_recall_time)->format('d.m.Y') }}<br>
                                             {{ \Carbon\Carbon::parse($fleet_event_row->active_recall_time)->format('H:i:s') }}">
-                        <img src="/img/icons/89624964d4b06356842188dba05b1b.gif" height="16" width="16"/>
+                        <img src="/img/iron-armada/ui/mission_return.webp" height="16" width="16" class="ia-mission-icon" alt=""/>
                     </a>
                 </span>
             @endif

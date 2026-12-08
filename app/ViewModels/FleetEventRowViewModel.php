@@ -25,6 +25,8 @@ class FleetEventRowViewModel
 
     public string $friendly_status;
 
+    public bool $is_pirate = false;
+
     public bool $has_return_trip = false;
 
     public ?int $return_time_arrival = null;

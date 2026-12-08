@@ -204,6 +204,19 @@ class FleetEventsController extends OGameController
         // Get all the fleet movements for the current user.
         $friendlyMissionRows = $fleetMissionService->getActiveFleetMissionsForCurrentPlayer();
 
+        // Batch-check which mission senders are pirate bots so event rows can show the pirate raid icon.
+        $senderIds = [];
+        foreach ($friendlyMissionRows as $missionRow) {
+            $senderIds[$missionRow->user_id] = true;
+        }
+        $pirateSenderIds = empty($senderIds)
+            ? []
+            : User::where('is_bot', true)
+                ->where('bot_personality', 'pirate')
+                ->whereIn('id', array_keys($senderIds))
+                ->pluck('id')
+                ->all();
+
         $fleet_events = [];
         foreach ($friendlyMissionRows as $row) {
             // Planet from service
@@ -211,6 +224,7 @@ class FleetEventsController extends OGameController
             $eventRowViewModel->id = $row->id;
             $eventRowViewModel->real_mission_id = $row->id;
             $eventRowViewModel->mission_type = $row->mission_type;
+            $eventRowViewModel->is_pirate = in_array($row->user_id, $pirateSenderIds, true);
             $eventRowViewModel->mission_label = $fleetMissionService->missionTypeToLabel($row->mission_type);
             // For ACS Defend missions (type 5), show physical arrival time (when fleet actually arrives)
             // For Expeditions and other missions, show time_arrival directly

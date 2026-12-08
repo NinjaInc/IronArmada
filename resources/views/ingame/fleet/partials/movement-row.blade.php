@@ -55,7 +55,7 @@ if ($fleet_event->is_return_trip) {
         <span class="reversal reversal_time" ref="{{ $fleet_event->id }}">
             <a class="icon_link tooltipHTML recallFleet" data-fleet-id="{{ $fleet_event->id }}"
                title="{{ __('t_ingame.fleet.recall') }}:| {{ date('d.m.Y', $fleet_event->active_recall_time) }}<br>{{ date('H:i:s', $fleet_event->active_recall_time) }}">
-                <img src="/img/icons/89624964d4b06356842188dba05b1b.gif" height="16" width="16"/>
+                <img src="/img/iron-armada/ui/mission_return.webp" height="16" width="16" class="ia-mission-icon" alt=""/>
             </a>
         </span>
     @endif
