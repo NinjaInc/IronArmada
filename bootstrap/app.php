@@ -6,6 +6,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use OGame\Http\Middleware\Admin;
 use OGame\Http\Middleware\CheckBanned;
 use OGame\Http\Middleware\CheckFirstLogin;
+use OGame\Http\Middleware\EnsureAdminDevShortcutsEnabled;
 use OGame\Http\Middleware\GlobalGame;
 use OGame\Http\Middleware\Locale;
 use OGame\Http\Middleware\ServerTiming;
@@ -34,6 +35,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'globalgame' => GlobalGame::class,
             'locale' => Locale::class,
             'admin' => Admin::class,
+            'admin.dev' => EnsureAdminDevShortcutsEnabled::class,
             'firstlogin' => CheckFirstLogin::class,
             'banned' => CheckBanned::class,
         ]);

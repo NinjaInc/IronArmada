@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Support\Facades\Date;
 use OGame\Console\Commands\Scheduler\AuctionTick;
 use OGame\Console\Commands\Scheduler\CleanupDestroyedPlanets;
 use OGame\Console\Commands\Scheduler\CleanupWreckFields;
@@ -10,6 +11,7 @@ use OGame\Console\Commands\Scheduler\GenerateHighscoreRanks;
 use OGame\Console\Commands\Scheduler\GenerateHighscores;
 use OGame\Console\Commands\Scheduler\ResetDebrisFields;
 use OGame\Console\Commands\Scheduler\RunBots;
+use OGame\Services\SettingsService;
 
 /*
 |--------------------------------------------------------------------------
@@ -48,3 +50,8 @@ Schedule::command(RunBots::class)->everyMinute()->withoutOverlapping();
 
 // Armada Salvage Auction: settle due auctions, final call, open the daily auction
 Schedule::command(AuctionTick::class)->everyMinute()->withoutOverlapping(5);
+
+// Record a scheduler heartbeat every minute so the Admin Dashboard can verify scheduler health
+Schedule::call(function (): void {
+    resolve(SettingsService::class)->set('scheduler_last_heartbeat_at', (int)Date::now()->timestamp);
+})->name('scheduler-heartbeat')->everyMinute();

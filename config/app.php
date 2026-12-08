@@ -132,4 +132,10 @@ return [
 
     // Public community invite shown in the footers. The webhook itself must only ever live in .env.
     'discord_invite' => env('DISCORD_INVITE_URL', 'https://discord.gg/sAqbt5taT'),
+
+    // Developer shortcuts and player impersonation: off by default in production unless opted in via ADMIN_DEV_SHORTCUTS=true.
+    'admin_dev_shortcuts' => filter_var(
+        env('ADMIN_DEV_SHORTCUTS', env('APP_ENV', 'production') !== 'production'),
+        FILTER_VALIDATE_BOOLEAN
+    ),
 ];

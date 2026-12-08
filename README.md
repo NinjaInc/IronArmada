@@ -88,8 +88,10 @@ The entrypoint runs database migrations and refreshes caches on start. If you ca
 ## <a name="admin"></a>Admin
 
 - Make someone an admin: `docker compose exec ogamex-app php artisan ogamex:admin:assign-role {username}` (remove with `ogamex:admin:remove-role`). Add `-f docker-compose.prod.yml` for production.
+- **Dashboard (`/admin/dashboard`):** live players online, scheduler heartbeat health, pending/failed queue jobs (with retry & clear buttons), active auction and 24h bot/pirate summary, and an automatic admin action audit log (secrets redacted).
 - **Server Settings:** game speed and rules, the Discord webhook URL (masked once saved) and more.
-- **Bots:** enable bots and pirates, set difficulty, protection rules and raid caps, and see activity stats and the recent raid log.
+- **Bots:** enable bots and pirates, set difficulty, protection rules, raid caps and timing randomization, and see activity stats and the recent raid log.
+- **Production hardening:** Developer Shortcuts and player impersonation are disabled automatically when `APP_ENV=production` unless `ADMIN_DEV_SHORTCUTS=true` is explicitly set in `.env`.
 
 ## <a name="public-highscore-feed"></a>Public highscore feed
 

@@ -1388,3 +1388,21 @@ body#ingamepage #buttonz div.move-box:hover { background-color: var(--ia-amber-h
 /* ===== Battle art: messages banner and battle report header ===== */
 .ia-banner-battle { height: 150px; margin: 0 auto 3px; width: 654px; max-width: 100%; background: url(/img/iron-armada/banners/battle.jpg) center / cover no-repeat; border: 1px solid rgba(143,179,209,.35); }
 .detail_msg_head.ia-battle-head { background: linear-gradient(180deg, rgba(7,10,14,.55), rgba(7,10,14,.85)), url(/img/iron-armada/banners/battle.jpg) center / cover no-repeat !important; border: 1px solid rgba(143,179,209,.35); padding: 8px 10px; }
+
+/* ===== Admin Health Dashboard ===== */
+.ia-admin-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 10px; }
+.ia-admin-card { padding: 10px 12px; background: linear-gradient(180deg, var(--ia-hull2), var(--ia-hull1)); border: 1px solid var(--ia-seam); border-top: 2px solid var(--ia-amber); border-radius: 2px; }
+.ia-admin-card h3 { margin: 0 0 8px; padding-bottom: 4px; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 15px; letter-spacing: .08em; text-transform: uppercase; color: var(--ia-steel-hi); border-bottom: 1px solid var(--ia-seam-dim); }
+.ia-admin-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 12px; margin: 0; font-size: 12px; }
+.ia-admin-kv dt { color: var(--ia-ink3); text-transform: uppercase; font-family: "Barlow Condensed", sans-serif; letter-spacing: .05em; }
+.ia-admin-kv dd { margin: 0; color: var(--ia-ink); font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ia-admin-muted { color: var(--ia-ink3); font-weight: 400; font-size: 11px; }
+.ia-status-pill { display: inline-block; padding: 1px 6px; border-radius: 2px; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; border: 1px solid transparent; }
+.ia-status-pill.is-ok { color: #bfe9cf; background: rgba(111,207,151,.14); border-color: rgba(111,207,151,.5); }
+.ia-status-pill.is-warn { color: var(--ia-amber-hi); background: rgba(209,133,51,.14); border-color: rgba(209,133,51,.55); }
+.ia-status-pill.is-err { color: #ffc2b0; background: rgba(224,96,63,.16); border-color: rgba(224,96,63,.65); }
+.ia-admin-actions { margin: 8px 10px 10px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.ia-admin-table td { font-size: 11px; word-break: break-word; }
+@media (max-width: 720px) {
+    .ia-admin-grid { grid-template-columns: minmax(0, 1fr); }
+}
