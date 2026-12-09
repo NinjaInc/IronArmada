@@ -24,9 +24,10 @@ class DirectiveService
     public const METRIC_BUILDING_LEVELS = 'building_levels';
     public const METRIC_RESEARCH_LEVELS = 'research_levels';
     public const METRIC_MISSIONS = 'missions';
+    public const METRIC_PERIOD_CLAIMS = 'period_claims';
 
     /**
-     * Mission type ids: 1 attack, 15 expedition.
+     * Mission type ids: 1 attack, 6 espionage, 8 recycle, 15 expedition.
      *
      * @var array<string, array{period: string, metric: string, mission_type?: int, target: int, reward: int}>
      */
@@ -34,10 +35,15 @@ class DirectiveService
         'daily_build' => ['period' => self::PERIOD_DAILY, 'metric' => self::METRIC_BUILDING_LEVELS, 'target' => 3, 'reward' => 150],
         'daily_research' => ['period' => self::PERIOD_DAILY, 'metric' => self::METRIC_RESEARCH_LEVELS, 'target' => 1, 'reward' => 150],
         'daily_fleet' => ['period' => self::PERIOD_DAILY, 'metric' => self::METRIC_MISSIONS, 'target' => 2, 'reward' => 100],
+        'daily_espionage' => ['period' => self::PERIOD_DAILY, 'metric' => self::METRIC_MISSIONS, 'mission_type' => 6, 'target' => 2, 'reward' => 125],
+        'daily_expedition' => ['period' => self::PERIOD_DAILY, 'metric' => self::METRIC_MISSIONS, 'mission_type' => 15, 'target' => 1, 'reward' => 150],
+        'daily_sweep' => ['period' => self::PERIOD_DAILY, 'metric' => self::METRIC_PERIOD_CLAIMS, 'target' => 5, 'reward' => 300],
         'weekly_build' => ['period' => self::PERIOD_WEEKLY, 'metric' => self::METRIC_BUILDING_LEVELS, 'target' => 20, 'reward' => 1000],
         'weekly_research' => ['period' => self::PERIOD_WEEKLY, 'metric' => self::METRIC_RESEARCH_LEVELS, 'target' => 5, 'reward' => 1000],
         'weekly_expedition' => ['period' => self::PERIOD_WEEKLY, 'metric' => self::METRIC_MISSIONS, 'mission_type' => 15, 'target' => 3, 'reward' => 1000],
         'weekly_attack' => ['period' => self::PERIOD_WEEKLY, 'metric' => self::METRIC_MISSIONS, 'mission_type' => 1, 'target' => 3, 'reward' => 1000],
+        'weekly_recycle' => ['period' => self::PERIOD_WEEKLY, 'metric' => self::METRIC_MISSIONS, 'mission_type' => 8, 'target' => 3, 'reward' => 750],
+        'weekly_sweep' => ['period' => self::PERIOD_WEEKLY, 'metric' => self::METRIC_PERIOD_CLAIMS, 'target' => 5, 'reward' => 1500],
     ];
 
     /**
@@ -73,7 +79,7 @@ class DirectiveService
             [$periodKey, $periodStart, $resetsAt] = $this->currentPeriod($definition['period']);
             $row = $this->getOrCreateRow($player, $key, $periodKey, $periodStart);
 
-            $progress = $this->progress($player, $definition, $row);
+            $progress = $this->progress($player, $key, $definition, $row);
 
             $entries[] = [
                 'key' => $key,
@@ -115,7 +121,7 @@ class DirectiveService
                 $row = $this->getOrCreateRow($player, $key, $periodKey, $periodStart);
             }
 
-            if ($row->claimed || $this->progress($player, $definition, $row) < $definition['target']) {
+            if ($row->claimed || $this->progress($player, $key, $definition, $row) < $definition['target']) {
                 return 0;
             }
 
@@ -131,10 +137,18 @@ class DirectiveService
     /**
      * @param array{period: string, metric: string, mission_type?: int, target: int, reward: int} $definition
      */
-    private function progress(PlayerService $player, array $definition, UserDirective $row): int
+    private function progress(PlayerService $player, string $key, array $definition, UserDirective $row): int
     {
         if ($definition['metric'] === self::METRIC_MISSIONS) {
             return $this->missionsSince($player, $row->period_start, $definition['mission_type'] ?? null);
+        }
+
+        if ($definition['metric'] === self::METRIC_PERIOD_CLAIMS) {
+            return UserDirective::where('user_id', $player->getId())
+                ->where('period_key', $row->period_key)
+                ->where('directive_key', '!=', $key)
+                ->where('claimed', true)
+                ->count();
         }
 
         $current = $definition['metric'] === self::METRIC_BUILDING_LEVELS

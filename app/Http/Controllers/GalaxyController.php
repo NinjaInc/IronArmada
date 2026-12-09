@@ -24,6 +24,7 @@ use OGame\Services\PlanetMoveService;
 use OGame\Services\PlanetService;
 use OGame\Services\PlayerService;
 use OGame\Services\SettingsService;
+use OGame\Services\UserPreferencesService;
 
 class GalaxyController extends OGameController
 {
@@ -818,7 +819,7 @@ class GalaxyController extends OGameController
         $lastActivity = $planet->getMinutesSinceLastUpdate();
 
         $result = [
-            'showMinutes' => true, // TODO need to use the player option (Detailed activity display)
+            'showMinutes' => UserPreferencesService::get($this->playerService->getUser(), 'showActivityMinutes') === 1,
         ];
 
         if ($lastActivity > 60) {
