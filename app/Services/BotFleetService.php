@@ -34,6 +34,12 @@ class BotFleetService
     /** Ships that take part in a raid. */
     private const ATTACK_SHIPS = ['light_fighter', 'heavy_fighter', 'cruiser', 'battle_ship', 'battlecruiser', 'bomber', 'destroyer'];
 
+    /** Ships eligible to join a bot expedition (non-espionage portion, capped per type). */
+    private const EXPEDITION_SHIPS = ['large_cargo', 'small_cargo', 'pathfinder', 'light_fighter', 'heavy_fighter', 'cruiser'];
+
+    /** Max ships per type sent on a single bot expedition so a black hole never wipes the bot. */
+    private const EXPEDITION_MAX_PER_SHIP = 50;
+
     /** Own attack fleet must be worth at least this many times the target's military + defence value. */
     private const MIN_STRENGTH_RATIO = 2.0;
 
@@ -43,8 +49,14 @@ class BotFleetService
     /** Maximum extra random cooldown (seconds) added per bot target on top of TARGET_COOLDOWN_SECONDS. */
     private const TARGET_COOLDOWN_JITTER_SECONDS = 6 * 3600;
 
-    /** Chance (%) a raider bot attempts a raid on an eligible turn. */
+    /** How long an espionage mission counts as fresh intel before raiding the same planet (seconds). */
+    private const ESPIONAGE_FRESH_SECONDS = 2 * 3600;
+
+    /** Chance (%) a raider bot attempts a raid (or scouting probe) on an eligible turn. */
     private const RAID_CHANCE_PERCENT = 15;
+
+    /** Chance (%) a non-pirate bot launches an expedition on an eligible turn. */
+    private const EXPEDITION_CHANCE_PERCENT = 20;
 
     /** How far (in systems) a bot looks for a free colony slot around its home system. */
     private const COLONY_SEARCH_RADIUS = 12;
@@ -73,6 +85,16 @@ class BotFleetService
         return $this->settings->get('bots_raid_players', 0) === '1';
     }
 
+    public function espionageEnabled(): bool
+    {
+        return $this->settings->get('bots_espionage_enabled', 1) === '1';
+    }
+
+    public function expeditionEnabled(): bool
+    {
+        return $this->settings->get('bots_expedition_enabled', 1) === '1';
+    }
+
     /**
      * One fleet decision for a bot. Safe to call every turn: it does at most one thing.
      */
@@ -98,8 +120,12 @@ class BotFleetService
                 return;
             }
 
-            if ($personality === 'raider' && $this->raidEnabled()) {
-                $this->tryRaid($bot, $player, $home, $force);
+            if ($personality === 'raider' && $this->raidEnabled() && $this->tryRaid($bot, $player, $home, $force)) {
+                return;
+            }
+
+            if ($this->expeditionEnabled()) {
+                $this->tryExpedition($player, $home, $force);
             }
         } catch (Throwable $e) {
             Log::info('Bot fleet turn failed for bot ' . $bot->id . ': ' . $e->getMessage());
@@ -189,14 +215,16 @@ class BotFleetService
 
     /**
      * Raid a clearly weaker target with the ships already on the bot's home planet.
+     * When espionage is enabled, raider bots probe an unscouted target first so defenders get
+     * genuine espionage warnings and counter-espionage chances before an attack fleet launches.
      */
-    private function tryRaid(User $bot, PlayerService $player, PlanetService $home, bool $force = false): void
+    private function tryRaid(User $bot, PlayerService $player, PlanetService $home, bool $force = false): bool
     {
         if (FleetMission::where('user_id', $bot->id)->where('mission_type', 1)->where('processed', 0)->exists()) {
-            return;
+            return false;
         }
         if (!$force && random_int(1, 100) > self::RAID_CHANCE_PERCENT) {
-            return;
+            return false;
         }
 
         $fleet = new UnitCollection();
@@ -206,20 +234,200 @@ class BotFleetService
             }
         }
         if ($fleet->getAmount() < 1) {
-            return;
+            return false;
+        }
+
+        $fleetValue = $this->unitValue($fleet);
+
+        // Follow up on a target this bot freshly scouted if it is weak enough and off cooldown.
+        if ($this->espionageEnabled()) {
+            $scoutedTarget = $this->pickRecentlyScoutedTarget($bot, $home, $fleetValue, $force);
+            if ($scoutedTarget !== null) {
+                return $this->dispatch($home, $player, $scoutedTarget->getPlanetCoordinates(), 1, $fleet);
+            }
         }
 
         $target = $this->pickTarget($bot, $home, $force);
         if ($target === null) {
-            return;
+            return false;
+        }
+
+        // Scout the target with espionage probes before committing the attack fleet.
+        if ($this->espionageEnabled() && $this->tryScoutTarget($bot, $player, $home, $target)) {
+            return true;
         }
 
         $targetValue = $this->unitValue($target->getShipUnits()) + $this->unitValue($target->getDefenseUnits());
-        if ($this->unitValue($fleet) < $targetValue * self::MIN_STRENGTH_RATIO) {
+        if ($fleetValue < $targetValue * self::MIN_STRENGTH_RATIO) {
+            return false;
+        }
+
+        return $this->dispatch($home, $player, $target->getPlanetCoordinates(), 1, $fleet);
+    }
+
+    /**
+     * Find a planet this bot probed within ESPIONAGE_FRESH_SECONDS that is still a valid,
+     * off-cooldown, and sufficiently weaker target to follow up with an attack fleet.
+     */
+    private function pickRecentlyScoutedTarget(User $bot, PlanetService $home, float $fleetValue, bool $force): PlanetService|null
+    {
+        $now = (int)Date::now()->timestamp;
+        $recentProbePlanetIds = FleetMission::where('user_id', $bot->id)
+            ->where('mission_type', 6)
+            ->whereNull('parent_id')
+            ->whereNotNull('planet_id_to')
+            ->where('time_departure', '>=', $now - self::ESPIONAGE_FRESH_SECONDS)
+            ->orderByDesc('time_departure')
+            ->limit(10)
+            ->pluck('planet_id_to')
+            ->unique()
+            ->all();
+
+        foreach ($recentProbePlanetIds as $planetId) {
+            $planet = $this->planetServiceFactory->make((int)$planetId, true);
+            if ($planet === null || $planet->isMoon()) {
+                continue;
+            }
+
+            $planetPlayer = $planet->getPlayer();
+            if ($planetPlayer === null) {
+                continue;
+            }
+            $owner = $planetPlayer->getUser();
+            if ($owner->id === $bot->id) {
+                continue;
+            }
+
+            if ($owner->is_bot) {
+                if ($owner->bot_personality === 'pirate') {
+                    continue;
+                }
+                if ($planet->getPlanetCoordinates()->galaxy !== $home->getPlanetCoordinates()->galaxy) {
+                    continue;
+                }
+                if ($this->isBotTargetOnCooldown($bot, $planet->getPlanetId(), $now)) {
+                    continue;
+                }
+            } else {
+                if (
+                    !$this->raidPlayersEnabled()
+                    || !$this->pirateService->isEnabled()
+                    || (!$force && !$this->pirateService->isRaidWindowOpen())
+                    || !$this->pirateService->isPlayerEligibleForRaid($owner)
+                ) {
+                    continue;
+                }
+            }
+
+            $targetValue = $this->unitValue($planet->getShipUnits()) + $this->unitValue($planet->getDefenseUnits());
+            if ($fleetValue < $targetValue * self::MIN_STRENGTH_RATIO) {
+                continue;
+            }
+
+            return $planet;
+        }
+
+        return null;
+    }
+
+    /**
+     * Send 1-3 espionage probes to a target if the bot has not probed it recently.
+     * Returns true when a probe fleet was dispatched (so the raid waits for a later turn).
+     */
+    private function tryScoutTarget(User $bot, PlayerService $player, PlanetService $home, PlanetService $target): bool
+    {
+        $now = (int)Date::now()->timestamp;
+        $recentlyProbed = FleetMission::where('user_id', $bot->id)
+            ->where('mission_type', 6)
+            ->where('planet_id_to', $target->getPlanetId())
+            ->whereNull('parent_id')
+            ->where('time_departure', '>=', $now - self::ESPIONAGE_FRESH_SECONDS)
+            ->exists();
+        if ($recentlyProbed) {
+            return false;
+        }
+
+        $probesAvailable = $home->getShipUnits()->getAmountByMachineName('espionage_probe');
+        if ($probesAvailable < 1) {
+            $this->queueShip($home, 'espionage_probe', 3);
+
+            return false;
+        }
+
+        $probeFleet = new UnitCollection();
+        $probeFleet->addUnit(ObjectService::getUnitObjectByMachineName('espionage_probe'), min(3, $probesAvailable));
+
+        return $this->dispatch($home, $player, $target->getPlanetCoordinates(), 6, $probeFleet);
+    }
+
+    /**
+     * Send a modest expedition fleet to position 16 (1-hour hold) when Astrophysics is unlocked.
+     */
+    private function tryExpedition(PlayerService $player, PlanetService $home, bool $force = false): bool
+    {
+        if ($player->getResearchLevel('astrophysics') < 1) {
+            return false;
+        }
+        if ($player->getExpeditionSlotsInUse() >= $player->getExpeditionSlotsMax()) {
+            return false;
+        }
+        if (!$force && random_int(1, 100) > self::EXPEDITION_CHANCE_PERCENT) {
+            return false;
+        }
+
+        $ships = $home->getShipUnits();
+        $fleet = new UnitCollection();
+        foreach (self::EXPEDITION_SHIPS as $machineName) {
+            $available = $ships->getAmountByMachineName($machineName);
+            if ($available < 1) {
+                continue;
+            }
+            $send = min(self::EXPEDITION_MAX_PER_SHIP, max(1, (int)floor($available * 0.5)));
+            $fleet->addUnit(ObjectService::getUnitObjectByMachineName($machineName), $send);
+        }
+
+        if (!$fleet->hasNonEspionageUnit()) {
+            $this->queueShip($home, 'small_cargo', 3);
+
+            return false;
+        }
+
+        // Bring along 1 espionage probe when available (classic OGame exhaustion check).
+        if ($ships->getAmountByMachineName('espionage_probe') >= 1) {
+            $fleet->addUnit(ObjectService::getUnitObjectByMachineName('espionage_probe'), 1);
+        }
+
+        $homeCoord = $home->getPlanetCoordinates();
+        $target = new Coordinate($homeCoord->galaxy, $homeCoord->system, 16);
+
+        return $this->dispatch($home, $player, $target, 15, $fleet, PlanetType::DeepSpace, 1);
+    }
+
+    /**
+     * Queue up to $desired ships of $machineName if requirements are met and the shipyard queue is idle.
+     */
+    private function queueShip(PlanetService $home, string $machineName, int $desired): void
+    {
+        if ($home->getObjectLevel('shipyard') < 1) {
+            return;
+        }
+        if (!ObjectService::objectRequirementsMet($machineName, $home)) {
+            return;
+        }
+        if ($this->unitQueueService->retrieveQueue($home)->count() > 0) {
+            return;
+        }
+        $maxBuild = ObjectService::getObjectMaxBuildAmount($machineName, $home, true);
+        $amount = min($desired, $maxBuild);
+        if ($amount < 1) {
             return;
         }
 
-        $this->dispatch($home, $player, $target->getPlanetCoordinates(), 1, $fleet);
+        try {
+            $this->unitQueueService->add($home, ObjectService::getObjectByMachineName($machineName)->id, $amount);
+        } catch (Exception $e) {
+            Log::info('Bot ship not queued (' . $machineName . '): ' . $e->getMessage());
+        }
     }
 
     /**
@@ -264,23 +472,32 @@ class BotFleetService
 
             $planet = $planets[array_rand($planets)];
 
-            $lastRaid = FleetMission::where('user_id', $bot->id)
-                ->where('mission_type', 1)
-                ->where('planet_id_to', $planet->getPlanetId())
-                ->whereNull('parent_id')
-                ->orderByDesc('time_departure')
-                ->first(['id', 'time_departure']);
-            if ($lastRaid !== null) {
-                $cooldownSeconds = $this->computeBotTargetCooldownSeconds($lastRaid->id);
-                if ($lastRaid->time_departure >= $now - $cooldownSeconds) {
-                    continue;
-                }
+            if ($this->isBotTargetOnCooldown($bot, $planet->getPlanetId(), $now)) {
+                continue;
             }
 
             return $planet;
         }
 
         return null;
+    }
+
+    private function isBotTargetOnCooldown(User $bot, int $planetId, int $now): bool
+    {
+        $lastRaid = FleetMission::where('user_id', $bot->id)
+            ->where('mission_type', 1)
+            ->where('planet_id_to', $planetId)
+            ->whereNull('parent_id')
+            ->orderByDesc('time_departure')
+            ->first(['id', 'time_departure']);
+
+        if ($lastRaid === null) {
+            return false;
+        }
+
+        $cooldownSeconds = $this->computeBotTargetCooldownSeconds($lastRaid->id);
+
+        return $lastRaid->time_departure >= $now - $cooldownSeconds;
     }
 
     /**
@@ -301,8 +518,15 @@ class BotFleetService
         return $resources->metal->get() + $resources->crystal->get() + $resources->deuterium->get();
     }
 
-    private function dispatch(PlanetService $home, PlayerService $player, Coordinate $target, int $missionType, UnitCollection $fleet): bool
-    {
+    private function dispatch(
+        PlanetService $home,
+        PlayerService $player,
+        Coordinate $target,
+        int $missionType,
+        UnitCollection $fleet,
+        PlanetType $targetType = PlanetType::Planet,
+        int $holdingHours = 0,
+    ): bool {
         /** @var FleetMissionService $fleetMissionService */
         $fleetMissionService = app()->makeWith(FleetMissionService::class, ['player' => $player]);
 
@@ -310,11 +534,12 @@ class BotFleetService
             $fleetMissionService->createNewFromPlanet(
                 $home,
                 $target,
-                PlanetType::Planet,
+                $targetType,
                 $missionType,
                 $fleet,
                 new Resources(0, 0, 0, 0),
-                10
+                10,
+                $holdingHours
             );
         } catch (Exception $e) {
             // Typically not enough deuterium or no free slot: just try again on a later turn.

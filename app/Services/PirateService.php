@@ -231,6 +231,61 @@ class PirateService
     }
 
     /**
+     * Check whether a specific human player currently satisfies all pirate/raider protection rules
+     * (account age, minimum points, not admin/banned/vacation, and outside per-player raid cooldown).
+     */
+    public function isPlayerEligibleForRaid(User $user): bool
+    {
+        if ($user->is_bot || $user->vacation_mode || $user->isBanned()) {
+            return false;
+        }
+
+        $minAgeDays = $this->getSetting('pirates_min_account_age_days');
+        $minPoints = $this->getSetting('pirates_min_points');
+
+        if ($user->created_at === null || $user->created_at->gt(Date::now()->subDays($minAgeDays))) {
+            return false;
+        }
+        if ($user->hasRole('admin')) {
+            return false;
+        }
+        $meetsMinPoints = User::whereKey($user->id)
+            ->whereHas('highscore', function ($query) use ($minPoints) {
+                $query->where('general', '>=', $minPoints);
+            })
+            ->exists();
+        if (!$meetsMinPoints) {
+            return false;
+        }
+
+        $targetPlayer = app(PlayerServiceFactory::class)->make($user->id);
+        $ownedPlanetIds = [];
+        foreach ($targetPlayer->planets->allPlanets() as $ownedPlanet) {
+            $ownedPlanetIds[] = $ownedPlanet->getPlanetId();
+        }
+        if (empty($ownedPlanetIds)) {
+            return false;
+        }
+
+        $botIds = User::where('is_bot', true)->pluck('id')->all();
+        $lastRaid = FleetMission::where('mission_type', 1)
+            ->whereIn('user_id', $botIds)
+            ->whereIn('planet_id_to', $ownedPlanetIds)
+            ->whereNull('parent_id')
+            ->orderByDesc('time_departure')
+            ->first(['id', 'time_departure']);
+
+        if ($lastRaid !== null) {
+            $cooldownSeconds = $this->computeTargetCooldownSeconds($lastRaid->id);
+            if ($lastRaid->time_departure >= $this->nowTimestamp() - $cooldownSeconds) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Build the fleet for a raid: a fraction of the target's military + defense value.
      */
     public function buildFleet(PlanetService $target, int $difficulty): UnitCollection

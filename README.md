@@ -25,7 +25,7 @@ Latest first. Full history is in the commit log.
 
 **Gameplay**
 - **Armada Salvage Auction:** daily dark-matter auctions with live countdown, anti-sniping extensions, escrow/instant outbid refunds, unclaimed lot delivery onto any planet, Discord announcements and optional bot bidders.
-- **Bots (NPC empires):** computer-controlled players with economy, research and fleet logic, difficulty levels and personalities. They colonise free slots, bid in auctions (when enabled) and raid clearly weaker bots on randomized schedules. Bot names end in `(NPC)`.
+- **Bots (NPC empires):** computer-controlled players with economy, research and fleet logic, difficulty levels and personalities. They colonise free slots, launch deep-space expeditions once Astrophysics is unlocked, scout targets with espionage probes before raiding, bid in auctions (when enabled) and raid clearly weaker targets on randomized schedules. Bot names end in `(NPC)`.
 - **Pirate raids:** a raid-only bot personality that attacks with a fleet sized relative to the target, so raids are beatable. Protection rules and timing are configurable in Admin > Bots: never admins, banned or vacation players, accounts under N days old or N points; per-target cooldown with random jitter; per-turn raid chance and randomized daily spacing; daily raid cap; global on/off.
 - **Directives:** daily and weekly objectives (building and research gains, missions launched) that pay dark matter, claimable once per period.
 - **Expedition fleet templates:** pick a saved standard fleet directly from the Galaxy page to pre-select it on Fleet Dispatch.
@@ -33,6 +33,7 @@ Latest first. Full history is in the commit log.
 - **Options page:** interface preferences are stored per player (events display position, autofocus, animations, popups, sort order, results per page and more) and the dropdowns work.
 
 **Platform**
+- **Admin Health Dashboard & Audit Log:** `/admin/dashboard` shows live queue depth, scheduler heartbeat, failed jobs (with one-click retry/flush), bot activity and an automatic write-action audit trail (with secret redaction); dev shortcuts are gated behind `ADMIN_DEV_SHORTCUTS`.
 - **Mobile & PWA:** installable Progressive Web App (`manifest.webmanifest`, service worker, splash screens), responsive in-game shell and card-style Galaxy view.
 - **Multi-domain WebSockets & Cloudflare Tunnel real IP:** optional `REVERB_CLIENT_HOST=auto` follows the active domain, and trusted-proxy + `CF-Connecting-IP` handling resolves real visitor IPs behind Docker and Cloudflare Tunnel for logs, bans, multi-account detection and API rate limits.
 - **Discord:** new-player, auction and pirate-raid notifications, plus deduplicated exception alerts with request, user, real IP and commit context via a webhook set in Admin > Server Settings (stored in the database, never in the repo).

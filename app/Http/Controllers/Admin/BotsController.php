@@ -58,6 +58,8 @@ class BotsController extends OGameController
             'raids_players_24h' => FleetMission::where('mission_type', 1)->whereIn('user_id', $botIds)->where('time_departure', '>=', $now - 86400)
                 ->whereHas('planetTo', fn ($q) => $q->whereNotIn('user_id', $botIds))->count(),
             'colonisations_24h' => FleetMission::where('mission_type', 7)->whereIn('user_id', $botIds)->where('time_departure', '>=', $now - 86400)->count(),
+            'espionage_24h' => FleetMission::where('mission_type', 6)->whereIn('user_id', $botIds)->whereNull('parent_id')->where('time_departure', '>=', $now - 86400)->count(),
+            'expeditions_24h' => FleetMission::where('mission_type', 15)->whereIn('user_id', $botIds)->whereNull('parent_id')->where('time_departure', '>=', $now - 86400)->count(),
             'by_personality' => $bots->groupBy(fn (User $b) => $b->bot_personality ?? 'balanced')->map->count()->all(),
         ];
 
@@ -67,6 +69,8 @@ class BotsController extends OGameController
             'bots_colonise_enabled' => $botFleetService->coloniseEnabled(),
             'bots_raid_enabled' => $botFleetService->raidEnabled(),
             'bots_raid_players' => $botFleetService->raidPlayersEnabled(),
+            'bots_espionage_enabled' => $botFleetService->espionageEnabled(),
+            'bots_expedition_enabled' => $botFleetService->expeditionEnabled(),
             'bots' => $bots,
             'bots_enabled' => $botService->isEnabled(),
             'personalities' => BotService::PERSONALITIES,
@@ -84,7 +88,7 @@ class BotsController extends OGameController
     public function saveGlobal(Request $request, BotService $botService, SettingsService $settings): RedirectResponse
     {
         $botService->setEnabled($request->boolean('bots_enabled'));
-        foreach (['bots_colonise_enabled', 'bots_raid_enabled', 'bots_raid_players'] as $key) {
+        foreach (['bots_colonise_enabled', 'bots_raid_enabled', 'bots_raid_players', 'bots_espionage_enabled', 'bots_expedition_enabled'] as $key) {
             $settings->set($key, $request->boolean($key) ? 1 : 0);
         }
 

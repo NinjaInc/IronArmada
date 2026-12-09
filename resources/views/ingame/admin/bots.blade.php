@@ -46,6 +46,14 @@
                             <label class="styled textBeefy">{{ __('t_ingame.bots.raid_players') }}</label>
                             <div class="thefield"><input type="checkbox" name="bots_raid_players" value="1" {{ $bots_raid_players ? 'checked' : '' }}></div>
                         </div>
+                        <div class="fieldwrapper">
+                            <label class="styled textBeefy">{{ __('t_ingame.bots.espionage_enabled') }}</label>
+                            <div class="thefield"><input type="checkbox" name="bots_espionage_enabled" value="1" {{ $bots_espionage_enabled ? 'checked' : '' }}></div>
+                        </div>
+                        <div class="fieldwrapper">
+                            <label class="styled textBeefy">{{ __('t_ingame.bots.expedition_enabled') }}</label>
+                            <div class="thefield"><input type="checkbox" name="bots_expedition_enabled" value="1" {{ $bots_expedition_enabled ? 'checked' : '' }}></div>
+                        </div>
                         <div class="fieldwrapper"><div class="thefield"><input type="submit" class="btn_blue" value="{{ __('t_ingame.bots.save_global') }}"></div></div>
                     </form>
 
@@ -54,7 +62,9 @@
                         {{ __('t_ingame.bots.stat_bots') }}: {{ $stats['bots'] }} |
                         {{ __('t_ingame.bots.stat_colonies') }}: {{ $stats['colonies'] }} |
                         {{ __('t_ingame.bots.stat_raids') }}: {{ $stats['raids_24h'] }} ({{ __('t_ingame.bots.stat_raids_players') }}: {{ $stats['raids_players_24h'] }}) |
-                        {{ __('t_ingame.bots.stat_colonisations') }}: {{ $stats['colonisations_24h'] }}
+                        {{ __('t_ingame.bots.stat_colonisations') }}: {{ $stats['colonisations_24h'] }} |
+                        {{ __('t_ingame.bots.stat_espionage') }}: {{ $stats['espionage_24h'] }} |
+                        {{ __('t_ingame.bots.stat_expeditions') }}: {{ $stats['expeditions_24h'] }}
                     </p>
                     <p class="textCenter">
                         @foreach ($stats['by_personality'] as $name => $count)
