@@ -246,7 +246,7 @@
                 "number": {{ $unit->amount }}
             },@endif @endforeach @endforeach];
             var useHalfSteps = true;
-            var shipsToSend = [];
+            var shipsToSend = @json($shipsToSend ?? []);
             var planets = [{
                 "galaxy": {{ $planet->getPlanetCoordinates()->galaxy }},
                 "system": {{ $planet->getPlanetCoordinates()->system }},

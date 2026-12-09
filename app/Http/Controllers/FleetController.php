@@ -57,6 +57,7 @@ class FleetController extends OGameController
         $planet = $player->planets->current();
 
         $units = [];
+        $shipsToSend = [];
         $count = 0;
 
         foreach ($screen_objects as $key_row => $objects_row) {
@@ -74,6 +75,15 @@ class FleetController extends OGameController
                 $view_model->amount = $amount;
 
                 $units[$key_row][$object->id] = $view_model;
+
+                // Optional pre-selected ship amounts from query string (e.g. ?am202=51 from espionage report).
+                $requestedAmount = (int)$request->input('am' . $object->id, 0);
+                if ($requestedAmount > 0 && $amount > 0) {
+                    $shipsToSend[] = [
+                        'id' => $object->id,
+                        'number' => min($requestedAmount, $amount),
+                    ];
+                }
             }
         }
 
@@ -99,6 +109,7 @@ class FleetController extends OGameController
             'player' => $player,
             'planet' => $planet,
             'units' => $units,
+            'shipsToSend' => $shipsToSend,
             'objects' => ObjectService::getShipObjects(),
             'shipAmount' => $planet->getFlightShipAmount(),
             'galaxy' => $request->input('galaxy'),

@@ -4,17 +4,19 @@ namespace OGame\GameMessages;
 
 use OGame\GameMessages\Abstracts\GameMessage;
 use OGame\Models\Enums\PlanetType;
+use OGame\Models\EspionageReport as EspionageReportModel;
 use OGame\Models\Planet\Coordinate;
 use OGame\Models\Resources;
+use OGame\Services\CharacterClassService;
 use OGame\Services\ObjectService;
 use OGame\ViewModels\UnitViewModel;
 
 class EspionageReport extends GameMessage
 {
     /**
-     * @var \OGame\Models\EspionageReport|null The espionage report model from database.
+     * @var EspionageReportModel|null The espionage report model from database.
      */
-    private \OGame\Models\EspionageReport|null $espionageReportModel = null;
+    private EspionageReportModel|null $espionageReportModel = null;
 
     protected function initialize(): void
     {
@@ -27,9 +29,9 @@ class EspionageReport extends GameMessage
     /**
      * Load espionage report model from database. If already loaded, return the cached model.
      *
-     * @return \OGame\Models\EspionageReport
+     * @return EspionageReportModel
      */
-    private function loadEspionageReportModel(): \OGame\Models\EspionageReport
+    private function loadEspionageReportModel(): EspionageReportModel
     {
         if ($this->espionageReportModel !== null) {
             // Already loaded.
@@ -37,10 +39,10 @@ class EspionageReport extends GameMessage
         }
 
         // Load espionage report model from database associated with the message.
-        $espionageReport = \OGame\Models\EspionageReport::where('id', $this->message->espionage_report_id)->first();
+        $espionageReport = EspionageReportModel::where('id', $this->message->espionage_report_id)->first();
         if ($espionageReport === null) {
             // If espionage report is not found, we use an empty model. This is for testing purposes.
-            $this->espionageReportModel = new \OGame\Models\EspionageReport();
+            $this->espionageReportModel = new EspionageReportModel();
         } else {
             $this->espionageReportModel = $espionageReport;
         }
@@ -128,9 +130,6 @@ class EspionageReport extends GameMessage
         // Sanity check to make sure the espionage report model is loaded.
         $espionageReportModel = $this->loadEspionageReportModel();
 
-        // TODO: add feature test for code below and check edgecases, such as when the planet has been deleted and
-        // does not exist anymore. What should we show in that case?
-
         // Load planet by coordinate.
         $coordinate = new Coordinate($espionageReportModel->planet_galaxy, $espionageReportModel->planet_system, $espionageReportModel->planet_position);
         $planet = $this->planetServiceFactory->makeForCoordinate($coordinate, true, PlanetType::from($espionageReportModel->planet_type));
@@ -155,11 +154,12 @@ class EspionageReport extends GameMessage
             $debris = new Resources($espionageReportModel->debris['metal'] ?? 0, $espionageReportModel->debris['crystal'] ?? 0, $espionageReportModel->debris['deuterium'] ?? 0, 0);
         }
 
-        // Extract ships
+        // Extract ships and calculate total fleet resource value (null when scan level did not reveal ships).
         $ships = [];
+        $fleetValue = null;
         if ($espionageReportModel->ships !== null) {
+            $fleetValue = 0;
             foreach ($espionageReportModel->ships as $machine_name => $amount) {
-                // Get object
                 $unit = ObjectService::getUnitObjectByMachineName($machine_name);
 
                 $unitViewModel = new UnitViewModel();
@@ -167,14 +167,16 @@ class EspionageReport extends GameMessage
                 $unitViewModel->object = $unit;
 
                 $ships[$unit->machine_name] = $unitViewModel;
+                $fleetValue += (int)(($unit->price->resources->metal->get() + $unit->price->resources->crystal->get() + $unit->price->resources->deuterium->get()) * $amount);
             }
         }
 
-        // Extract defense
+        // Extract defense and calculate total defense resource value (null when scan level did not reveal defense).
         $defense = [];
+        $defenseValue = null;
         if ($espionageReportModel->defense !== null) {
+            $defenseValue = 0;
             foreach ($espionageReportModel->defense as $machine_name => $amount) {
-                // Get object
                 $unit = ObjectService::getUnitObjectByMachineName($machine_name);
 
                 $unitViewModel = new UnitViewModel();
@@ -182,6 +184,7 @@ class EspionageReport extends GameMessage
                 $unitViewModel->object = $unit;
 
                 $defense[$unit->machine_name] = $unitViewModel;
+                $defenseValue += (int)(($unit->price->resources->metal->get() + $unit->price->resources->crystal->get() + $unit->price->resources->deuterium->get()) * $amount);
             }
         }
 
@@ -189,7 +192,6 @@ class EspionageReport extends GameMessage
         $buildings = [];
         if ($espionageReportModel->buildings !== null) {
             foreach ($espionageReportModel->buildings as $machine_name => $amount) {
-                // Get object
                 $unit = ObjectService::getObjectByMachineName($machine_name);
 
                 $unitViewModel = new UnitViewModel();
@@ -204,7 +206,6 @@ class EspionageReport extends GameMessage
         $research = [];
         if ($espionageReportModel->research !== null) {
             foreach ($espionageReportModel->research as $machine_name => $amount) {
-                // Get object
                 $unit = ObjectService::getObjectByMachineName($machine_name);
 
                 $unitViewModel = new UnitViewModel();
@@ -215,15 +216,59 @@ class EspionageReport extends GameMessage
             }
         }
 
+        // Compute lootable resources (excluding energy) and exact cargo ships needed for the viewer.
+        $characterClassService = app(CharacterClassService::class);
+        $viewer = $this->message->user_id > 0 ? $this->playerServiceFactory->make($this->message->user_id) : null;
+        $lootPercentage = $viewer !== null
+            ? (int)round($characterClassService->getInactiveLootPercentage($viewer->getUser()) * 100)
+            : 50;
+
+        $resourcesTotal = (int)floor(
+            max(0, $resources->metal->get())
+            + max(0, $resources->crystal->get())
+            + max(0, $resources->deuterium->get())
+        );
+        $lootFactor = $lootPercentage / 100;
+        $lootTotal = (int)(
+            floor(max(0, $resources->metal->get()) * $lootFactor)
+            + floor(max(0, $resources->crystal->get()) * $lootFactor)
+            + floor(max(0, $resources->deuterium->get()) * $lootFactor)
+        );
+
+        $smallCargoObj = ObjectService::getUnitObjectByMachineName('small_cargo');
+        $largeCargoObj = ObjectService::getUnitObjectByMachineName('large_cargo');
+        $smallCargoCap = $viewer !== null
+            ? $smallCargoObj->properties->capacity->calculate($viewer)->totalValue
+            : $smallCargoObj->properties->capacity->rawValue;
+        $largeCargoCap = $viewer !== null
+            ? $largeCargoObj->properties->capacity->calculate($viewer)->totalValue
+            : $largeCargoObj->properties->capacity->rawValue;
+
+        $smallCargosNeeded = $lootTotal > 0 && $smallCargoCap > 0 ? (int)ceil($lootTotal / $smallCargoCap) : 0;
+        $largeCargosNeeded = $lootTotal > 0 && $largeCargoCap > 0 ? (int)ceil($lootTotal / $largeCargoCap) : 0;
+
+        $targetCharacterClass = $characterClassService->getCharacterClass($player->getUser());
+        $playerClass = $targetCharacterClass !== null
+            ? $targetCharacterClass->getName()
+            : __('t_ingame.messages.spy_no_class');
+
         return [
             'subject' => $this->getSubject(),
             'from' => $this->getFrom(),
             'playername' => $player->getUsername(),
+            'player_class' => $playerClass,
             'date' => $this->getDateFormatted(),
             'resources' => $resources,
+            'resources_total' => $resourcesTotal,
+            'loot_percentage' => $lootPercentage,
+            'loot_total' => $lootTotal,
+            'small_cargos_needed' => $smallCargosNeeded,
+            'large_cargos_needed' => $largeCargosNeeded,
             'debris' => $debris,
             'ships' => $ships,
             'defense' => $defense,
+            'fleet_value' => $fleetValue,
+            'defense_value' => $defenseValue,
             'buildings' => $buildings,
             'research' => $research,
             'counter_espionage_chance' => $espionageReportModel->counter_espionage_chance ?? 0,

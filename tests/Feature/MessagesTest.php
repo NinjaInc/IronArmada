@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use Lang;
+use OGame\Enums\CharacterClass;
 use OGame\Factories\GameMessageFactory;
 use OGame\GameMessages\Abstracts\ExpeditionGameMessage;
 use OGame\Models\BattleReport;
@@ -448,5 +449,124 @@ class MessagesTest extends MoonTestCase
         // Assert the message shows "Unknown" for both players
         $response = $this->get('/ajax/messages/' . $message->id);
         $response->assertSee('Unknown');
+    }
+
+    /**
+     * Espionage report summary computes real loot (50% default, 75% Discoverer), exact cargo counts,
+     * real fleet & defense values (or '?' when unscanned), target class, and working raid links.
+     */
+    public function testEspionageReportSummaryComputesRealLootCargosAndUnitValues(): void
+    {
+        $messageService = resolve(MessageService::class);
+        $foreignPlanet = $this->createForeignPlanet();
+        $foreignPlayer = $foreignPlanet->getPlayer();
+        $viewer = $this->planetService->getPlayer();
+        if ($foreignPlayer === null || $viewer === null) {
+            $this->fail('Player not found.');
+        }
+
+        // Assign a class to the target player so we can verify class display.
+        $foreignUser = $foreignPlayer->getUser();
+        $foreignUser->character_class = CharacterClass::GENERAL->value;
+        $foreignUser->save();
+
+        // Create espionage report with 200,000 lootable resources + 5,000 energy (energy must not count).
+        // 10 light_fighter = 40,000 value; 10 rocket_launcher = 20,000 value.
+        $report = new EspionageReport();
+        $report->planet_galaxy = $foreignPlanet->getPlanetCoordinates()->galaxy;
+        $report->planet_system = $foreignPlanet->getPlanetCoordinates()->system;
+        $report->planet_position = $foreignPlanet->getPlanetCoordinates()->position;
+        $report->planet_type = 1;
+        $report->planet_user_id = $foreignPlayer->getId();
+        $report->resources = ['metal' => 100000, 'crystal' => 50000, 'deuterium' => 50000, 'energy' => 5000];
+        $report->ships = ['light_fighter' => 10];
+        $report->defense = ['rocket_launcher' => 10];
+        $report->player_info = ['player_name' => 'Target', 'player_status' => 'active'];
+        $report->counter_espionage_chance = 12;
+        $report->save();
+
+        $messageModel = $messageService->sendEspionageReportMessageToPlayer($viewer, $report->id);
+        $espionageMessage = GameMessageFactory::createGameMessage($messageModel);
+        $body = $espionageMessage->getBody();
+
+        // Standard 50% loot: 100,000 total -> 20 small cargos (5k) or 4 large cargos (25k).
+        $this->assertStringContainsString('General', $body);
+        $this->assertStringContainsString('Loot: 50%', $body);
+        $this->assertStringContainsString('Loot: 100,000', $body);
+        $this->assertStringContainsString('S.Cargo: 20', $body);
+        $this->assertStringContainsString('L.Cargo: 4', $body);
+        $this->assertStringContainsString('am202=20', $body);
+        $this->assertStringContainsString('am203=4', $body);
+        $this->assertStringContainsString('Fleets: 40,000', $body);
+        $this->assertStringContainsString('Defense: 20,000', $body);
+        $this->assertStringNotContainsString('#TODO', $body);
+        $this->assertStringNotContainsString('352,927', $body);
+
+        // Full report uses actual target coordinates in the re-espionage button.
+        $fullBody = $espionageMessage->getBodyFull();
+        $expectedCoords = sprintf(
+            'sendShipsWithPopup(6,%d,%d,%d,%d,0)',
+            $report->planet_galaxy,
+            $report->planet_system,
+            $report->planet_position,
+            $report->planet_type
+        );
+        $this->assertStringContainsString($expectedCoords, $fullBody);
+
+        // Discoverer viewer gets 75% loot -> 150,000 loot -> 30 small cargos / 6 large cargos.
+        $viewerUser = $viewer->getUser();
+        $viewerUser->character_class = CharacterClass::DISCOVERER->value;
+        $viewerUser->save();
+
+        $discovererReport = GameMessageFactory::createGameMessage($messageModel);
+        $discovererBody = $discovererReport->getBody();
+        $this->assertStringContainsString('Loot: 75%', $discovererBody);
+        $this->assertStringContainsString('Loot: 150,000', $discovererBody);
+        $this->assertStringContainsString('S.Cargo: 30', $discovererBody);
+        $this->assertStringContainsString('L.Cargo: 6', $discovererBody);
+
+        // Unscanned ships & defense render '?' instead of 0.
+        $partialReport = new EspionageReport();
+        $partialReport->planet_galaxy = $foreignPlanet->getPlanetCoordinates()->galaxy;
+        $partialReport->planet_system = $foreignPlanet->getPlanetCoordinates()->system;
+        $partialReport->planet_position = $foreignPlanet->getPlanetCoordinates()->position;
+        $partialReport->planet_type = 1;
+        $partialReport->planet_user_id = $foreignPlayer->getId();
+        $partialReport->resources = ['metal' => 1000, 'crystal' => 0, 'deuterium' => 0, 'energy' => 0];
+        $partialReport->player_info = ['player_name' => 'Target', 'player_status' => 'active'];
+        $partialReport->save();
+
+        $partialMessage = GameMessageFactory::createGameMessage(
+            $messageService->sendEspionageReportMessageToPlayer($viewer, $partialReport->id)
+        );
+        $partialBody = $partialMessage->getBody();
+        $this->assertStringContainsString('Fleets: ?', $partialBody);
+        $this->assertStringContainsString('Defense: ?', $partialBody);
+    }
+
+    /**
+     * Opening Fleet Dispatch with am{shipId} query params pre-populates shipsToSend clamped to
+     * what is actually stationed on the current planet.
+     */
+    public function testFleetDispatchPreselectsShipsFromQueryParams(): void
+    {
+        $this->moonService->addUnit('small_cargo', 20);
+        $this->moonService->addUnit('large_cargo', 10);
+
+        $response = $this->get(route('fleet.index', [
+            'galaxy' => 1,
+            'system' => 2,
+            'position' => 3,
+            'type' => 1,
+            'mission' => 1,
+            'am202' => 50, // exceeds 20 available -> clamped to 20
+            'am203' => 4,  // within 10 available -> 4
+        ]));
+
+        $response->assertStatus(200);
+        $response->assertViewHas('shipsToSend', [
+            ['id' => 202, 'number' => 20],
+            ['id' => 203, 'number' => 4],
+        ]);
     }
 }

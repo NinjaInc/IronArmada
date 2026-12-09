@@ -10,10 +10,9 @@
 </div>
 
 <div class="compacting">
-    <!-- TODO: implement player class -->
     <span class="ctn ctn4">{{ __('t_ingame.messages.spy_class') }}:</span>
     &nbsp;
-    {{ __('t_ingame.messages.spy_unknown') }}
+    {{ $player_class }}
 </div>
 
 <div class="compacting">
@@ -25,32 +24,47 @@
 
 <br>
 
+@php
+    $smallCargoUrl = route('fleet.index', [
+        'galaxy' => $galaxy,
+        'system' => $system,
+        'position' => $position,
+        'type' => $planet_type,
+        'mission' => 1,
+        'am202' => $small_cargos_needed,
+    ]);
+    $largeCargoUrl = route('fleet.index', [
+        'galaxy' => $galaxy,
+        'system' => $system,
+        'position' => $position,
+        'type' => $planet_type,
+        'mission' => 1,
+        'am203' => $large_cargos_needed,
+    ]);
+    $lootTooltip = __('t_ingame.messages.spy_loot') . ': ' . \OGame\Facades\AppUtil::formatNumberLong($loot_total);
+    if ($loot_total > 0) {
+        $lootTooltip .= '<br/><a href="' . e($smallCargoUrl) . '">' . __('t_ingame.messages.spy_small_cargo_short') . ': ' . \OGame\Facades\AppUtil::formatNumberLong($small_cargos_needed) . '</a>'
+            . '<br/><a href="' . e($largeCargoUrl) . '">' . __('t_ingame.messages.spy_large_cargo_short') . ': ' . \OGame\Facades\AppUtil::formatNumberLong($large_cargos_needed) . '</a><br/>';
+    }
+@endphp
+
 <div class="compacting">
     <span class="ctn ctn4">
         <span class="resspan">{{ __('t_ingame.fleet.metal') }}: {{ $resources->metal->getFormattedLong() }}</span>
         <span class="resspan">{{ __('t_ingame.fleet.crystal') }}: {{ $resources->crystal->getFormattedLong() }}</span>
         <span class="resspan">{{ __('t_ingame.fleet.deuterium') }}: {{ $resources->deuterium->getFormattedLong() }}</span>
-        <!--
-        <br>
-        <span class="resspan">Food: 190,005</span>
-        <span class="resspan">Population: 27.893Mn</span>
-        -->
     </span>
-    <!-- TODO: implement this element -->
-    <span class="ctn ctn4 fright tooltipRight tooltipClose" title="Loot: 352,927<br/><a href=&quot;#TODO_page=ingame&amp;component=fleetdispatch&amp;galaxy=1&amp;system=4&amp;position=10&amp;type=1&amp;mission=1&amp;am202=51&quot;>S.Cargo: 51</a><br/><a href=&quot;#TODO_page=ingame&amp;component=fleetdispatch&amp;galaxy=1&amp;system=4&amp;position=10&amp;type=1&amp;mission=1&amp;am203=11&quot;>L.Cargo: 11</a><br/>">{{ __('t_ingame.messages.spy_resources') }}: {{ \OGame\Facades\AppUtil::formatNumber($resources->sum()) }}</span>
+    <span class="ctn ctn4 fright tooltipRight tooltipClose" title="{{ $lootTooltip }}">{{ __('t_ingame.messages.spy_resources') }}: {{ \OGame\Facades\AppUtil::formatNumber($resources_total) }}</span>
 </div>
 
 <div class="compacting">
-    <!-- TODO: implement loot percentage -->
-    <span class="ctn ctn4">{{ __('t_ingame.messages.spy_loot') }}: 75%</span>
+    <span class="ctn ctn4">{{ __('t_ingame.messages.spy_loot') }}: {{ $loot_percentage }}%</span>
     <span class="fright">{{ __('t_ingame.messages.spy_counter_esp') }}: {{ $counter_espionage_chance }}%</span>
 </div>
 
 <div class="compacting">
-    <!-- TODO: implement fleet to resource calculation -->
-    <span class="ctn ctn4 tooltipLeft" title="Fleets: 0">{{ __('t_ingame.messages.spy_fleets') }}: 0</span>
-    <!-- TODO: implement defense to resource calculation -->
-    <span class="ctn ctn4 fright tooltipRight" title="693,000">{{ __('t_ingame.messages.spy_defense') }}: 0</span>
+    <span class="ctn ctn4 tooltipLeft" title="{{ __('t_ingame.messages.spy_fleets') }}: {{ $fleet_value !== null ? \OGame\Facades\AppUtil::formatNumberLong($fleet_value) : __('t_ingame.messages.spy_not_scanned') }}">{{ __('t_ingame.messages.spy_fleets') }}: {{ $fleet_value !== null ? \OGame\Facades\AppUtil::formatNumber($fleet_value) : __('t_ingame.messages.spy_not_scanned') }}</span>
+    <span class="ctn ctn4 fright tooltipRight" title="{{ __('t_ingame.messages.spy_defense') }}: {{ $defense_value !== null ? \OGame\Facades\AppUtil::formatNumberLong($defense_value) : __('t_ingame.messages.spy_not_scanned') }}">{{ __('t_ingame.messages.spy_defense') }}: {{ $defense_value !== null ? \OGame\Facades\AppUtil::formatNumber($defense_value) : __('t_ingame.messages.spy_not_scanned') }}</span>
 </div>
 
 <br>
