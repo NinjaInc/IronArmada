@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Log;
 use OGame\Factories\PlanetServiceFactory;
 use OGame\Factories\PlayerServiceFactory;
 use OGame\GameObjects\Models\Units\UnitCollection;
+use OGame\Models\DebrisField;
 use OGame\Models\Enums\PlanetType;
 use OGame\Models\FleetMission;
 use OGame\Models\Planet\Coordinate;
@@ -16,18 +17,11 @@ use OGame\Models\User;
 use Throwable;
 
 /**
- * Fleet behaviour of regular (non-pirate) bots: colonising free planet slots and raiding.
+ * Fleet behaviour of regular (non-pirate) bots: fleetsaving, colonising free planet slots,
+ * raiding (with espionage scouting), harvesting nearby debris fields, and running expeditions.
  *
- * Both actions go through FleetMissionService like a human player's fleet, so travel time,
- * fuel, battles, loot and reports all use the normal game code.
- *
- * Raid rules (kept conservative on purpose):
- *  - only "raider" personality bots raid;
- *  - targets are other bots (never pirates) in the same galaxy, and only when the bot's attack fleet
- *    is at least twice as strong as the target's ships + defence;
- *  - raiding real players is OFF by default (setting "bots_raid_players"); when enabled the same
- *    protection rules as pirate raids apply (minimum points, account age, cooldown, no admins);
- *  - one raid at a time per bot and a per-target cooldown with random jitter so attacks don't lockstep.
+ * All actions go through FleetMissionService like a human player's fleet, so travel time,
+ * fuel, battles, loot, debris and reports all use the normal game code.
  */
 class BotFleetService
 {
@@ -60,6 +54,15 @@ class BotFleetService
 
     /** How far (in systems) a bot looks for a free colony slot around its home system. */
     private const COLONY_SEARCH_RADIUS = 12;
+
+    /** How far (in systems) a bot looks for debris fields to harvest around its home system. */
+    private const RECYCLE_SEARCH_RADIUS = 15;
+
+    /** Minimum total debris (metal + crystal + deuterium) worth sending recyclers for. */
+    private const MIN_DEBRIS_TO_HARVEST = 5000;
+
+    /** Incoming attack lead time (seconds) within which Hard bots attempt to fleetsave. */
+    private const FLEETSAVE_WINDOW_SECONDS = 30 * 60;
 
     public function __construct(
         private readonly SettingsService $settings,
@@ -95,6 +98,16 @@ class BotFleetService
         return $this->settings->get('bots_expedition_enabled', 1) === '1';
     }
 
+    public function recycleEnabled(): bool
+    {
+        return $this->settings->get('bots_recycle_enabled', 1) === '1';
+    }
+
+    public function fleetsaveEnabled(): bool
+    {
+        return $this->settings->get('bots_fleetsave_enabled', 1) === '1';
+    }
+
     /**
      * One fleet decision for a bot. Safe to call every turn: it does at most one thing.
      */
@@ -116,7 +129,16 @@ class BotFleetService
                 return;
             }
 
+            // Highest priority: Hard bots fleetsave threatened ships before doing anything else.
+            if ($this->fleetsaveEnabled() && $bot->bot_difficulty >= 3 && $this->tryFleetsave($bot, $player)) {
+                return;
+            }
+
             if ($this->coloniseEnabled() && $this->tryColonise($bot, $player, $home)) {
+                return;
+            }
+
+            if ($this->recycleEnabled() && $this->tryRecycle($bot, $player, $home)) {
                 return;
             }
 
@@ -518,6 +540,154 @@ class BotFleetService
         return $resources->metal->get() + $resources->crystal->get() + $resources->deuterium->get();
     }
 
+    /**
+     * Hard-bot fleetsave: if a hostile attack (Attack, ACS Attack, or Moon Destruction) is arriving
+     * on one of this bot's planets/moons within FLEETSAVE_WINDOW_SECONDS, evacuate movable ships
+     * (and as many resources as fit) via Deployment to another own planet/moon, or fall back to
+     * a 1-hour deep-space expedition when the bot only has one planet.
+     */
+    private function tryFleetsave(User $bot, PlayerService $player): bool
+    {
+        $ownedPlanets = $player->planets->allPlanets();
+        if (empty($ownedPlanets)) {
+            return false;
+        }
+
+        $planetsById = [];
+        foreach ($ownedPlanets as $planet) {
+            $planetsById[$planet->getPlanetId()] = $planet;
+        }
+
+        $now = (int)Date::now()->timestamp;
+        $incoming = FleetMission::whereIn('planet_id_to', array_keys($planetsById))
+            ->where('user_id', '!=', $bot->id)
+            ->whereIn('mission_type', [1, 2, 9])
+            ->where('processed', 0)
+            ->where('canceled', 0)
+            ->whereNull('parent_id')
+            ->where('time_arrival', '>', $now)
+            ->where('time_arrival', '<=', $now + self::FLEETSAVE_WINDOW_SECONDS)
+            ->orderBy('time_arrival')
+            ->first(['planet_id_to']);
+
+        if ($incoming === null || $incoming->planet_id_to === null || !isset($planetsById[$incoming->planet_id_to])) {
+            return false;
+        }
+
+        $threatened = $planetsById[$incoming->planet_id_to];
+
+        // Collect all movable ships stationed on the threatened planet (exclude stationary satellites/crawlers).
+        $fleet = new UnitCollection();
+        foreach ($threatened->getShipUnits()->units as $entry) {
+            if ($entry->amount > 0 && $entry->unitObject->properties->speed->rawValue > 0) {
+                $fleet->addUnit($entry->unitObject, $entry->amount);
+            }
+        }
+        if ($fleet->getAmount() < 1) {
+            return false;
+        }
+
+        // Option A: Deploy to another own planet or moon at slow speed (20%) with resources if possible.
+        $safeHarbor = null;
+        foreach ($ownedPlanets as $candidate) {
+            if ($candidate->getPlanetId() !== $threatened->getPlanetId()) {
+                $safeHarbor = $candidate;
+                break;
+            }
+        }
+
+        if ($safeHarbor !== null) {
+            $cargoCapacity = $fleet->getTotalCargoCapacity($player);
+            $cargo = $this->packSafeCargo($threatened, $cargoCapacity);
+
+            if ($this->dispatch($threatened, $player, $safeHarbor->getPlanetCoordinates(), 4, $fleet, $safeHarbor->getPlanetType(), 0, 2, $cargo)) {
+                return true;
+            }
+
+            // Fallback with empty cargo in case deuterium fuel consumption left insufficient room for cargo.
+            return $this->dispatch($threatened, $player, $safeHarbor->getPlanetCoordinates(), 4, $fleet, $safeHarbor->getPlanetType(), 0, 2);
+        }
+
+        // Option B: Single-planet fallback — launch a 1-hour deep-space expedition at slow speed.
+        if (
+            $player->getResearchLevel('astrophysics') >= 1
+            && $player->getExpeditionSlotsInUse() < $player->getExpeditionSlotsMax()
+            && $fleet->hasNonEspionageUnit()
+        ) {
+            $coord = $threatened->getPlanetCoordinates();
+            $target = new Coordinate($coord->galaxy, $coord->system, 16);
+
+            return $this->dispatch($threatened, $player, $target, 15, $fleet, PlanetType::DeepSpace, 1, 2);
+        }
+
+        return false;
+    }
+
+    /**
+     * Pack up to 80% of the planet's metal, crystal and deuterium into cargo (leaving deuterium headroom
+     * for fuel) without exceeding the fleet's cargo capacity.
+     */
+    private function packSafeCargo(PlanetService $planet, int $cargoCapacity): Resources
+    {
+        if ($cargoCapacity < 1) {
+            return new Resources(0, 0, 0, 0);
+        }
+
+        $remaining = $cargoCapacity;
+        $deut = min((int)floor($planet->deuterium()->get() * 0.5), $remaining);
+        $remaining -= $deut;
+        $crystal = min((int)floor($planet->crystal()->get() * 0.8), $remaining);
+        $remaining -= $crystal;
+        $metal = min((int)floor($planet->metal()->get() * 0.8), $remaining);
+
+        return new Resources(max(0, $metal), max(0, $crystal), max(0, $deut), 0);
+    }
+
+    /**
+     * Harvest a nearby debris field with Recyclers, or queue Recyclers if none are stationed on home.
+     */
+    private function tryRecycle(User $bot, PlayerService $player, PlanetService $home): bool
+    {
+        if (FleetMission::where('user_id', $bot->id)->where('mission_type', 8)->where('processed', 0)->exists()) {
+            return false;
+        }
+
+        $homeCoord = $home->getPlanetCoordinates();
+        $minSystem = max(1, $homeCoord->system - self::RECYCLE_SEARCH_RADIUS);
+        $maxSystem = min(499, $homeCoord->system + self::RECYCLE_SEARCH_RADIUS);
+
+        $debris = DebrisField::where('galaxy', $homeCoord->galaxy)
+            ->whereBetween('system', [$minSystem, $maxSystem])
+            ->where('planet', '<=', 15)
+            ->whereRaw('(metal + crystal + deuterium) >= ?', [self::MIN_DEBRIS_TO_HARVEST])
+            ->orderByRaw('(metal + crystal + deuterium) DESC')
+            ->first();
+
+        if ($debris === null) {
+            return false;
+        }
+
+        $recyclersAvailable = $home->getShipUnits()->getAmountByMachineName('recycler');
+        if ($recyclersAvailable < 1) {
+            $this->queueShip($home, 'recycler', 3);
+
+            return false;
+        }
+
+        $recyclerObj = ObjectService::getUnitObjectByMachineName('recycler');
+        $recyclerCapacity = max(1, $recyclerObj->properties->capacity->calculate($player)->totalValue);
+        $totalDebris = $debris->metal + $debris->crystal + $debris->deuterium;
+        $recyclersNeeded = max(1, (int)ceil($totalDebris / $recyclerCapacity));
+        $send = min($recyclersAvailable, $recyclersNeeded);
+
+        $fleet = new UnitCollection();
+        $fleet->addUnit($recyclerObj, $send);
+
+        $target = new Coordinate($debris->galaxy, $debris->system, $debris->planet);
+
+        return $this->dispatch($home, $player, $target, 8, $fleet, PlanetType::DebrisField);
+    }
+
     private function dispatch(
         PlanetService $home,
         PlayerService $player,
@@ -526,6 +696,8 @@ class BotFleetService
         UnitCollection $fleet,
         PlanetType $targetType = PlanetType::Planet,
         int $holdingHours = 0,
+        int $speed = 10,
+        Resources|null $cargo = null,
     ): bool {
         /** @var FleetMissionService $fleetMissionService */
         $fleetMissionService = app()->makeWith(FleetMissionService::class, ['player' => $player]);
@@ -537,8 +709,8 @@ class BotFleetService
                 $targetType,
                 $missionType,
                 $fleet,
-                new Resources(0, 0, 0, 0),
-                10,
+                $cargo ?? new Resources(0, 0, 0, 0),
+                $speed,
                 $holdingHours
             );
         } catch (Exception $e) {

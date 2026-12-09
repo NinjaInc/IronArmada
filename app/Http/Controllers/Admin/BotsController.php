@@ -60,6 +60,8 @@ class BotsController extends OGameController
             'colonisations_24h' => FleetMission::where('mission_type', 7)->whereIn('user_id', $botIds)->where('time_departure', '>=', $now - 86400)->count(),
             'espionage_24h' => FleetMission::where('mission_type', 6)->whereIn('user_id', $botIds)->whereNull('parent_id')->where('time_departure', '>=', $now - 86400)->count(),
             'expeditions_24h' => FleetMission::where('mission_type', 15)->whereIn('user_id', $botIds)->whereNull('parent_id')->where('time_departure', '>=', $now - 86400)->count(),
+            'recycles_24h' => FleetMission::where('mission_type', 8)->whereIn('user_id', $botIds)->whereNull('parent_id')->where('time_departure', '>=', $now - 86400)->count(),
+            'fleetsaves_24h' => FleetMission::where('mission_type', 4)->whereIn('user_id', $botIds)->whereNull('parent_id')->where('time_departure', '>=', $now - 86400)->count(),
             'by_personality' => $bots->groupBy(fn (User $b) => $b->bot_personality ?? 'balanced')->map->count()->all(),
         ];
 
@@ -71,6 +73,8 @@ class BotsController extends OGameController
             'bots_raid_players' => $botFleetService->raidPlayersEnabled(),
             'bots_espionage_enabled' => $botFleetService->espionageEnabled(),
             'bots_expedition_enabled' => $botFleetService->expeditionEnabled(),
+            'bots_recycle_enabled' => $botFleetService->recycleEnabled(),
+            'bots_fleetsave_enabled' => $botFleetService->fleetsaveEnabled(),
             'bots' => $bots,
             'bots_enabled' => $botService->isEnabled(),
             'personalities' => BotService::PERSONALITIES,
@@ -88,7 +92,7 @@ class BotsController extends OGameController
     public function saveGlobal(Request $request, BotService $botService, SettingsService $settings): RedirectResponse
     {
         $botService->setEnabled($request->boolean('bots_enabled'));
-        foreach (['bots_colonise_enabled', 'bots_raid_enabled', 'bots_raid_players', 'bots_espionage_enabled', 'bots_expedition_enabled'] as $key) {
+        foreach (['bots_colonise_enabled', 'bots_raid_enabled', 'bots_raid_players', 'bots_espionage_enabled', 'bots_expedition_enabled', 'bots_recycle_enabled', 'bots_fleetsave_enabled'] as $key) {
             $settings->set($key, $request->boolean($key) ? 1 : 0);
         }
 
