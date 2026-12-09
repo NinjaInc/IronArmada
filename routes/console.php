@@ -11,6 +11,7 @@ use OGame\Console\Commands\Scheduler\GenerateHighscoreRanks;
 use OGame\Console\Commands\Scheduler\GenerateHighscores;
 use OGame\Console\Commands\Scheduler\ResetDebrisFields;
 use OGame\Console\Commands\Scheduler\RunBots;
+use OGame\Console\Commands\Scheduler\SendWeeklyDiscordDigest;
 use OGame\Services\SettingsService;
 
 /*
@@ -50,6 +51,9 @@ Schedule::command(RunBots::class)->everyMinute()->withoutOverlapping();
 
 // Armada Salvage Auction: settle due auctions, final call, open the daily auction
 Schedule::command(AuctionTick::class)->everyMinute()->withoutOverlapping(5);
+
+// Weekly Discord universe digest (top commanders, biggest battles, auction summary)
+Schedule::command(SendWeeklyDiscordDigest::class)->weeklyOn(1, '09:00')->withoutOverlapping();
 
 // Record a scheduler heartbeat every minute so the Admin Dashboard can verify scheduler health
 Schedule::call(function (): void {

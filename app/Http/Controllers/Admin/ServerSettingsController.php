@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
 use OGame\Enums\HighscoreTypeEnum;
 use OGame\Http\Controllers\OGameController;
+use OGame\Services\DiscordCommunityService;
 use OGame\Services\DiscordNotifier;
 use OGame\Services\PlayerService;
 use OGame\Services\SettingsService;
@@ -76,6 +77,9 @@ class ServerSettingsController extends OGameController
             'hamill_probability' => $settingsService->hamillManoeuvreChance(),
             'highscore_admin_visible' => $settingsService->highscoreAdminVisible(),
             'discord_webhook_set' => trim($settingsService->get(DiscordNotifier::SETTING_KEY, '')) !== '',
+            'discord_hof_enabled' => $settingsService->get(DiscordCommunityService::HOF_ENABLED_KEY, 1) === '1',
+            'discord_hof_min_loss' => max(1, (int)$settingsService->get(DiscordCommunityService::HOF_MIN_LOSS_KEY, DiscordCommunityService::DEFAULT_HOF_MIN_LOSS)),
+            'discord_weekly_digest_enabled' => $settingsService->get(DiscordCommunityService::WEEKLY_DIGEST_ENABLED_KEY, 1) === '1',
             'auction_enabled' => (bool)$settingsService->get('auction_enabled', 0),
             'auction_open_hour_utc' => (int)$settingsService->get('auction_open_hour_utc', 18),
             'auction_duration_minutes' => (int)$settingsService->get('auction_duration_minutes', 1320),
@@ -166,6 +170,13 @@ class ServerSettingsController extends OGameController
             }
             $settingsService->set(DiscordNotifier::SETTING_KEY, $webhook);
         }
+
+        $settingsService->set(DiscordCommunityService::HOF_ENABLED_KEY, request('discord_hof_enabled') ? 1 : 0);
+        $settingsService->set(
+            DiscordCommunityService::HOF_MIN_LOSS_KEY,
+            max(1, (int)request('discord_hof_min_loss', DiscordCommunityService::DEFAULT_HOF_MIN_LOSS))
+        );
+        $settingsService->set(DiscordCommunityService::WEEKLY_DIGEST_ENABLED_KEY, request('discord_weekly_digest_enabled') ? 1 : 0);
 
         // Salvage auction: all nine values are validated together. If any is out of range, none of them are saved.
         $auction = Validator::make([

@@ -54,6 +54,20 @@
                                     <div class="thefield"><input type="checkbox" name="discord_webhook_clear" value="1"></div>
                                 </div>
                             @endif
+                            <div class="fieldwrapper">
+                                <label class="styled textBeefy">{{ __('t_ingame.admin.discord_hof_enabled') }}</label>
+                                <div class="thefield"><input type="checkbox" name="discord_hof_enabled" value="1" {{ $discord_hof_enabled ? 'checked' : '' }}></div>
+                            </div>
+                            <div class="fieldwrapper">
+                                <label class="styled textBeefy">{{ __('t_ingame.admin.discord_hof_min_loss') }}</label>
+                                <div class="thefield">
+                                    <input class="textInput w100" type="number" min="1" name="discord_hof_min_loss" value="{{ $discord_hof_min_loss }}">
+                                </div>
+                            </div>
+                            <div class="fieldwrapper">
+                                <label class="styled textBeefy">{{ __('t_ingame.admin.discord_weekly_digest_enabled') }}</label>
+                                <div class="thefield"><input type="checkbox" name="discord_weekly_digest_enabled" value="1" {{ $discord_weekly_digest_enabled ? 'checked' : '' }}></div>
+                            </div>
                         </div>
 
                         <p class="box_highlight textCenter no_buddies">{{ __('t_ingame.admin.section_changes_note') }}</p>

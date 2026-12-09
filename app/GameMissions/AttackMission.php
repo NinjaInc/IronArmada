@@ -20,6 +20,7 @@ use OGame\Models\Planet\Coordinate;
 use OGame\Models\Resources;
 use OGame\Services\CharacterClassService;
 use OGame\Services\DebrisFieldService;
+use OGame\Services\DiscordCommunityService;
 use OGame\Services\ObjectService;
 use OGame\Services\PlanetService;
 use OGame\Services\PlayerService;
@@ -807,6 +808,15 @@ class AttackMission extends GameMission
 
         $report->rounds = $rounds;
         $report->save();
+
+        // Announce Hall of Fame battles involving at least one human commander to Discord.
+        $involvesHuman = !$attackPlayer->getUser()->is_bot || !$defenderPlayer->getUser()->is_bot;
+        app(DiscordCommunityService::class)->announceBattleIfHallOfFame(
+            $report,
+            $attackPlayer->getUsername(false),
+            $defenderPlayer->getUsername(false),
+            $involvesHuman,
+        );
 
         return $report->id;
     }
