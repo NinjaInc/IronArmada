@@ -34,9 +34,19 @@
                 </gradient-button>
 
 
+                @if (!empty($share_url))
+                    <gradient-button sq28="">
+                        <a class="custom_btn tooltip" href="{{ $share_url }}" target="_blank" rel="noopener"
+                           data-tooltip-title="{{ __('t_ingame.messages.battle_share') }}"
+                           style="display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;text-decoration:none;">
+                            <span class="icon_nf icon_share" style="margin:0;"></span>
+                        </a>
+                    </gradient-button>
+                @endif
+
                 <gradient-button sq28="">
                     <button class="custom_btn tooltip msgEspionageBtn"
-                            onclick="sendShipsWithPopup(6,2,3,11,1,0); return false;" data-message-id="8196210"
+                            onclick="sendShipsWithPopup(6,{{ $defender_planet_galaxy ?? 1 }},{{ $defender_planet_system ?? 1 }},{{ $defender_planet_position ?? 1 }},{{ $defender_planet_type ?? 1 }},0); return false;"
                             data-tooltip-title="{{ __('t_ingame.messages.battle_espionage') }}"><img src="/img/icons/basic/espionage.png"
                                                                 style="width:20px;height:20px;"></button>
                 </gradient-button>

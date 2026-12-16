@@ -13,13 +13,15 @@
                     <span class="icon_nf icon_apikey tooltipCustom tooltip-width:400 fleft"
                           title="This data can be entered into a compatible combat simulator:<br/><input value='sr-en-256-265b38b75e565e12526a560bf4f5c83bfce4c5c5' readonly onclick='select()' style='width:360px'></input>"></span>
         </div>
-        <a href="#TODOpage=shareReportOverlay&messageId=1645218"
-           data-overlay-title="{{ __('t_ingame.messages.battle_share') }}" title='{{ __('t_ingame.messages.battle_share') }}'
-           class="icon_nf_link fleft overlay tooltip js_hideTipOnMobile"
-        >
-                    <span class="icon_nf icon_share tooltip js_hideTipOnMobile"
-                          title='{{ __('t_ingame.messages.battle_share') }}'></span>
-        </a>
+        @if (!empty($share_url))
+            <a href="{{ $share_url }}" target="_blank" rel="noopener"
+               title='{{ __('t_ingame.messages.battle_share') }}'
+               class="icon_nf_link fleft tooltip js_hideTipOnMobile"
+            >
+                        <span class="icon_nf icon_share tooltip js_hideTipOnMobile"
+                              title='{{ __('t_ingame.messages.battle_share') }}'></span>
+            </a>
+        @endif
 
         <a href="{{ route('fleet.index', ['galaxy' => $galaxy, 'system' => $system, 'position' => $position, 'type' => $planet_type, 'mission' => 1]) }}" class="icon_nf_link fleft">
                     <span class="icon_nf icon_attack tooltip js_hideTipOnMobile" title='{{ __('t_ingame.messages.battle_attack') }}'>

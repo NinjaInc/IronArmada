@@ -21,6 +21,7 @@ use OGame\Http\Controllers\FacilitiesController;
 use OGame\Http\Controllers\FleetController;
 use OGame\Http\Controllers\FleetEventsController;
 use OGame\Http\Controllers\GalaxyController;
+use OGame\Http\Controllers\HallOfFameController;
 use OGame\Http\Controllers\HighscoreController;
 use OGame\Http\Controllers\JumpGateController;
 use OGame\Http\Controllers\LanguageController;
@@ -39,6 +40,7 @@ use OGame\Http\Controllers\RewardsController;
 use OGame\Http\Controllers\RulesController;
 use OGame\Http\Controllers\SearchController;
 use OGame\Http\Controllers\ServerSettingsController;
+use OGame\Http\Controllers\SharedReportController;
 use OGame\Http\Controllers\ShipyardController;
 use OGame\Http\Controllers\TechtreeController;
 
@@ -69,6 +71,14 @@ Route::get('/ajax/main/contact', [RulesController::class, 'ajaxContact'])->name(
 Route::get('/api/public/highscores', [PublicHighscoreController::class, 'top'])
     ->middleware('throttle:60,1')
     ->name('public.highscores');
+
+// Signed read-only shareable battle & espionage reports (safe for Discord / alliance links).
+Route::get('/reports/battle/{battleReport}', [SharedReportController::class, 'battle'])
+    ->middleware('signed')
+    ->name('reports.shared.battle');
+Route::get('/reports/espionage/{espionageReport}', [SharedReportController::class, 'espionage'])
+    ->middleware('signed')
+    ->name('reports.shared.espionage');
 
 // Group: all logged in pages:
 Route::middleware(['auth', 'banned', 'globalgame', 'locale', 'firstlogin'])->group(function () {
@@ -243,6 +253,8 @@ Route::middleware(['auth', 'banned', 'globalgame', 'locale', 'firstlogin'])->gro
     Route::get('/rewards', [RewardsController::class, 'index'])->name('rewards.index');
     Route::get('/directives', [DirectivesController::class, 'index'])->name('directives.index');
     Route::post('/directives/claim', [DirectivesController::class, 'claim'])->name('directives.claim');
+    Route::get('/hall-of-fame', [HallOfFameController::class, 'index'])->name('halloffame.index');
+    Route::get('/hall-of-fame/{battleReportId}', [HallOfFameController::class, 'show'])->whereNumber('battleReportId')->name('halloffame.show');
     Route::get('/planet-move', [PlanetMoveController::class, 'index'])->name('planetMove.index');
     Route::post('/ajax/planet-move', [PlanetMoveController::class, 'move'])->name('planetMove.move');
     Route::get('/ajax/planet-move/cancel', [PlanetMoveController::class, 'cancel'])->name('planetMove.cancel');

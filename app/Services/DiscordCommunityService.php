@@ -4,6 +4,7 @@ namespace OGame\Services;
 
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\URL;
 use OGame\Models\Auction;
 use OGame\Models\BattleReport;
 use OGame\Models\Highscore;
@@ -94,6 +95,9 @@ class DiscordCommunityService
             }
             if ($moonCreated) {
                 $lines[] = ':full_moon: A new moon formed from the wreckage!';
+            }
+            if ($report->id > 0) {
+                $lines[] = 'Report: ' . URL::signedRoute('reports.shared.battle', ['battleReport' => $report->id]);
             }
 
             $this->discord->send(implode("\n", $lines));

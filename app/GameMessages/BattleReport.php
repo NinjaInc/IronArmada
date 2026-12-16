@@ -2,6 +2,7 @@
 
 namespace OGame\GameMessages;
 
+use Illuminate\Support\Facades\URL;
 use OGame\Facades\AppUtil;
 use OGame\GameMessages\Abstracts\GameMessage;
 use OGame\GameMissions\BattleEngine\Models\BattleResultRound;
@@ -431,7 +432,12 @@ class BattleReport extends GameMessage
             'defender_character_class' => isset($battleReportModel->defender['character_class']) ? $battleReportModel->defender['character_class'] : null,
             'defender_planet_name' => $defenderPlanetName,
             'defender_planet_coords' => $defenderPlanetCoords,
+            'defender_planet_galaxy' => $defenderPlanetGalaxy,
+            'defender_planet_system' => $defenderPlanetSystem,
+            'defender_planet_position' => $defenderPlanetPos,
+            'defender_planet_type' => $battleReportModel->planet_type ?: 1,
             'defender_planet_link' => route('galaxy.index', ['galaxy' => $defenderPlanetGalaxy, 'system' => $defenderPlanetSystem, 'position' => $defenderPlanetPos]),
+            'share_url' => $battleReportModel->id ? URL::signedRoute('reports.shared.battle', ['battleReport' => $battleReportModel->id]) : null,
             'attacker_losses' => AppUtil::formatNumberLong($attackerLosses),
             'defender_losses' => AppUtil::formatNumberLong($defenderLosses),
             'loot' => AppUtil::formatNumberShort($lootResources->sum()),

@@ -2,6 +2,7 @@
 
 namespace OGame\GameMessages;
 
+use Illuminate\Support\Facades\URL;
 use OGame\GameMessages\Abstracts\GameMessage;
 use OGame\Models\Enums\PlanetType;
 use OGame\Models\EspionageReport as EspionageReportModel;
@@ -294,6 +295,7 @@ class EspionageReport extends GameMessage
             'system' => $espionageReportModel->planet_system,
             'position' => $espionageReportModel->planet_position,
             'planet_type' => $espionageReportModel->planet_type,
+            'share_url' => $espionageReportModel->id ? URL::signedRoute('reports.shared.espionage', ['espionageReport' => $espionageReportModel->id]) : null,
         ];
     }
 }
