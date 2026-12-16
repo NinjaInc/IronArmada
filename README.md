@@ -19,16 +19,19 @@ Stack: Laravel (PHP 8.5), Blade + legacy jQuery front end, Vite, MariaDB, Larave
 Latest first. Full history is in the commit log.
 
 **Art pass and UI**
-- Custom art for every page: banners for Facilities, Research, Shipyard, Defence, Fleet, Galaxy, Alliance, Merchant, Directives, Messages, Battle Reports and Salvage Auction; menu icons; class and alliance-class emblems; moon, debris-field and missile icons; planet thumbnails for every biome; building, ship, defence and research tiles; resource, auction gavel and mission icons (including pirate raids and returning fleets).
+- Custom art for every page: banners for Facilities, Research, Shipyard, Defence, Fleet (Dispatch & Movement), Galaxy, Highscore, Hall of Fame, Empire Overview, Character Class, Alliance, Merchant, Directives, Messages, Battle Reports and Salvage Auction; menu icons; class and alliance-class emblems; intact & destroyed moon, debris-field and missile icons; planet thumbnails for every biome; building, ship, defence and research tiles; resource, auction gavel and mission icons (including pirate raids and returning fleets).
 - Chamfered panels with amber HUD corner brackets and angled title plates, tile state rings (available / building / locked), planet list hover states, vignette and polished buttons.
 - New logo, favicons, space-battle login page and Android/iOS PWA launch splash screens.
 
 **Gameplay**
+- **Hall of Fame & Shareable Reports:** in-game `/hall-of-fame` archive (All-Time & This Week leaderboards, battle detail views) plus cryptographically signed public report URLs (`/reports/battle/{id}`, `/reports/espionage/{id}`) shareable from in-game reports and posted directly in Discord Hall of Fame announcements.
+- **Empire Overview:** single-page `/empire` command dashboard summarizing all colonies & moons, stored resources, hourly/daily empire-wide production, used fields, building levels, ship counts, defenses and active queues.
+- **Alliance Classes:** alliances can choose between Warriors, Traders and Researchers (first selection free, 400k DM to switch, gated by alliance rank permissions), with real alliance class emblems displayed in espionage reports.
 - **Armada Salvage Auction:** daily dark-matter auctions with live countdown, anti-sniping extensions, escrow/instant outbid refunds, unclaimed lot delivery onto any planet, Discord announcements and optional bot bidders.
 - **Bots (NPC empires):** computer-controlled players with economy, research and fleet logic, difficulty levels and personalities. They colonise free slots, launch deep-space expeditions once Astrophysics is unlocked, harvest nearby debris fields with recyclers, scout targets with espionage probes before raiding, fleetsave when attacked (Hard bots), bid in auctions (when enabled) and raid clearly weaker targets on randomized schedules. Bot names end in `(NPC)`.
 - **Pirate raids:** a raid-only bot personality that attacks with a fleet sized relative to the target, so raids are beatable. Protection rules and timing are configurable in Admin > Bots: never admins, banned or vacation players, accounts under N days old or N points; per-target cooldown with random jitter; per-turn raid chance and randomized daily spacing; daily raid cap; global on/off.
 - **Directives:** daily and weekly objectives (building and research gains, fleet missions, espionage, expeditions, debris harvesting, plus Daily/Weekly Sweep completion bonuses) that pay dark matter, claimable once per period.
-- **Espionage report QoL:** real calculated loot (50% standard / 75% Discoverer), exact Small/Large Cargo counts with one-click Fleet Dispatch raid links that pre-select the required ships, real fleet/defense resource totals and target character class.
+- **Espionage report QoL:** real planet activity tracking (`<15m`, `15–60m`, `>60m`), real calculated loot (50% standard / 75% Discoverer), exact Small/Large Cargo counts with one-click Fleet Dispatch raid links that pre-select the required ships, real fleet/defense resource totals, target character class and alliance class emblem.
 - **Expedition fleet templates:** pick a saved standard fleet directly from the Galaxy page to pre-select it on Fleet Dispatch.
 - **Queue as many as you can afford:** building and research queues accept every item you can pay for.
 - **Options page:** interface preferences are stored per player (events display position, detailed galaxy activity minutes, autofocus, animations, popups, sort order, results per page and more) and the dropdowns work.
@@ -37,10 +40,10 @@ Latest first. Full history is in the commit log.
 - **Admin Health Dashboard & Audit Log:** `/admin/dashboard` shows live queue depth, scheduler heartbeat, failed jobs (with one-click retry/flush), bot activity and an automatic write-action audit trail (with secret redaction); dev shortcuts are gated behind `ADMIN_DEV_SHORTCUTS`.
 - **Mobile & PWA:** installable Progressive Web App (`manifest.webmanifest`, service worker, splash screens), responsive in-game shell and card-style Galaxy view.
 - **Multi-domain WebSockets & Cloudflare Tunnel real IP:** optional `REVERB_CLIENT_HOST=auto` follows the active domain, and trusted-proxy + `CF-Connecting-IP` handling resolves real visitor IPs behind Docker and Cloudflare Tunnel for logs, bans, multi-account detection and API rate limits.
-- **Discord:** new-player, auction, pirate-raid, live Hall of Fame battle announcements and scheduled weekly universe digests (top commanders, military leaders, biggest battles, auction winners), plus deduplicated exception alerts with request, user, real IP and commit context via a webhook set in Admin > Server Settings (stored in the database, never in the repo).
+- **Discord:** new-player, auction, pirate-raid, live Hall of Fame battle announcements (with signed report links) and scheduled weekly universe digests (top commanders, military leaders, biggest battles, auction winners), plus deduplicated exception alerts with request, user, real IP and commit context via a webhook set in Admin > Server Settings (stored in the database, never in the repo).
 - **Public highscore feed:** read-only JSON leaderboard for external sites, see [below](#public-highscore-feed).
-- **Cleanup:** dead premium, shop, payment and officer pages removed; dead outgame links fixed; Iron Armada copy and welcome message.
-- **Hardening:** build, research and unit requests with a missing CSRF token now answer with a normal error instead of a server exception.
+- **Cleanup:** dead premium, shop, payment and officer pages removed; dead outgame links fixed; Iron Armada copy and welcome message; legacy fake message placeholders removed and message unread counts consolidated into a single SQL query.
+- **Hardening:** build, research and unit requests with a missing CSRF token now answer with a normal error instead of a server exception; interplanetary missile flight speed respects war fleet speed.
 
 ## <a name="features"></a>Features
 

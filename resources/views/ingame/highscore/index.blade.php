@@ -18,6 +18,7 @@
     </script>
 
     <div id="inhalt">
+        <div class="ia-banner ia-banner-highscore" aria-hidden="true"></div>
         <div id="highscoreContent">
             <div class="header">
                 <h2>{{ __('t_ingame.highscore.player_highscore') }}</h2>

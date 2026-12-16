@@ -4,7 +4,7 @@
     <div id="empirecomponent" class="maincontent">
         <div id="content">
             <div id="inhalt">
-                <div id="planet" class="ia-banner-empire-header" style="background-image:url(/img/iron-armada/banners/facilities.jpg);height:190px;">
+                <div id="planet" class="ia-banner-empire-header" style="background-image:url(/img/iron-armada/banners/empire.jpg);height:190px;">
                     <div id="header_text">
                         <h2>{{ __('t_ingame.empire.title') }} ({{ $totals['planets'] }}/{{ $max_planets }})</h2>
                     </div>

@@ -4,7 +4,7 @@
     <div id="halloffamecomponent" class="maincontent">
         <div id="content">
             <div id="inhalt">
-                <div id="planet" class="ia-banner-hof-header" style="background-image:url(/img/iron-armada/banners/battle.jpg);height:190px;">
+                <div id="planet" class="ia-banner-hof-header" style="background-image:url(/img/iron-armada/banners/hall_of_fame.jpg);height:190px;">
                     <div id="header_text">
                         <h2>{{ __('t_ingame.hall_of_fame.title') }}</h2>
                     </div>

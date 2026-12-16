@@ -864,16 +864,22 @@ body#ingamepage::after { content: ""; position: fixed; inset: 0; pointer-events:
 /* ===== New art pass: page banners, menu icons, class emblems ===== */
 #researchcomponent #planet, #shipyardcomponent #planet, #defensescomponent #planet,
 #facilitiescomponent header[data-anchor], #fleetdispatchcomponent #planet, #fleetdispatchcomponent #fleet2 #planet,
-#alliancecomponent #planet, #traderOverviewcomponent #planet, #directivescomponent #planet, #rewardscomponent #planet {
+#movementcomponent #planet, #alliancecomponent #planet, #traderOverviewcomponent #planet,
+#directivescomponent #planet, #rewardscomponent #planet,
+#characterclassselectioncomponent #planet, #characterclassselection #planet.header,
+#halloffamecomponent #planet, #empirecomponent #planet {
     background-size: cover !important; background-position: center !important; background-repeat: no-repeat !important; }
 #facilitiescomponent header[data-anchor] { background-image: url(/img/iron-armada/banners/facilities.jpg) !important; }
 #researchcomponent #planet { background-image: url(/img/iron-armada/banners/research.jpg) !important; }
 #shipyardcomponent #planet { background-image: url(/img/iron-armada/banners/shipyard.jpg) !important; }
 #defensescomponent #planet { background-image: url(/img/iron-armada/banners/defence.jpg) !important; }
-#fleetdispatchcomponent #planet, #fleetdispatchcomponent #fleet2 #planet { background-image: url(/img/iron-armada/banners/fleet.jpg) !important; }
+#fleetdispatchcomponent #planet, #fleetdispatchcomponent #fleet2 #planet, #movementcomponent #planet { background-image: url(/img/iron-armada/banners/fleet.jpg) !important; }
 #alliancecomponent #planet:not(.shortHeader) { background-image: url(/img/iron-armada/banners/alliance.jpg) !important; }
 #traderOverviewcomponent #planet { background-image: url(/img/iron-armada/banners/merchant.jpg) !important; }
 #directivescomponent #planet, #rewardscomponent #planet { background-image: url(/img/iron-armada/banners/directives.jpg) !important; }
+#characterclassselectioncomponent #planet, #characterclassselection #planet.header { background-image: url(/img/iron-armada/banners/characterclass.jpg) !important; }
+#halloffamecomponent #planet { background-image: url(/img/iron-armada/banners/hall_of_fame.jpg) !important; }
+#empirecomponent #planet { background-image: url(/img/iron-armada/banners/empire.jpg) !important; }
 
 /* left menu icons: one art tile per entry, no sprite offsets */
 .menu_icon .menuImage { background-size: contain !important; background-repeat: no-repeat !important; background-position: center !important; }
@@ -895,9 +901,11 @@ body#ingamepage::after { content: ""; position: fixed; inset: 0; pointer-events:
 .sprite.characterclass.warrior, .sprite.characterclass.small.warrior, .sprite.characterclass.medium.warrior, .sprite.characterclass.large.warrior { background-image: url(/img/iron-armada/ui/class_warrior.webp) !important; background-size: contain !important; background-position: center !important; }
 .sprite.characterclass.explorer, .sprite.characterclass.small.explorer, .sprite.characterclass.medium.explorer, .sprite.characterclass.large.explorer { background-image: url(/img/iron-armada/ui/class_explorer.webp) !important; background-size: contain !important; background-position: center !important; }
 
-/* ===== Follow-ups: ingame logo, galaxy banner, galaxy moon/debris icons, missile mission ===== */
+/* ===== Follow-ups: ingame logo, galaxy/highscore banners, galaxy moon/debris icons, missile mission ===== */
 .ia-banner-galaxy { height: 150px; margin: 0 auto 3px; width: 654px; max-width: 100%; background: url(/img/iron-armada/banners/galaxy.jpg) center / cover no-repeat; border: 1px solid rgba(143,179,209,.35); }
-#galaxyContent .ctContentRow .cellMoon .moon_a, #galaxyContent .ctContentRow .cellMoon .moon_c { background: url(/img/iron-armada/ui/moon.webp) no-repeat center / 90% !important; }
+.ia-banner-highscore { height: 150px; margin: 0 auto 3px; width: 654px; max-width: 100%; background: url(/img/iron-armada/banners/highscore.jpg) center / cover no-repeat; border: 1px solid rgba(143,179,209,.35); }
+#galaxyContent .ctContentRow .cellMoon .moon_a { background: url(/img/iron-armada/ui/moon.webp) no-repeat center / 90% !important; }
+#galaxyContent .ctContentRow .cellMoon .moon_c { background: url(/img/iron-armada/ui/moon_destroyed.webp) no-repeat center / 90% !important; }
 #galaxyContent .ctContentRow .cellDebris .debris_1 { background: url(/img/iron-armada/ui/debris.webp) no-repeat center / 90% !important; }
 #fleet2 #buttonz ul#missions li#button10 a, #fleet2 #buttonz ul#missions li#button10.on a, #fleet2 #buttonz ul#missions li#button10.off a { background-image: url("/img/iron-armada/ui/mission_10.webp") !important; background-size: contain !important; background-position: center !important; }
 

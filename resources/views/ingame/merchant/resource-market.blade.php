@@ -8,7 +8,7 @@
     <div id="traderOverviewcomponent" class="maincontent">
         <div id="traderOverview">
             <div id="inhalt">
-                <div id="planet" style="background-position: 0px 0px; height: 250px;" class="detail">
+                <div id="planet" style="height: 250px;" class="detail">
                     <div id="detail" class="detail_screen small">
                         <div id="techDetailLoading"></div>
                     </div>
