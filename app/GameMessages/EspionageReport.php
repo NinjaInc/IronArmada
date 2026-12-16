@@ -252,11 +252,29 @@ class EspionageReport extends GameMessage
             ? $targetCharacterClass->getName()
             : __('t_ingame.messages.spy_no_class');
 
+        // Activity minutes at scan time (stored in player_info by EspionageMission, fallback to planet).
+        $activityMinutes = isset($espionageReportModel->player_info['activity_minutes'])
+            ? (int)$espionageReportModel->player_info['activity_minutes']
+            : ($planet !== null ? $planet->getMinutesSinceLastUpdate() : 61);
+
+        if ($activityMinutes < 15) {
+            $activitySummary = '<15 ' . __('t_ingame.messages.spy_minutes_ago') . '.';
+            $activityDetail = __('t_ingame.messages.spy_activity_15');
+        } elseif ($activityMinutes <= 60) {
+            $activitySummary = $activityMinutes . ' ' . __('t_ingame.messages.spy_minutes_ago') . '.';
+            $activityDetail = __('t_ingame.messages.spy_activity_minutes', ['minutes' => $activityMinutes]);
+        } else {
+            $activitySummary = '>60 ' . __('t_ingame.messages.spy_minutes_ago') . '.';
+            $activityDetail = __('t_ingame.messages.spy_no_activity');
+        }
+
         return [
             'subject' => $this->getSubject(),
             'from' => $this->getFrom(),
             'playername' => $player->getUsername(),
             'player_class' => $playerClass,
+            'activity_summary' => $activitySummary,
+            'activity_detail' => $activityDetail,
             'date' => $this->getDateFormatted(),
             'resources' => $resources,
             'resources_total' => $resourcesTotal,

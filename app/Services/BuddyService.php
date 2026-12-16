@@ -386,13 +386,7 @@ class BuddyService
     }
 
     /**
-     * Ignore a player.
-     *
-     * Current functionality:
-     * - Prevents ignored players from sending buddy requests
-     *
-     * TODO: The ignore functionality still needs to be integrated with:
-     * - Messages system: Block incoming messages from ignored players
+     * Ignore a player (blocks incoming buddy requests and direct chat messages).
      *
      * @param int $userId
      * @param int $ignoredUserId

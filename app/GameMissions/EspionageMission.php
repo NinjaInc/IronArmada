@@ -469,6 +469,7 @@ class EspionageMission extends GameMission
         $report->player_info = [
             'player_id' => (string)$targetPlayer->getId(),
             'player_name' => $targetPlayer->getUsername(),
+            'activity_minutes' => (string)$targetPlanet->getMinutesSinceLastUpdate(),
         ];
 
         // Resources

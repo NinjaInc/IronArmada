@@ -891,7 +891,7 @@ class GalaxyController extends OGameController
      * @param PlanetServiceFactory $planetServiceFactory
      * @return View
      */
-    public function missileAttackOverlay(Request $request, PlayerService $player, PlanetServiceFactory $planetServiceFactory): View
+    public function missileAttackOverlay(Request $request, PlayerService $player, PlanetServiceFactory $planetServiceFactory, SettingsService $settingsService): View
     {
         $this->playerService = $player;
         $this->planetServiceFactory = $planetServiceFactory;
@@ -961,9 +961,9 @@ class GalaxyController extends OGameController
 
         $data['target_abm_count'] = $targetAbmCount;
 
-        // Calculate flight time: (30 + 60 × distance) / universe_speed seconds
-        $universeSpeed = 1; // TODO: Get from settings
-        $flightTime = (int)((30 + 60 * $distance) / $universeSpeed);
+        // Calculate flight time: (30 + 60 × distance) / fleet_speed_war seconds
+        $universeSpeed = max(1, $settingsService->fleetSpeedWar());
+        $flightTime = max(1, (int)((30 + 60 * $distance) / $universeSpeed));
         $arrivalTime = time() + $flightTime;
 
         $data['flight_duration'] = $flightTime;
@@ -981,7 +981,7 @@ class GalaxyController extends OGameController
      * @param PlanetServiceFactory $planetServiceFactory
      * @return JsonResponse
      */
-    public function missileAttack(Request $request, PlayerService $player, PlanetServiceFactory $planetServiceFactory): JsonResponse
+    public function missileAttack(Request $request, PlayerService $player, PlanetServiceFactory $planetServiceFactory, SettingsService $settingsService): JsonResponse
     {
         $this->playerService = $player;
         $this->planetServiceFactory = $planetServiceFactory;
@@ -1052,9 +1052,9 @@ class GalaxyController extends OGameController
             ], 400);
         }
 
-        // Calculate flight time: (30 + 60 × distance) / universe_speed seconds
-        $universeSpeed = 1; // TODO: Get from settings
-        $flightTime = (int)((30 + 60 * $distance) / $universeSpeed);
+        // Calculate flight time: (30 + 60 × distance) / fleet_speed_war seconds
+        $universeSpeed = max(1, $settingsService->fleetSpeedWar());
+        $flightTime = max(1, (int)((30 + 60 * $distance) / $universeSpeed));
 
         // Create fleet mission
         $mission = new FleetMission();

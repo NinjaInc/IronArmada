@@ -634,6 +634,8 @@ return [
         'spy_no_info'         => 'We were unable to retrieve any reliable information of this type from the scan.',
         'spy_debris_field'    => 'debris field',
         'spy_no_activity'     => 'Your espionage does not show abnormalities in the atmosphere of the planet. There appears to have been no activity on the planet within the last hour.',
+        'spy_activity_15'     => 'Your espionage detected abnormalities in the atmosphere of the planet, indicating activity within the last 15 minutes.',
+        'spy_activity_minutes' => 'Your espionage detected abnormalities in the atmosphere of the planet, indicating activity within the last :minutes minutes.',
         'spy_fleets'          => 'Fleets',
         'spy_defense'         => 'Defense',
         'spy_research'        => 'Research',

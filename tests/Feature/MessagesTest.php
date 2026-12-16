@@ -569,4 +569,65 @@ class MessagesTest extends MoonTestCase
             ['id' => 203, 'number' => 4],
         ]);
     }
+
+    /**
+     * Espionage report reflects actual planet activity (<15m, 15..60m, >60m), unread counts match
+     * grouped queries, and the communication tab renders without legacy placeholder scrape HTML.
+     */
+    public function testEspionageActivityGroupedUnreadCountsAndCleanCommunicationTab(): void
+    {
+        $messageService = resolve(MessageService::class);
+        $foreignPlanet = $this->createForeignPlanet();
+        $foreignPlayer = $foreignPlanet->getPlayer();
+        $viewer = $this->planetService->getPlayer();
+        if ($foreignPlayer === null || $viewer === null) {
+            $this->fail('Player not found.');
+        }
+
+        // Active within 15 minutes
+        $activeReport = new EspionageReport();
+        $activeReport->planet_galaxy = $foreignPlanet->getPlanetCoordinates()->galaxy;
+        $activeReport->planet_system = $foreignPlanet->getPlanetCoordinates()->system;
+        $activeReport->planet_position = $foreignPlanet->getPlanetCoordinates()->position;
+        $activeReport->planet_type = 1;
+        $activeReport->planet_user_id = $foreignPlayer->getId();
+        $activeReport->resources = ['metal' => 1000, 'crystal' => 0, 'deuterium' => 0, 'energy' => 0];
+        $activeReport->player_info = ['player_name' => 'Target', 'activity_minutes' => '5'];
+        $activeReport->save();
+
+        $activeMessage = GameMessageFactory::createGameMessage(
+            $messageService->sendEspionageReportMessageToPlayer($viewer, $activeReport->id)
+        );
+        $this->assertStringContainsString('&lt;15 minutes ago.', $activeMessage->getBody());
+        $this->assertStringContainsString('within the last 15 minutes', $activeMessage->getBodyFull());
+
+        // Mid-range activity (27 minutes ago)
+        $midReport = new EspionageReport();
+        $midReport->planet_galaxy = $foreignPlanet->getPlanetCoordinates()->galaxy;
+        $midReport->planet_system = $foreignPlanet->getPlanetCoordinates()->system;
+        $midReport->planet_position = $foreignPlanet->getPlanetCoordinates()->position;
+        $midReport->planet_type = 1;
+        $midReport->planet_user_id = $foreignPlayer->getId();
+        $midReport->resources = ['metal' => 1000, 'crystal' => 0, 'deuterium' => 0, 'energy' => 0];
+        $midReport->player_info = ['player_name' => 'Target', 'activity_minutes' => '27'];
+        $midReport->save();
+
+        $midMessage = GameMessageFactory::createGameMessage(
+            $messageService->sendEspionageReportMessageToPlayer($viewer, $midReport->id)
+        );
+        $this->assertStringContainsString('27 minutes ago.', $midMessage->getBody());
+        $this->assertStringContainsString('within the last 27 minutes', $midMessage->getBodyFull());
+
+        // Grouped unread counts match per-tab query counts
+        $tabCounts = $messageService->getUnreadMessagesCountsByTab();
+        $this->assertSame($messageService->getUnreadMessagesCountForTab('fleets'), $tabCounts['fleets']);
+        $subtabCounts = $messageService->getUnreadMessagesCountsBySubTab('fleets');
+        $this->assertSame($messageService->getUnreadMessagesCountForSubTab('fleets', 'espionage'), $subtabCounts['espionage']);
+
+        // Communication tab has no leftover President Hati2 / #TODO placeholders
+        $commResponse = $this->get(route('messages.ajax.gettabcontents', ['tab' => 'communication']));
+        $commResponse->assertStatus(200);
+        $commResponse->assertDontSee('President Hati2');
+        $commResponse->assertDontSee('#TODO');
+    }
 }

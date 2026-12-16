@@ -20,16 +20,8 @@ class MessagesController extends OGameController
     {
         $this->setBodyId('messages');
 
-        // Get unread message count for each tab.
-        // TODO: optimize this to get all unread messages count for all tabs in one query.
-        $unread_messages_count = [
-            'fleets' => $messageService->getUnreadMessagesCountForTab('fleets'),
-            'communication' => $messageService->getUnreadMessagesCountForTab('communication'),
-            'economy' => $messageService->getUnreadMessagesCountForTab('economy'),
-            'universe' => $messageService->getUnreadMessagesCountForTab('universe'),
-            'system' => $messageService->getUnreadMessagesCountForTab('system'),
-            'favorites' => $messageService->getUnreadMessagesCountForTab('favorites'),
-        ];
+        // Get unread message counts for all tabs in a single grouped query.
+        $unread_messages_count = $messageService->getUnreadMessagesCountsByTab();
 
         // By default open the "Fleets/Espionage" tab.
         $tabKey = $request->input('tab', 'fleets');
@@ -59,26 +51,12 @@ class MessagesController extends OGameController
 
         switch ($tab) {
             case 'fleets':
-                // TODO: optimize this to get all unread messages count for all tabs in one query.
-                $unread_messages_count = [
-                    'espionage' => $messageService->getUnreadMessagesCountForSubTab('fleets', 'espionage'),
-                    'combat_reports' => $messageService->getUnreadMessagesCountForSubTab('fleets', 'combat_reports'),
-                    'expeditions' => $messageService->getUnreadMessagesCountForSubTab('fleets', 'expeditions'),
-                    'transport' => $messageService->getUnreadMessagesCountForSubTab('fleets', 'transport'),
-                    'other' => $messageService->getUnreadMessagesCountForSubTab('fleets', 'other'),
-                ];
-
                 return view('ingame.messages.tabs.fleets.tab')->with([
-                    'unread_messages_count' => $unread_messages_count,
+                    'unread_messages_count' => $messageService->getUnreadMessagesCountsBySubTab('fleets'),
                 ]);
             case 'communication':
-                $unread_messages_count = [
-                    'messages' => $messageService->getUnreadMessagesCountForSubTab('communication', 'messages'),
-                    'information' => $messageService->getUnreadMessagesCountForSubTab('communication', 'information'),
-                ];
-
                 return view('ingame.messages.tabs.communication.tab')->with([
-                    'unread_messages_count' => $unread_messages_count,
+                    'unread_messages_count' => $messageService->getUnreadMessagesCountsBySubTab('communication'),
                 ]);
             case 'economy':
             case 'universe':

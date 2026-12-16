@@ -254,6 +254,68 @@ class MessageService
     }
 
     /**
+     * Get unread message counts for all top-level tabs in a single grouped query.
+     *
+     * @return array<string, int>
+     */
+    public function getUnreadMessagesCountsByTab(): array
+    {
+        $countsByKey = $this->getUnreadCountsGroupedByKey();
+        $result = [];
+        foreach (array_keys($this->tabs) as $tab) {
+            $tabKeys = GameMessageFactory::GetGameMessageKeysByTab($tab);
+            $sum = 0;
+            foreach ($tabKeys as $key) {
+                $sum += $countsByKey[$key] ?? 0;
+            }
+            $result[$tab] = $sum;
+        }
+
+        return $result;
+    }
+
+    /**
+     * Get unread message counts for every subtab of a tab in a single grouped query.
+     *
+     * @return array<string, int>
+     */
+    public function getUnreadMessagesCountsBySubTab(string $tab): array
+    {
+        $countsByKey = $this->getUnreadCountsGroupedByKey();
+        $subtabs = $this->tabs[$tab] ?? [];
+        $result = [];
+        foreach ($subtabs as $subtab) {
+            $subtabKeys = GameMessageFactory::GetGameMessageKeysByTab($tab, $subtab);
+            $sum = 0;
+            foreach ($subtabKeys as $key) {
+                $sum += $countsByKey[$key] ?? 0;
+            }
+            $result[$subtab] = $sum;
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function getUnreadCountsGroupedByKey(): array
+    {
+        $rows = Message::where('user_id', $this->player->getId())
+            ->where('viewed', 0)
+            ->selectRaw('`key`, COUNT(*) as aggregate_count')
+            ->groupBy('key')
+            ->get();
+
+        $counts = [];
+        foreach ($rows as $row) {
+            $counts[(string)$row->key] = (int)$row->getAttribute('aggregate_count');
+        }
+
+        return $counts;
+    }
+
+    /**
      * Get total unread message count for a specific tab.
      *
      * @param string $tab

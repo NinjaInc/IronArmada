@@ -50,7 +50,7 @@
     <div class="detail_txt">
         {{ __('t_ingame.messages.spy_counter_esp') }}: {{ $counter_espionage_chance }}%
         <div class="">
-            {{ __('t_ingame.messages.spy_no_activity') }}
+            {{ $activity_detail }}
         </div>
     </div>
     <div class="section_title">
