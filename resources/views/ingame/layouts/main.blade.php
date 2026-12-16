@@ -157,6 +157,9 @@
                         <a href="{{ route('halloffame.index') }}" accesskey="">{{ __('t_ingame.layout.hall_of_fame') }}</a>
                     </li>
                     <li>
+                        <a href="{{ route('empire.index') }}" accesskey="">{{ __('t_ingame.layout.empire') }}</a>
+                    </li>
+                    <li>
                         <a href="{{ route('notes.overlay') }}"
                            class="overlay" data-overlay-title="{{ __('t_ingame.layout.notes_overlay_title') }}"
                            data-overlay-class="notices"

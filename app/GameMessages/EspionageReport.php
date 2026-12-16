@@ -4,10 +4,12 @@ namespace OGame\GameMessages;
 
 use Illuminate\Support\Facades\URL;
 use OGame\GameMessages\Abstracts\GameMessage;
+use OGame\Models\Alliance;
 use OGame\Models\Enums\PlanetType;
 use OGame\Models\EspionageReport as EspionageReportModel;
 use OGame\Models\Planet\Coordinate;
 use OGame\Models\Resources;
+use OGame\Models\User;
 use OGame\Services\CharacterClassService;
 use OGame\Services\ObjectService;
 use OGame\ViewModels\UnitViewModel;
@@ -253,6 +255,16 @@ class EspionageReport extends GameMessage
             ? $targetCharacterClass->getName()
             : __('t_ingame.messages.spy_no_class');
 
+        $targetAllianceId = User::where('id', $player->getId())->value('alliance_id');
+        $targetAlliance = $targetAllianceId !== null ? Alliance::find((int)$targetAllianceId) : null;
+        $targetAllianceClass = $targetAlliance?->getAllianceClass();
+        $allianceClassName = $targetAllianceClass !== null
+            ? $targetAllianceClass->getName()
+            : __('t_ingame.messages.spy_no_alliance_class');
+        $allianceClassMachine = $targetAllianceClass !== null
+            ? $targetAllianceClass->getMachineName()
+            : 'none';
+
         // Activity minutes at scan time (stored in player_info by EspionageMission, fallback to planet).
         $activityMinutes = isset($espionageReportModel->player_info['activity_minutes'])
             ? (int)$espionageReportModel->player_info['activity_minutes']
@@ -274,6 +286,8 @@ class EspionageReport extends GameMessage
             'from' => $this->getFrom(),
             'playername' => $player->getUsername(),
             'player_class' => $playerClass,
+            'alliance_class_name' => $allianceClassName,
+            'alliance_class_machine' => $allianceClassMachine,
             'activity_summary' => $activitySummary,
             'activity_detail' => $activityDetail,
             'date' => $this->getDateFormatted(),

@@ -15,10 +15,9 @@
 </div>
 
 <div class="compacting">
-    <!-- TODO: implement alliance class -->
     <span class="ctn ctn4">{{ __('t_ingame.messages.spy_alliance_class') }}:</span>
     &nbsp;
-    <span class="alliance_class small none">{{ __('t_ingame.messages.spy_no_alliance_class') }}</span>
+    <span class="alliance_class small {{ $alliance_class_machine ?? 'none' }}">{{ $alliance_class_name ?? __('t_ingame.messages.spy_no_alliance_class') }}</span>
 </div>
 
 <br>

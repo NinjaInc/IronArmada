@@ -6,6 +6,7 @@ use Exception;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Log;
+use OGame\Enums\AllianceClass;
 use OGame\GameMessages\AllianceApplicationReceived;
 use OGame\GameMessages\AllianceBroadcast;
 use OGame\Models\Alliance;
@@ -812,6 +813,62 @@ class AllianceService
 
         // Both users must be in the same alliance (not null)
         return $user1->alliance_id !== null && $user1->alliance_id === $user2->alliance_id;
+    }
+
+    /**
+     * Return Dark Matter cost to activate or change the alliance class (first pick is free).
+     */
+    public function getClassChangeCost(Alliance $alliance): int
+    {
+        if (resolve(SettingsService::class)->get('dev_free_class_changes', '0') !== '0') {
+            return 0;
+        }
+
+        if (!$alliance->alliance_class_free_used) {
+            return 0;
+        }
+
+        return AllianceClass::CHANGE_COST;
+    }
+
+    /**
+     * Activate or change an alliance's class. Requires founder status or PERMISSION_MANAGE_CLASSES.
+     *
+     * @throws Exception
+     */
+    public function selectAllianceClass(int $allianceId, int $userId, AllianceClass $newClass): Alliance
+    {
+        $alliance = Alliance::findOrFail($allianceId);
+        $member = $this->getAllianceMember($allianceId, $userId);
+        if ($member === null || !$member->hasPermission(AllianceRank::PERMISSION_MANAGE_CLASSES)) {
+            throw new Exception(__('t_ingame.alliance.class_no_permission'));
+        }
+
+        if ($alliance->alliance_class === $newClass->value) {
+            throw new Exception(__('t_ingame.alliance.class_already_active'));
+        }
+
+        $cost = $this->getClassChangeCost($alliance);
+        $user = User::findOrFail($userId);
+
+        if ($cost > 0) {
+            $darkMatterService = resolve(DarkMatterService::class);
+            if (!$darkMatterService->canAfford($user, $cost)) {
+                throw new Exception(__('t_ingame.alliance.no_dark_matter'));
+            }
+            $darkMatterService->debit(
+                $user,
+                $cost,
+                'alliance_class_change',
+                'Alliance class changed to ' . $newClass->getName()
+            );
+        }
+
+        $alliance->alliance_class = $newClass->value;
+        $alliance->alliance_class_free_used = true;
+        $alliance->save();
+
+        return $alliance;
     }
 
     /**

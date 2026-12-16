@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Log;
+use OGame\Enums\AllianceClass;
 use OGame\Models\AllianceRank;
 use OGame\Services\AllianceService;
 use OGame\Services\HighscoreService;
@@ -379,12 +380,19 @@ class AllianceController extends OGameController
 
         $alliance = $allianceService->getAllianceById($userAllianceId);
         $member = $allianceService->getAllianceMember($userAllianceId, $userId);
+        $currentClass = $alliance?->getAllianceClass();
+        $canManageClass = $member !== null && $member->hasPermission(AllianceRank::PERMISSION_MANAGE_CLASSES);
+        $changeCost = $alliance !== null ? $allianceService->getClassChangeCost($alliance) : AllianceClass::CHANGE_COST;
 
         return response()->json([
             'content' => [
                 'alliance/alliance_classes' => view('ingame.alliance.classes')->with([
                     'alliance' => $alliance,
                     'member' => $member,
+                    'currentClass' => $currentClass,
+                    'canManageClass' => $canManageClass,
+                    'changeCost' => $changeCost,
+                    'userDarkMatter' => (int)$player->getUser()->dark_matter,
                 ])->render(),
             ],
             'files' => [
@@ -394,12 +402,54 @@ class AllianceController extends OGameController
             'newAjaxToken' => csrf_token(),
             'page' => [
                 'stateObj' => [],
-                'title' => 'OGameX',
+                'title' => 'Iron Armada',
                 'url' => route('alliance.index'),
             ],
             'serverTime' => time(),
             'target' => 'alliance/alliance_classes',
         ]);
+    }
+
+    /**
+     * AJAX endpoint to select or switch the alliance class.
+     */
+    public function selectClass(Request $request, AllianceService $allianceService, PlayerService $player): JsonResponse
+    {
+        $userAllianceId = $player->getUser()->alliance_id;
+        if (!$userAllianceId) {
+            return response()->json([
+                'status' => 'failure',
+                'message' => __('t_ingame.alliance.msg_not_in_alliance'),
+                'newAjaxToken' => csrf_token(),
+            ], 400);
+        }
+
+        $classId = (int)$request->input('class_id');
+        $allianceClass = AllianceClass::tryFrom($classId);
+        if ($allianceClass === null) {
+            return response()->json([
+                'status' => 'failure',
+                'message' => __('t_ingame.alliance.class_invalid'),
+                'newAjaxToken' => csrf_token(),
+            ], 422);
+        }
+
+        try {
+            $allianceService->selectAllianceClass($userAllianceId, $player->getId(), $allianceClass);
+
+            return response()->json([
+                'status' => 'success',
+                'message' => __('t_ingame.alliance.class_activated', ['class' => $allianceClass->getName()]),
+                'alliance_class' => $allianceClass->value,
+                'newAjaxToken' => csrf_token(),
+            ]);
+        } catch (Exception $e) {
+            return response()->json([
+                'status' => 'failure',
+                'message' => $e->getMessage(),
+                'newAjaxToken' => csrf_token(),
+            ], 400);
+        }
     }
 
     /**
