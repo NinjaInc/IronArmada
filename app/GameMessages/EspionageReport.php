@@ -281,10 +281,21 @@ class EspionageReport extends GameMessage
             $activityDetail = __('t_ingame.messages.spy_no_activity');
         }
 
+        if ($player->isInVacationMode()) {
+            $playerStatusClass = 'status_abbr_vacation';
+        } elseif ($player->isLongInactive()) {
+            $playerStatusClass = 'status_abbr_longinactive';
+        } elseif ($player->isInactive()) {
+            $playerStatusClass = 'status_abbr_inactive';
+        } else {
+            $playerStatusClass = 'status_abbr_active';
+        }
+
         return [
             'subject' => $this->getSubject(),
             'from' => $this->getFrom(),
             'playername' => $player->getUsername(),
+            'player_status_class' => $playerStatusClass,
             'player_class' => $playerClass,
             'alliance_class_name' => $allianceClassName,
             'alliance_class_machine' => $allianceClassMachine,

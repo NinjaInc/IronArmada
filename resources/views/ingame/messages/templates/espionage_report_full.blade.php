@@ -45,7 +45,7 @@
 <div class="detail_msg_ctn">
 
     <div class="detail_txt">
-        <span>{{ __('t_ingame.messages.spy_player') }}&nbsp;&nbsp;<span class="status_abbr_active">{!! $playername !!}</span></span>
+        <span>{{ __('t_ingame.messages.spy_player') }}&nbsp;&nbsp;<span class="{{ $player_status_class ?? 'status_abbr_active' }}">{!! $playername !!}</span></span>
     </div>
     <div class="detail_txt">
         <span>{{ __('t_ingame.messages.spy_class') }}:<span class="status_abbr_inactive">&nbsp;{{ $player_class }}</span></span>

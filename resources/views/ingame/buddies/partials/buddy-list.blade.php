@@ -45,9 +45,14 @@
                 </a>
             </td>
             <td class="ct_td">
-                {{-- TODO: Implement alliance system. Display alliance tag here when available. --}}
                 <span class="ally-tag dark_highlight_tablet">
-                    <span class="txt_link">-</span>
+                    @if ($buddy->alliance)
+                        <a class="txt_link" href="{{ route('alliance.info', ['alliance_id' => $buddy->alliance->id]) }}" target="_blank">
+                            [{{ $buddy->alliance->alliance_tag }}]
+                        </a>
+                    @else
+                        <span class="txt_link">-</span>
+                    @endif
                 </span>
             </td>
             <td class="ct_td">
