@@ -1660,6 +1660,20 @@ However, the Space Dock's engineers think that some of the remains can be salvag
                 });</script>            <!-- END JAVASCRIPT -->
 
 
+            @if (!empty($activeUniverseEvent))
+                <div class="ia-universe-event-banner" role="status" style="margin:0 auto 6px;max-width:654px;padding:7px 12px;background:linear-gradient(90deg,rgba(209,133,51,.22),rgba(15,24,36,.92));border:1px solid rgba(245,185,66,.65);border-left:3px solid #f5b942;border-radius:2px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;">
+                    <div>
+                        <strong style="color:#f5b942;letter-spacing:.04em;text-transform:uppercase;">{{ $activeUniverseEvent['title'] }}</strong>
+                        <span style="margin-left:8px;color:#dbe7f3;">{{ implode(' • ', $activeUniverseEvent['badges']) }}</span>
+                    </div>
+                    @if (!empty($activeUniverseEvent['ends_at']))
+                        <span style="font-size:11px;color:#9ab3c9;">
+                            {{ __('t_ingame.events.ends_utc', ['time' => \Illuminate\Support\Facades\Date::createFromTimestamp($activeUniverseEvent['ends_at'])->utc()->format('M j, H:i')]) }}
+                        </span>
+                    @endif
+                </div>
+            @endif
+
             @yield('content')
             <div id="eventlistBelowAnchor"></div>
             @php

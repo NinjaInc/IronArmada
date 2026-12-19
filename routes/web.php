@@ -8,6 +8,7 @@ use OGame\Http\Controllers\Admin\FleetTimingController;
 use OGame\Http\Controllers\Admin\RulesController as AdminRulesController;
 use OGame\Http\Controllers\Admin\ServerAdministrationController;
 use OGame\Http\Controllers\Admin\ServerSettingsController as AdminServerSettingsController;
+use OGame\Http\Controllers\Admin\UniverseEventsController;
 use OGame\Http\Controllers\AllianceController;
 use OGame\Http\Controllers\AllianceDepotController;
 use OGame\Http\Controllers\AuctionController;
@@ -297,6 +298,11 @@ Route::middleware(['auth', 'globalgame', 'locale', 'admin'])->group(function () 
     Route::get('/admin/dashboard', [AdminDashboardController::class, 'index'])->name('admin.dashboard.index');
     Route::post('/admin/dashboard/retry-failed-jobs', [AdminDashboardController::class, 'retryFailedJobs'])->name('admin.dashboard.retry-failed-jobs');
     Route::post('/admin/dashboard/flush-failed-jobs', [AdminDashboardController::class, 'flushFailedJobs'])->name('admin.dashboard.flush-failed-jobs');
+
+    // Universe Events
+    Route::get('/admin/events', [UniverseEventsController::class, 'index'])->name('admin.events.index');
+    Route::post('/admin/events', [UniverseEventsController::class, 'update'])->name('admin.events.update');
+    Route::post('/admin/events/stop', [UniverseEventsController::class, 'stop'])->name('admin.events.stop');
 
     // Server settings
     Route::get('/admin/server-settings', [AdminServerSettingsController::class, 'index'])->name('admin.serversettings.index');

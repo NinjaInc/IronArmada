@@ -47,6 +47,7 @@ use OGame\Services\ObjectService;
 use OGame\Services\PlanetService;
 use OGame\Services\PlayerService;
 use OGame\Services\SettingsService;
+use OGame\Services\UniverseEventService;
 use RuntimeException;
 
 class ExpeditionMission extends GameMission
@@ -605,9 +606,10 @@ class ExpeditionMission extends GameMission
         $darkMatterService = app(DarkMatterService::class);
         $darkMatterAmount = (int)($darkMatterService->calculateExpeditionReward($hasPathfinder) * $variantData['multiplier']);
 
-        // Apply dark matter rewards multiplier from settings.
+        // Apply dark matter rewards multiplier from settings and active Universe Event.
         $settingsService = app(SettingsService::class);
-        $darkMatterMultiplier = $settingsService->expeditionRewardMultiplierDarkMatter();
+        $eventMultiplier = app(UniverseEventService::class)->getExpeditionMultiplier();
+        $darkMatterMultiplier = $settingsService->expeditionRewardMultiplierDarkMatter() * $eventMultiplier;
         $darkMatterAmount = (int)($darkMatterAmount * $darkMatterMultiplier);
 
         // Credit Dark Matter to player
@@ -1091,9 +1093,10 @@ class ExpeditionMission extends GameMission
             // Pathfinder not found in object service, skip bonus
         }
 
-        // Apply resource rewards multiplier
+        // Apply resource rewards multiplier (including active Universe Event)
         $settingsService = app(SettingsService::class);
-        $resourceMultiplier = $settingsService->expeditionRewardMultiplierResources();
+        $eventMultiplier = app(UniverseEventService::class)->getExpeditionMultiplier();
+        $resourceMultiplier = $settingsService->expeditionRewardMultiplierResources() * $eventMultiplier;
         $resourceAmount = $resourceAmount * $resourceMultiplier;
 
         return (int)$resourceAmount;
@@ -1128,9 +1131,10 @@ class ExpeditionMission extends GameMission
             // Pathfinder not found in object service, skip bonus
         }
 
-        // Apply ship rewards multiplier
+        // Apply ship rewards multiplier (including active Universe Event)
         $settingsService = app(SettingsService::class);
-        $shipMultiplier = $settingsService->expeditionRewardMultiplierShips();
+        $eventMultiplier = app(UniverseEventService::class)->getExpeditionMultiplier();
+        $shipMultiplier = $settingsService->expeditionRewardMultiplierShips() * $eventMultiplier;
         $resourceAmount = $resourceAmount * $shipMultiplier;
 
         return (int)$resourceAmount;

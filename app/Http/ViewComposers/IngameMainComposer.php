@@ -18,6 +18,7 @@ use OGame\Services\HighscoreService;
 use OGame\Services\MessageService;
 use OGame\Services\PlayerService;
 use OGame\Services\SettingsService;
+use OGame\Services\UniverseEventService;
 
 /**
  * Class IngameMainComposer
@@ -145,6 +146,7 @@ class IngameMainComposer
                     'until' => Date::createFromTimestamp($attackBlockUntil)->format('d.m.Y H:i:s'),
                 ])
                 : '',
+            'activeUniverseEvent' => app(UniverseEventService::class)->getActiveSummary(),
         ]);
     }
 

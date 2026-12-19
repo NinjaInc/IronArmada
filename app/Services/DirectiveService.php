@@ -73,13 +73,15 @@ class DirectiveService
      */
     public function forPlayer(PlayerService $player): array
     {
-        $entries = [];
+        $eventMultiplier = app(UniverseEventService::class)->getDirectiveRewardMultiplier();
 
+        $entries = [];
         foreach (self::DEFINITIONS as $key => $definition) {
             [$periodKey, $periodStart, $resetsAt] = $this->currentPeriod($definition['period']);
             $row = $this->getOrCreateRow($player, $key, $periodKey, $periodStart);
 
             $progress = $this->progress($player, $key, $definition, $row);
+            $effectiveReward = (int)round($definition['reward'] * $eventMultiplier);
 
             $entries[] = [
                 'key' => $key,
@@ -87,7 +89,7 @@ class DirectiveService
                 'metric' => $definition['metric'],
                 'mission_type' => $definition['mission_type'] ?? null,
                 'target' => $definition['target'],
-                'reward' => $definition['reward'],
+                'reward' => $effectiveReward,
                 'progress' => min($progress, $definition['target']),
                 'complete' => $progress >= $definition['target'],
                 'claimed' => $row->claimed,
@@ -109,8 +111,9 @@ class DirectiveService
 
         $definition = self::DEFINITIONS[$key];
         [$periodKey, $periodStart] = $this->currentPeriod($definition['period']);
+        $effectiveReward = (int)round($definition['reward'] * app(UniverseEventService::class)->getDirectiveRewardMultiplier());
 
-        return DB::transaction(function () use ($player, $key, $definition, $periodKey, $periodStart): int {
+        return DB::transaction(function () use ($player, $key, $definition, $periodKey, $periodStart, $effectiveReward): int {
             $row = UserDirective::where('user_id', $player->getId())
                 ->where('directive_key', $key)
                 ->where('period_key', $periodKey)
@@ -128,9 +131,9 @@ class DirectiveService
             $row->claimed = true;
             $row->save();
 
-            User::where('id', $player->getId())->increment('dark_matter', $definition['reward']);
+            User::where('id', $player->getId())->increment('dark_matter', $effectiveReward);
 
-            return $definition['reward'];
+            return $effectiveReward;
         });
     }
 

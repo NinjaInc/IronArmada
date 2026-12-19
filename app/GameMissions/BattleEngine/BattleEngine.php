@@ -21,6 +21,7 @@ use OGame\Services\ObjectService;
 use OGame\Services\PlanetService;
 use OGame\Services\PlayerService;
 use OGame\Services\SettingsService;
+use OGame\Services\UniverseEventService;
 use OGame\Services\WreckFieldService;
 use RuntimeException;
 
@@ -678,8 +679,11 @@ abstract class BattleEngine
         $crystal = 0;
         $deuterium = 0;
 
-        // Calculate actual debris percentage after accounting for wreck fields
-        $shipsToDebrisPercentage = $this->settings->debrisFieldFromShips();
+        // Calculate actual debris percentage (including any active Universe Event bonus)
+        $shipsToDebrisPercentage = min(
+            100,
+            $this->settings->debrisFieldFromShips() + app(UniverseEventService::class)->getDebrisBonusPercentage()
+        );
         $defenseToDebrisPercentage = $this->settings->debrisFieldFromDefense();
         $deuteriumOn = $this->settings->debrisFieldDeuteriumOn();
 

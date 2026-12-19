@@ -88,6 +88,7 @@
                 <li><a class="{{(Request::is('admin/fleet-timing*') ? 'active' : '') }}" href="{{ route('admin.fleettiming.index') }}">Fleet Timing</a></li>
                 <li><a class="{{(Request::is('admin/rules') ? 'active' : '') }}" href="{{ route('admin.rules.index') }}">Rules & Legal</a></li>
                 <li><a class="{{(Request::is('admin/bots*') ? 'active' : '') }}" href="{{ route('admin.bots.index') }}">{{ __('t_ingame.bots.menu') }}</a></li>
+                <li><a class="{{(Request::is('admin/events*') ? 'active' : '') }}" href="{{ route('admin.events.index') }}">{{ __('t_ingame.events.menu') }}</a></li>
                 <li><a class="{{(Request::is('admin/server-administration*') ? 'active' : '') }}" href="{{ route('admin.server-administration.index') }}">Server Administration</a></li>
             </ul>
         @endif
