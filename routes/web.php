@@ -25,6 +25,7 @@ use OGame\Http\Controllers\FleetEventsController;
 use OGame\Http\Controllers\GalaxyController;
 use OGame\Http\Controllers\HallOfFameController;
 use OGame\Http\Controllers\HighscoreController;
+use OGame\Http\Controllers\ImportExportController;
 use OGame\Http\Controllers\JumpGateController;
 use OGame\Http\Controllers\LanguageController;
 use OGame\Http\Controllers\MerchantController;
@@ -203,6 +204,11 @@ Route::middleware(['auth', 'banned', 'globalgame', 'locale', 'firstlogin'])->gro
     Route::get('/ajax/merchant/auction/state', [AuctionController::class, 'state'])->name('merchant.auction.state');
     Route::post('/ajax/merchant/auction/bid', [AuctionController::class, 'bid'])->middleware('throttle:20,1')->name('merchant.auction.bid');
     Route::post('/merchant/auction/claim', [AuctionController::class, 'claim'])->name('merchant.auction.claim');
+
+    Route::get('/merchant/import-export', [ImportExportController::class, 'index'])->name('merchant.import-export.index');
+    Route::post('/merchant/import-export/purchase', [ImportExportController::class, 'purchase'])->name('merchant.import-export.purchase');
+    Route::post('/merchant/import-export/reroll', [ImportExportController::class, 'reroll'])->name('merchant.import-export.reroll');
+    Route::post('/merchant/import-export/claim', [ImportExportController::class, 'claim'])->name('merchant.import-export.claim');
 
     Route::get('/alliance', [AllianceController::class, 'index'])->name('alliance.index');
     Route::get('/alliance/apply/{alliance_id}', [AllianceController::class, 'showApplicationForm'])->name('alliance.application.form');
