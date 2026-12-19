@@ -101,7 +101,7 @@
             @forelse($members as $allianceMember)
                 <tr class="{{ $loop->iteration % 2 == 0 ? 'alt' : '' }}" data-user-id="{{ $allianceMember->user_id }}">
                     <td>
-                        <span>{{ $allianceMember->user->username }}</span>
+                        <a class="txt_link" href="{{ route('profile.show', ['userId' => $allianceMember->user_id]) }}">{{ $allianceMember->user->username }}</a>
                     </td>
                     <td></td>
                     <td>

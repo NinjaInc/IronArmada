@@ -62,9 +62,17 @@
                                                 @endif
                                             </td>
                                             <td>
-                                                <strong>{{ $battle['attacker_name'] }}</strong>
+                                                @if (!empty($battle['attacker_id']))
+                                                    <a class="txt_link" href="{{ route('profile.show', ['userId' => $battle['attacker_id']]) }}"><strong>{{ $battle['attacker_name'] }}</strong></a>
+                                                @else
+                                                    <strong>{{ $battle['attacker_name'] }}</strong>
+                                                @endif
                                                 <span style="color:#8fb3d1;">vs</span>
-                                                <strong>{{ $battle['defender_name'] }}</strong>
+                                                @if (!empty($battle['defender_id']))
+                                                    <a class="txt_link" href="{{ route('profile.show', ['userId' => $battle['defender_id']]) }}"><strong>{{ $battle['defender_name'] }}</strong></a>
+                                                @else
+                                                    <strong>{{ $battle['defender_name'] }}</strong>
+                                                @endif
                                                 @if ($battle['moon_created'])
                                                     <span style="color:#9ad1ff;font-size:10px;">({{ __('t_ingame.hall_of_fame.moon_created') }})</span>
                                                 @endif

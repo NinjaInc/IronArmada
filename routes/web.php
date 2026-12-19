@@ -284,6 +284,8 @@ Route::middleware(['auth', 'banned', 'globalgame', 'locale', 'firstlogin'])->gro
     Route::post('/simulator/run', [CombatSimulatorController::class, 'run'])->name('simulator.run');
     Route::get('/profile', [CommanderProfileController::class, 'self'])->name('profile.self');
     Route::get('/profile/{userId}', [CommanderProfileController::class, 'show'])->whereNumber('userId')->name('profile.show');
+    Route::post('/profile/medals/claim', [CommanderProfileController::class, 'claimMedal'])->name('profile.medals.claim');
+    Route::post('/profile/medals/claim-all', [CommanderProfileController::class, 'claimAllMedals'])->name('profile.medals.claim_all');
     Route::get('/planet-move', [PlanetMoveController::class, 'index'])->name('planetMove.index');
     Route::post('/ajax/planet-move', [PlanetMoveController::class, 'move'])->name('planetMove.move');
     Route::get('/ajax/planet-move/cancel', [PlanetMoveController::class, 'cancel'])->name('planetMove.cancel');

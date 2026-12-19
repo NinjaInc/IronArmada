@@ -583,6 +583,11 @@ class GalaxyController extends OGameController
                     'title' => __('t_ingame.galaxy.ranking'),
                     'link' => route('highscore.index', ['category' => 1, 'page' => $highscorePage]),
                 ],
+                'profile' => [
+                    'available' => true,
+                    'title' => __('t_ingame.profile.view_dossier'),
+                    'link' => route('profile.show', ['userId' => $player->getId()]),
+                ],
                 'message' => [
                     'available' => $isForeignPlayer && !$isTargetAdmin,
                     'disabledChatBar' => false,

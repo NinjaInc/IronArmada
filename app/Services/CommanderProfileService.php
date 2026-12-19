@@ -11,6 +11,7 @@ use OGame\Models\ImportExportOffer;
 use OGame\Models\Planet;
 use OGame\Models\User;
 use OGame\Models\UserDirective;
+use OGame\Models\UserTech;
 
 /**
  * Aggregates career combat, economic, and community stats for a Commander's public dossier.
@@ -21,6 +22,7 @@ class CommanderProfileService
     public function __construct(
         private CharacterClassService $characterClassService,
         private DiscordCommunityService $discordCommunityService,
+        private AchievementService $achievementService,
     ) {
     }
 
@@ -182,6 +184,28 @@ class CommanderProfileService
             ->where('status', ImportExportOffer::STATUS_CLAIMED)
             ->count();
 
+        $astrophysics = (int)(UserTech::where('user_id', $user->id)->value('astrophysics') ?? 0);
+
+        $generalPoints = (int)($highscore->general ?? 0);
+        $economyPoints = (int)($highscore->economy ?? 0);
+
+        $achievements = $this->achievementService->syncAndGetForUser($user, [
+            'attacks_won' => $attacksWon,
+            'defenses_won' => $defensesWon,
+            'enemy_destroyed' => $enemyDestroyed,
+            'hof_count' => $hofCount,
+            'moons_created' => $moonsCreated,
+            'planets_count' => $planetsCount,
+            'moons_count' => $moonsCount,
+            'astrophysics' => $astrophysics,
+            'economy_points' => $economyPoints,
+            'total_loot_plundered' => $totalLootPlundered,
+            'auctions_won' => $auctionsWon,
+            'containers_opened' => $containersOpened,
+            'directives_completed' => $directivesCompleted,
+            'general_points' => $generalPoints,
+        ]);
+
         return [
             'user_id' => $user->id,
             'username' => $user->username,
@@ -199,9 +223,9 @@ class CommanderProfileService
             'planets_count' => $planetsCount,
             'moons_count' => $moonsCount,
             'highscore' => [
-                'general' => (int)($highscore->general ?? 0),
+                'general' => $generalPoints,
                 'general_rank' => (int)($highscore->general_rank ?? 0),
-                'economy' => (int)($highscore->economy ?? 0),
+                'economy' => $economyPoints,
                 'economy_rank' => (int)($highscore->economy_rank ?? 0),
                 'research' => (int)($highscore->research ?? 0),
                 'research_rank' => (int)($highscore->research_rank ?? 0),
@@ -225,6 +249,7 @@ class CommanderProfileService
                 'auctions_won' => $auctionsWon,
                 'containers_opened' => $containersOpened,
             ],
+            'achievements' => $achievements,
             'top_battles' => $topBattles,
         ];
     }

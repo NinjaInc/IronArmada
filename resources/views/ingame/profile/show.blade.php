@@ -15,6 +15,13 @@
                         <h2>{{ $profile['username'] }}@if ($profile['alliance']) [{{ $profile['alliance']['tag'] }}]@endif</h2>
                     </div>
                     <div class="content" style="padding:14px;">
+                        @if (session('success'))
+                            <div class="alert alert-success" style="margin-bottom:10px;">{{ session('success') }}</div>
+                        @endif
+                        @if (session('error'))
+                            <div class="alert alert-danger" style="margin-bottom:10px;">{{ session('error') }}</div>
+                        @endif
+
                         <div class="ia-admin-card" style="margin-bottom:12px;">
                             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
                                 <div>
@@ -23,6 +30,9 @@
                                         @if ($profile['is_bot'])
                                             <span class="ia-status-pill is-warn" style="margin-left:6px;">NPC</span>
                                         @endif
+                                        <span class="ia-status-pill is-ok" style="margin-left:6px;">
+                                            ★ {{ $profile['achievements']['unlocked_count'] }}/{{ $profile['achievements']['total_count'] }} {{ __('t_ingame.medals.medals_short') }}
+                                        </span>
                                     </div>
                                     <div style="font-size:12px;color:#9ab3c9;margin-top:4px;">
                                         {{ __('t_ingame.profile.joined') }}: <strong>{{ $profile['joined_at'] }}</strong>
@@ -113,7 +123,73 @@
                                     <dd>{{ number_format($profile['activity']['auctions_won']) }}</dd>
                                     <dt>{{ __('t_ingame.profile.containers_opened') }}</dt>
                                     <dd>{{ number_format($profile['activity']['containers_opened']) }}</dd>
+                                    <dt>{{ __('t_ingame.medals.title') }}</dt>
+                                    <dd style="color:#f5b942;">{{ $profile['achievements']['unlocked_count'] }} / {{ $profile['achievements']['total_count'] }}</dd>
                                 </dl>
+                            </div>
+                        </div>
+
+                        <div class="ia-admin-card" style="margin-bottom:12px;">
+                            <div class="ia-medal-header">
+                                <h3 style="margin:0;border:0;padding:0;">
+                                    {{ __('t_ingame.medals.title') }}
+                                    <span class="ia-admin-muted" style="margin-left:6px;">
+                                        ({{ $profile['achievements']['unlocked_count'] }} / {{ $profile['achievements']['total_count'] }})
+                                    </span>
+                                </h3>
+                                @if ($is_own_profile && $profile['achievements']['unclaimed_count'] > 0)
+                                    <form method="POST" action="{{ route('profile.medals.claim_all') }}" style="margin:0;">
+                                        @csrf
+                                        <button type="submit" class="btn_blue ia-medal-claim-all-btn">
+                                            {{ __('t_ingame.medals.claim_all_btn', ['dm' => number_format($profile['achievements']['total_unclaimed_dm'])]) }}
+                                        </button>
+                                    </form>
+                                @endif
+                            </div>
+
+                            <div class="ia-medal-grid">
+                                @foreach ($profile['achievements']['medals'] as $medal)
+                                    <div class="ia-medal-card is-tier-{{ $medal['tier'] }} {{ $medal['unlocked'] ? 'is-unlocked' : 'is-locked' }}">
+                                        <div class="ia-medal-top">
+                                            <span class="ia-medal-badge is-tier-{{ $medal['tier'] }}">{{ $medal['badge'] }}</span>
+                                            <div class="ia-medal-info">
+                                                <div class="ia-medal-name">{{ $medal['name'] }}</div>
+                                                <div class="ia-medal-meta">
+                                                    <span class="ia-medal-tier-label is-tier-{{ $medal['tier'] }}">{{ __('t_ingame.medals.tier_' . $medal['tier']) }}</span>
+                                                    &middot; {{ __('t_ingame.medals.cat_' . $medal['category']) }}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="ia-medal-desc">{{ $medal['description'] }}</div>
+                                        <div class="ia-medal-progress-track">
+                                            <div class="ia-medal-progress-fill is-tier-{{ $medal['tier'] }}" style="width:{{ $medal['percent'] }}%;"></div>
+                                        </div>
+                                        <div class="ia-medal-footer">
+                                            <span class="ia-medal-progress-text">
+                                                @if ($medal['unlocked'])
+                                                    {{ __('t_ingame.medals.earned_on', ['date' => $medal['unlocked_at']]) }}
+                                                @else
+                                                    {{ number_format($medal['current']) }} / {{ number_format($medal['target']) }}
+                                                @endif
+                                            </span>
+                                            @if ($is_own_profile && $medal['claimable'])
+                                                <form method="POST" action="{{ route('profile.medals.claim') }}" style="margin:0;">
+                                                    @csrf
+                                                    <input type="hidden" name="achievement_key" value="{{ $medal['key'] }}">
+                                                    <button type="submit" class="btn_blue ia-medal-claim-btn">
+                                                        {{ __('t_ingame.medals.claim_btn', ['dm' => number_format($medal['reward_dm'])]) }}
+                                                    </button>
+                                                </form>
+                                            @elseif ($medal['claimed'])
+                                                <span class="ia-status-pill is-ok">{{ __('t_ingame.medals.claimed_badge') }}</span>
+                                            @elseif ($medal['unlocked'])
+                                                <span class="ia-status-pill is-warn">{{ __('t_ingame.medals.earned_badge') }}</span>
+                                            @else
+                                                <span class="ia-medal-reward-hint">+{{ number_format($medal['reward_dm']) }} DM</span>
+                                            @endif
+                                        </div>
+                                    </div>
+                                @endforeach
                             </div>
                         </div>
 

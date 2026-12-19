@@ -35,7 +35,7 @@
             <td class="ct_td">
                 <span class="tooltip fleft playerstatus {{ $statusClass }}" data-tooltip-title="{{ $statusTitle }}"></span>
                 <span class="fleft buddylist_playername">
-                    {{ $buddy->username }}
+                    <a class="txt_link" href="{{ route('profile.show', ['userId' => $buddy->id]) }}">{{ $buddy->username }}</a>
                 </span>
             </td>
             <td class="ct_td">{{ number_format($playerScore) }}</td>
@@ -80,7 +80,7 @@
     @foreach($search_results as $user)
         <tr>
             <td>{{ $user->id }}</td>
-            <td>{{ $user->username }}</td>
+            <td><a class="txt_link" href="{{ route('profile.show', ['userId' => $user->id]) }}">{{ $user->username }}</a></td>
             <td>
                 <a href="#" class="txt_link" onclick="sendBuddyRequest({{ $user->id }}); return false;">
                     <span>{{ __('t_buddies.action.add_as_buddy') }}</span>

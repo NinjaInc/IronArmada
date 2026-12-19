@@ -150,6 +150,8 @@ class HallOfFameController extends OGameController
 
         return [
             'report' => $report,
+            'attacker_id' => $attackerId,
+            'defender_id' => $defenderId,
             'attacker_name' => $attackerName,
             'defender_name' => $defenderName,
             'coords' => sprintf('[%d:%d:%d]', $report->planet_galaxy, $report->planet_system, $report->planet_position),

@@ -35359,6 +35359,12 @@ function getPlayerTooltip(galaxyContentObject) {
     rankLink = `<li class="rank">${actions.highscore.title}: <a href="${actions.highscore.link}">${actions.highscore.rank}</a></li>`;
   }
 
+  let profileLink = "";
+
+  if (actions.profile && actions.profile.available) {
+    profileLink = `<li><a href="${actions.profile.link}">${actions.profile.title}</a></li>`;
+  }
+
   let messageLink = "";
 
   if (actions.message.available) {
@@ -35405,6 +35411,7 @@ function getPlayerTooltip(galaxyContentObject) {
             <div class="splitLine"></div>
             <ul class="ListLinks">
                 ${rankLink}
+                ${profileLink}
                 ${messageLink}
                 ${buddyLink}
                 ${supportLink}

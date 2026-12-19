@@ -50,7 +50,14 @@
 
                         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
                             <div class="bborder" style="padding:10px;">
-                                <h3 style="margin-bottom:6px;color:#f5b942;">{{ __('t_ingame.hall_of_fame.attacker') }}: {{ $attacker_name }}</h3>
+                                <h3 style="margin-bottom:6px;color:#f5b942;">
+                                    {{ __('t_ingame.hall_of_fame.attacker') }}:
+                                    @if (!empty($attacker_id))
+                                        <a class="txt_link" href="{{ route('profile.show', ['userId' => $attacker_id]) }}">{{ $attacker_name }}</a>
+                                    @else
+                                        {{ $attacker_name }}
+                                    @endif
+                                </h3>
                                 <p style="font-size:11px;color:#9ab;margin-bottom:8px;">{{ __('t_ingame.hall_of_fame.losses') }}: <strong>{{ number_format($attacker_loss) }}</strong></p>
                                 @if (empty($attacker_units_start))
                                     <p style="font-size:11px;color:#8fb3d1;">—</p>
@@ -66,7 +73,14 @@
                                 @endif
                             </div>
                             <div class="bborder" style="padding:10px;">
-                                <h3 style="margin-bottom:6px;color:#9ad1ff;">{{ __('t_ingame.hall_of_fame.defender') }}: {{ $defender_name }}</h3>
+                                <h3 style="margin-bottom:6px;color:#9ad1ff;">
+                                    {{ __('t_ingame.hall_of_fame.defender') }}:
+                                    @if (!empty($defender_id))
+                                        <a class="txt_link" href="{{ route('profile.show', ['userId' => $defender_id]) }}">{{ $defender_name }}</a>
+                                    @else
+                                        {{ $defender_name }}
+                                    @endif
+                                </h3>
                                 <p style="font-size:11px;color:#9ab;margin-bottom:8px;">{{ __('t_ingame.hall_of_fame.losses') }}: <strong>{{ number_format($defender_loss) }}</strong></p>
                                 @if (empty($defender_units_start))
                                     <p style="font-size:11px;color:#8fb3d1;">—</p>

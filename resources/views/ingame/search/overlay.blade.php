@@ -149,7 +149,8 @@
             html += '<table class="searchresults" cellpadding="0" cellspacing="0">';
             html += '<tbody><tr><th>' + locaSearch.playerName + '</th></tr>';
             results.forEach(function(result) {
-                html += '<tr><td>' + escapeHtml(result.name) + '</td></tr>';
+                const profileUrl = '{{ route('profile.show', ['userId' => '__ID__']) }}'.replace('__ID__', result.id);
+                html += '<tr><td><a class="dark_highlight_tablet txt_link" target="_parent" href="' + profileUrl + '">' + escapeHtml(result.name) + '</a></td></tr>';
             });
             html += '</tbody></table>';
         } else if (category === 3) {

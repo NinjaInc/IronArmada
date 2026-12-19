@@ -97,10 +97,13 @@
                                         </span>
                                     @endif
 
-                                    <a href="{{ route('galaxy.index', ['galaxy' => $highscorePlayer['planet_coords']->galaxy, 'system' => $highscorePlayer['planet_coords']->system, 'position' => $highscorePlayer['planet_coords']->position]) }}" class="dark_highlight_tablet">
+                                    <a href="{{ route('profile.show', ['userId' => $highscorePlayer['id']]) }}" class="dark_highlight_tablet tooltip" title="{{ __('t_ingame.profile.view_dossier') }}">
                                         <span class="playername{{ ($highscorePlayer['is_admin'] ?? false) ? ' status_abbr_admin' : '' }}">
                                             {{ $highscorePlayer['name'] }}
                                         </span>
+                                    </a>
+                                    <a href="{{ route('galaxy.index', ['galaxy' => $highscorePlayer['planet_coords']->galaxy, 'system' => $highscorePlayer['planet_coords']->system, 'position' => $highscorePlayer['planet_coords']->position]) }}" class="dark_highlight_tablet" style="margin-left:4px;font-size:10px;color:#8fb3d1;" title="{{ __('t_ingame.layout.galaxy') }}">
+                                        [{{ $highscorePlayer['planet_coords']->galaxy }}:{{ $highscorePlayer['planet_coords']->system }}:{{ $highscorePlayer['planet_coords']->position }}]
                                     </a>
                                 </div>
                                 <div class="honorScore">
