@@ -867,7 +867,7 @@ body#ingamepage::after { content: ""; position: fixed; inset: 0; pointer-events:
 #movementcomponent #planet, #alliancecomponent #planet, #traderOverviewcomponent #planet,
 #directivescomponent #planet, #rewardscomponent #planet,
 #characterclassselectioncomponent #planet, #characterclassselection #planet.header,
-#halloffamecomponent #planet, #empirecomponent #planet, #simulatorcomponent #planet {
+#halloffamecomponent #planet, #empirecomponent #planet, #simulatorcomponent #planet, #profilecomponent #planet {
     background-size: cover !important; background-position: center !important; background-repeat: no-repeat !important; }
 #facilitiescomponent header[data-anchor] { background-image: url(/img/iron-armada/banners/facilities.jpg) !important; }
 #researchcomponent #planet { background-image: url(/img/iron-armada/banners/research.jpg) !important; }
@@ -881,6 +881,7 @@ body#ingamepage::after { content: ""; position: fixed; inset: 0; pointer-events:
 #halloffamecomponent #planet { background-image: url(/img/iron-armada/banners/hall_of_fame.jpg) !important; }
 #empirecomponent #planet { background-image: url(/img/iron-armada/banners/empire.jpg) !important; }
 #simulatorcomponent #planet { background-image: url(/img/iron-armada/banners/simulator.jpg) !important; }
+#profilecomponent #planet { background-image: url(/img/iron-armada/banners/profile.jpg) !important; }
 
 /* left menu icons: one art tile per entry, no sprite offsets */
 .menu_icon .menuImage { background-size: contain !important; background-repeat: no-repeat !important; background-position: center !important; }

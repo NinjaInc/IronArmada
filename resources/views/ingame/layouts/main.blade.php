@@ -163,6 +163,9 @@
                         <a href="{{ route('simulator.index') }}" accesskey="">{{ __('t_ingame.layout.simulator') }}</a>
                     </li>
                     <li>
+                        <a href="{{ route('profile.self') }}" accesskey="">{{ __('t_ingame.layout.profile') }}</a>
+                    </li>
+                    <li>
                         <a href="{{ route('notes.overlay') }}"
                            class="overlay" data-overlay-title="{{ __('t_ingame.layout.notes_overlay_title') }}"
                            data-overlay-class="notices"

@@ -17,6 +17,7 @@ use OGame\Http\Controllers\ChangeNickController;
 use OGame\Http\Controllers\CharacterClassController;
 use OGame\Http\Controllers\ChatController;
 use OGame\Http\Controllers\CombatSimulatorController;
+use OGame\Http\Controllers\CommanderProfileController;
 use OGame\Http\Controllers\DefenseController;
 use OGame\Http\Controllers\DirectivesController;
 use OGame\Http\Controllers\EmpireController;
@@ -270,6 +271,8 @@ Route::middleware(['auth', 'banned', 'globalgame', 'locale', 'firstlogin'])->gro
     Route::get('/hall-of-fame/{battleReportId}', [HallOfFameController::class, 'show'])->whereNumber('battleReportId')->name('halloffame.show');
     Route::get('/simulator', [CombatSimulatorController::class, 'index'])->name('simulator.index');
     Route::post('/simulator/run', [CombatSimulatorController::class, 'run'])->name('simulator.run');
+    Route::get('/profile', [CommanderProfileController::class, 'self'])->name('profile.self');
+    Route::get('/profile/{userId}', [CommanderProfileController::class, 'show'])->whereNumber('userId')->name('profile.show');
     Route::get('/planet-move', [PlanetMoveController::class, 'index'])->name('planetMove.index');
     Route::post('/ajax/planet-move', [PlanetMoveController::class, 'move'])->name('planetMove.move');
     Route::get('/ajax/planet-move/cancel', [PlanetMoveController::class, 'cancel'])->name('planetMove.cancel');
