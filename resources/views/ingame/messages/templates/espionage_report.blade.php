@@ -65,4 +65,10 @@
     <span class="ctn ctn4 fright tooltipRight" title="{{ __('t_ingame.messages.spy_defense') }}: {{ $defense_value !== null ? \OGame\Facades\AppUtil::formatNumberLong($defense_value) : __('t_ingame.messages.spy_not_scanned') }}">{{ __('t_ingame.messages.spy_defense') }}: {{ $defense_value !== null ? \OGame\Facades\AppUtil::formatNumber($defense_value) : __('t_ingame.messages.spy_not_scanned') }}</span>
 </div>
 
+@if (!empty($simulate_url))
+<div class="compacting" style="margin-top:4px;">
+    <a href="{{ $simulate_url }}" class="txt_link">{{ __('t_ingame.simulator.simulate_report') }}</a>
+</div>
+@endif
+
 <br>

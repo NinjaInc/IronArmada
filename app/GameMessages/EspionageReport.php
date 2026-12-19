@@ -310,6 +310,7 @@ class EspionageReport extends GameMessage
             'position' => $espionageReportModel->planet_position,
             'planet_type' => $espionageReportModel->planet_type,
             'share_url' => $espionageReportModel->id ? URL::signedRoute('reports.shared.espionage', ['espionageReport' => $espionageReportModel->id]) : null,
+            'simulate_url' => $espionageReportModel->id ? route('simulator.index', ['espionage_report' => $espionageReportModel->id]) : null,
         ];
     }
 }

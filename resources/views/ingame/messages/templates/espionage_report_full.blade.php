@@ -9,10 +9,14 @@
     <!-- only if comments are allowed (Only shared reports and broadcasts have comments): -->
 
     <div class="msg_actions clearfix">
-        <div class="icon_nf_link fleft">
-                    <span class="icon_nf icon_apikey tooltipCustom tooltip-width:400 fleft"
-                          title="This data can be entered into a compatible combat simulator:<br/><input value='sr-en-256-265b38b75e565e12526a560bf4f5c83bfce4c5c5' readonly onclick='select()' style='width:360px'></input>"></span>
-        </div>
+        @if (!empty($simulate_url))
+            <a href="{{ $simulate_url }}"
+               title="{{ __('t_ingame.simulator.simulate_report') }}"
+               class="icon_nf_link fleft tooltip js_hideTipOnMobile">
+                <span class="icon_nf icon_apikey tooltip js_hideTipOnMobile"
+                      title="{{ __('t_ingame.simulator.simulate_report') }}"></span>
+            </a>
+        @endif
         @if (!empty($share_url))
             <a href="{{ $share_url }}" target="_blank" rel="noopener"
                title='{{ __('t_ingame.messages.battle_share') }}'

@@ -867,7 +867,7 @@ body#ingamepage::after { content: ""; position: fixed; inset: 0; pointer-events:
 #movementcomponent #planet, #alliancecomponent #planet, #traderOverviewcomponent #planet,
 #directivescomponent #planet, #rewardscomponent #planet,
 #characterclassselectioncomponent #planet, #characterclassselection #planet.header,
-#halloffamecomponent #planet, #empirecomponent #planet {
+#halloffamecomponent #planet, #empirecomponent #planet, #simulatorcomponent #planet {
     background-size: cover !important; background-position: center !important; background-repeat: no-repeat !important; }
 #facilitiescomponent header[data-anchor] { background-image: url(/img/iron-armada/banners/facilities.jpg) !important; }
 #researchcomponent #planet { background-image: url(/img/iron-armada/banners/research.jpg) !important; }
@@ -880,6 +880,7 @@ body#ingamepage::after { content: ""; position: fixed; inset: 0; pointer-events:
 #characterclassselectioncomponent #planet, #characterclassselection #planet.header { background-image: url(/img/iron-armada/banners/characterclass.jpg) !important; }
 #halloffamecomponent #planet { background-image: url(/img/iron-armada/banners/hall_of_fame.jpg) !important; }
 #empirecomponent #planet { background-image: url(/img/iron-armada/banners/empire.jpg) !important; }
+#simulatorcomponent #planet { background-image: url(/img/iron-armada/banners/simulator.jpg) !important; }
 
 /* left menu icons: one art tile per entry, no sprite offsets */
 .menu_icon .menuImage { background-size: contain !important; background-repeat: no-repeat !important; background-position: center !important; }
@@ -1413,4 +1414,43 @@ body#ingamepage #buttonz div.move-box:hover { background-color: var(--ia-amber-h
 .ia-admin-table td { font-size: 11px; word-break: break-word; }
 @media (max-width: 720px) {
     .ia-admin-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ===== Combat Simulator ===== */
+.ia-sim-wrap { padding: 12px; }
+.ia-sim-prefill-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; margin-bottom: 10px; background: rgba(209,133,51,.12); border: 1px solid rgba(209,133,51,.5); border-radius: 2px; font-size: 12px; }
+.ia-sim-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding: 8px 10px; background: rgba(15,24,36,.72); border: 1px solid var(--ia-seam); border-radius: 2px; }
+.ia-sim-toolbar-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ia-sim-run-btn { font-weight: 700 !important; border-color: var(--ia-amber) !important; }
+.ia-sim-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ia-sim-panel { padding: 10px; background: linear-gradient(180deg, var(--ia-hull2), var(--ia-hull1)); border: 1px solid var(--ia-seam); border-top: 2px solid var(--ia-steel); border-radius: 2px; }
+.ia-sim-panel h3 { margin: 0 0 8px; padding-bottom: 4px; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 15px; letter-spacing: .08em; text-transform: uppercase; color: var(--ia-amber-hi); border-bottom: 1px solid var(--ia-seam-dim); }
+.ia-sim-panel h4 { margin: 10px 0 6px; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--ia-steel-hi); }
+.ia-sim-tech-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; font-size: 11px; }
+.ia-sim-tech-grid label, .ia-sim-res-grid label { display: flex; flex-direction: column; gap: 2px; color: var(--ia-ink2); }
+.ia-sim-span2 { grid-column: span 2; }
+.ia-sim-checkbox-label { flex-direction: row !important; align-items: center; gap: 6px !important; align-self: end; padding-bottom: 4px; }
+.ia-sim-res-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; font-size: 11px; }
+.ia-sim-num, .ia-sim-res-grid input { width: 100%; box-sizing: border-box; }
+.ia-sim-unit-input { width: 88px; text-align: right; }
+.ia-sim-input-table, .ia-sim-table { width: 100%; font-size: 11px; }
+.ia-sim-input-table td { padding: 2px 6px; }
+.ia-sim-results { margin-bottom: 14px; padding: 10px; background: rgba(9,15,23,.88); border: 1px solid var(--ia-amber); border-radius: 2px; }
+.ia-sim-outcome-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.ia-sim-pill { display: inline-block; padding: 3px 8px; border-radius: 2px; font-size: 12px; border: 1px solid transparent; }
+.ia-sim-pill.is-win { color: #bfe9cf; background: rgba(111,207,151,.14); border-color: rgba(111,207,151,.5); }
+.ia-sim-pill.is-draw { color: var(--ia-amber-hi); background: rgba(209,133,51,.14); border-color: rgba(209,133,51,.55); }
+.ia-sim-pill.is-loss { color: #ffc2b0; background: rgba(224,96,63,.16); border-color: rgba(224,96,63,.65); }
+.ia-sim-meta { margin-left: auto; font-size: 11px; color: var(--ia-ink3); }
+.ia-sim-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.ia-sim-card { padding: 8px 10px; background: linear-gradient(180deg, var(--ia-hull2), var(--ia-hull1)); border: 1px solid var(--ia-seam); border-radius: 2px; }
+.ia-sim-card-label { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--ia-steel-hi); font-family: "Barlow Condensed", sans-serif; font-weight: 700; }
+.ia-sim-card-val { font-size: 15px; font-weight: 700; color: var(--ia-ink); margin: 2px 0; }
+.ia-sim-card-val.is-pos, .ia-sim-card-sub.is-pos { color: #8be38b; }
+.ia-sim-card-val.is-neg, .ia-sim-card-sub.is-neg { color: #ff9b85; }
+.ia-sim-card-sub { font-size: 11px; color: var(--ia-ink3); }
+.ia-sim-breakdown-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 720px) {
+    .ia-sim-sides, .ia-sim-cards, .ia-sim-breakdown-grid { grid-template-columns: minmax(0, 1fr); }
+    .ia-sim-meta { margin-left: 0; }
 }

@@ -1,0 +1,138 @@
+<?php
+
+namespace OGame\Http\Controllers;
+
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+use OGame\Enums\CharacterClass;
+use OGame\Models\Enums\PlanetType;
+use OGame\Models\EspionageReport;
+use OGame\Models\Message;
+use OGame\Models\User;
+use OGame\Services\CharacterClassService;
+use OGame\Services\CombatSimulatorService;
+use OGame\Services\PlayerService;
+
+class CombatSimulatorController extends OGameController
+{
+    public function index(
+        Request $request,
+        PlayerService $player,
+        CombatSimulatorService $simulator,
+        CharacterClassService $characterClassService,
+    ): View {
+        $this->setBodyId('simulator');
+
+        $currentPlanet = $player->planets->current();
+        $planetShips = [];
+        foreach ($simulator->getAttackerShipCatalog() as $ship) {
+            $amount = $currentPlanet->getObjectAmount($ship['machine_name']);
+            if ($amount > 0) {
+                $planetShips[$ship['machine_name']] = $amount;
+            }
+        }
+
+        $attackerClass = $characterClassService->getCharacterClass($player->getUser());
+
+        $prefill = [
+            'report_id' => null,
+            'target_label' => null,
+            'galaxy' => null,
+            'system' => null,
+            'position' => null,
+            'planet_type' => PlanetType::Planet->value,
+            'defender_is_moon' => false,
+            'defender_weapon' => 0,
+            'defender_shield' => 0,
+            'defender_armor' => 0,
+            'defender_class' => null,
+            'defender_metal' => 0,
+            'defender_crystal' => 0,
+            'defender_deuterium' => 0,
+            'defender_ships' => [],
+            'defender_defenses' => [],
+        ];
+
+        $reportId = (int)$request->query('espionage_report', 0);
+        if ($reportId > 0) {
+            $ownedMessageExists = Message::where('user_id', $player->getId())
+                ->where('espionage_report_id', $reportId)
+                ->exists();
+
+            if ($ownedMessageExists) {
+                $report = EspionageReport::find($reportId);
+                if ($report !== null) {
+                    $targetUser = User::find($report->planet_user_id);
+                    $targetClass = $targetUser !== null ? $characterClassService->getCharacterClass($targetUser) : null;
+                    $isMoon = (int)$report->planet_type === PlanetType::Moon->value;
+
+                    $prefill['report_id'] = $report->id;
+                    $prefill['target_label'] = ($targetUser !== null ? $targetUser->username : 'Target')
+                        . ' [' . $report->planet_galaxy . ':' . $report->planet_system . ':' . $report->planet_position . ']';
+                    $prefill['galaxy'] = $report->planet_galaxy;
+                    $prefill['system'] = $report->planet_system;
+                    $prefill['position'] = $report->planet_position;
+                    $prefill['planet_type'] = $report->planet_type;
+                    $prefill['defender_is_moon'] = $isMoon;
+                    $prefill['defender_metal'] = (int)($report->resources['metal'] ?? 0);
+                    $prefill['defender_crystal'] = (int)($report->resources['crystal'] ?? 0);
+                    $prefill['defender_deuterium'] = (int)($report->resources['deuterium'] ?? 0);
+                    $prefill['defender_ships'] = is_array($report->ships) ? $report->ships : [];
+                    $prefill['defender_defenses'] = is_array($report->defense) ? $report->defense : [];
+                    $prefill['defender_weapon'] = (int)($report->research['weapon_technology'] ?? 0);
+                    $prefill['defender_shield'] = (int)($report->research['shielding_technology'] ?? 0);
+                    $prefill['defender_armor'] = (int)($report->research['armor_technology'] ?? 0);
+                    $prefill['defender_class'] = $targetClass?->value;
+                }
+            }
+        }
+
+        return view('ingame.simulator.index', [
+            'attacker_ships_catalog' => $simulator->getAttackerShipCatalog(),
+            'defender_ships_catalog' => $simulator->getDefenderShipCatalog(),
+            'defender_defenses_catalog' => $simulator->getDefenderDefenseCatalog(),
+            'character_classes' => CharacterClass::cases(),
+            'attacker_defaults' => [
+                'weapon' => $player->getResearchLevel('weapon_technology'),
+                'shield' => $player->getResearchLevel('shielding_technology'),
+                'armor' => $player->getResearchLevel('armor_technology'),
+                'hyperspace' => $player->getResearchLevel('hyperspace_technology'),
+                'class' => $attackerClass?->value,
+                'planet_ships' => $planetShips,
+            ],
+            'prefill' => $prefill,
+        ]);
+    }
+
+    public function run(
+        Request $request,
+        PlayerService $player,
+        CombatSimulatorService $simulator,
+    ): JsonResponse {
+        $attackerUnits = $request->input('attacker_units', []);
+        $hasAttackerUnits = false;
+        if (is_array($attackerUnits)) {
+            foreach ($attackerUnits as $amount) {
+                if ((int)$amount > 0) {
+                    $hasAttackerUnits = true;
+                    break;
+                }
+            }
+        }
+
+        if (!$hasAttackerUnits) {
+            return response()->json([
+                'status' => 'error',
+                'message' => __('t_ingame.simulator.error_no_attacker_ships'),
+            ], 422);
+        }
+
+        $result = $simulator->simulate($request->all(), $player->planets->current());
+
+        return response()->json([
+            'status' => 'success',
+            'result' => $result,
+        ]);
+    }
+}

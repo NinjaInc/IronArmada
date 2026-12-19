@@ -160,6 +160,9 @@
                         <a href="{{ route('empire.index') }}" accesskey="">{{ __('t_ingame.layout.empire') }}</a>
                     </li>
                     <li>
+                        <a href="{{ route('simulator.index') }}" accesskey="">{{ __('t_ingame.layout.simulator') }}</a>
+                    </li>
+                    <li>
                         <a href="{{ route('notes.overlay') }}"
                            class="overlay" data-overlay-title="{{ __('t_ingame.layout.notes_overlay_title') }}"
                            data-overlay-class="notices"
