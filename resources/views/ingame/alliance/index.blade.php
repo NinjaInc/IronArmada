@@ -61,6 +61,11 @@
                                         </a>
                                     </li>
                                 @endif
+                                <li>
+                                    <a class="diplomacy navi" rel="{{ route('alliance.ajax.diplomacy') }}" data-tab="diplomacy">
+                                        <span>{{ __('t_ingame.diplomacy.tab_label') }}</span>
+                                    </a>
+                                </li>
                             @else
                                 {{-- User is not in an alliance - show create/search or apply options --}}
                                 @if($targetAllianceId)
@@ -215,6 +220,9 @@
                 'LOCA_SETTINGS_SELECT_LANGUAGE'                  => __('t_ingame.alliance.loca_language'),
             ]) !!};
             var alliance = new Alliance({tab: tab, token: '{{ csrf_token() }}', loca: loca});
+            if (alliance && alliance.titlebar) {
+                alliance.titlebar.on('click', '.diplomacy', alliance.onClickTab.bind(alliance));
+            }
             function manageTabs(id)
             {
                 var selector = '#' + id;

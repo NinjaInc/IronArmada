@@ -24,6 +24,7 @@ Latest first. Full history is in the commit log.
 - New logo, favicons, space-battle login page and Android/iOS PWA launch splash screens.
 
 **Gameplay**
+- **Alliance Diplomacy & Wars:** alliances can propose/accept Non-Aggression Pacts (NAP) and Military Alliances, unilaterally declare war (automatically dissolving any active pact), track live head-to-head war scoreboards (enemy destruction, loot plundered, and battle count automatically recorded on combat between warring alliances), view active/concluded conflicts at `/wars` and on public alliance pages, resolve wars via 2-step mutual peace treaties or surrender, and broadcast war declarations and outcomes to Discord.
 - **Universe Events:** admin-toggleable temporary universe boosts (`/admin/events` with quick presets, auto-expiry, Discord announcement, and live in-game HUD banner) for 2× Expedition Finds, bonus Fleet-to-Debris %, and 2× Directive Dark Matter.
 - **Commander Dossier:** `/profile` and `/profile/{userId}` career stats pages showing rankings, character & alliance class emblems, combat record (battles, wins, enemy destruction, loot, debris, Hall of Fame appearances), directives completed, auctions won, and top battles without exposing private coordinates.
 - **In-Game Combat Simulator:** `/simulator` runs multi-iteration battles directly on Iron Armada's real Rust/PHP battle engine with win/draw/loss odds, loot & cargo counts, debris & recyclers needed, moon chance, net profit, and 1-click "Simulate Battle" prefill straight from any Espionage Report.

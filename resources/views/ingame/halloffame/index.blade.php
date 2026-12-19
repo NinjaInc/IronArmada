@@ -25,6 +25,9 @@
                                    class="btn_blue" style="{{ $scope === 'week' ? 'opacity:1;font-weight:bold;' : 'opacity:0.7;' }}">
                                     {{ __('t_ingame.hall_of_fame.tab_weekly') }}
                                 </a>
+                                <a href="{{ route('wars.index') }}" class="btn_blue">
+                                    {{ __('t_ingame.diplomacy.universe_wars_btn') }}
+                                </a>
                             </div>
                             <span style="color:#8fb3d1;font-size:11px;">
                                 {{ __('t_ingame.hall_of_fame.threshold_hint', ['amount' => number_format($hof_threshold)]) }}

@@ -10,6 +10,7 @@ use Illuminate\View\View;
 use Log;
 use OGame\Enums\AllianceClass;
 use OGame\Models\AllianceRank;
+use OGame\Services\AllianceDiplomacyService;
 use OGame\Services\AllianceService;
 use OGame\Services\HighscoreService;
 use OGame\Services\PlayerService;
@@ -1158,11 +1159,15 @@ class AllianceController extends OGameController
         // Check if user can apply
         $canApply = $alliance->is_open && !$player->getUser()->alliance_id;
 
+        $publicRelations = app(AllianceDiplomacyService::class)->getPublicAllianceRelations($alliance_id);
+
         return view('ingame.alliance.info')->with([
             'alliance' => $alliance,
             'memberCount' => $memberCount,
             'allianceRank' => $allianceRank > 0 ? $allianceRank : null,
             'canApply' => $canApply,
+            'activeWars' => $publicRelations['active_wars'],
+            'activePacts' => $publicRelations['active_pacts'],
         ]);
     }
 }

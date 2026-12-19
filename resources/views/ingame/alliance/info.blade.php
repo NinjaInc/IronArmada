@@ -122,6 +122,41 @@
                             </td>
                         </tr>
                     @endif
+                    @if(!empty($activeWars) && $activeWars->isNotEmpty())
+                        <tr>
+                            <td>{{ __('t_ingame.diplomacy.info_active_wars') }}</td>
+                            <td class="textLeft">
+                                @foreach($activeWars as $war)
+                                    @php
+                                        $enemy = $war->attacker_alliance_id === $alliance->id ? $war->defenderAlliance : $war->attackerAlliance;
+                                    @endphp
+                                    @if($enemy)
+                                        <span style="display:inline-block;margin:2px 6px 2px 0;padding:1px 6px;border-radius:3px;background:rgba(212,54,53,0.18);border:1px solid rgba(212,54,53,0.5);color:#ff9e9e;font-size:11px;">
+                                            [{{ $enemy->alliance_tag }}] {{ $enemy->alliance_name }}
+                                        </span>
+                                    @endif
+                                @endforeach
+                            </td>
+                        </tr>
+                    @endif
+                    @if(!empty($activePacts))
+                        <tr>
+                            <td>{{ __('t_ingame.diplomacy.info_active_pacts') }}</td>
+                            <td class="textLeft">
+                                @foreach($activePacts as $pact)
+                                    @php
+                                        $isAllied = $pact['type'] === \OGame\Models\AllianceRelation::TYPE_ALLIED;
+                                        $badgeBg = $isAllied ? 'rgba(156,192,25,0.18)' : 'rgba(94,168,236,0.18)';
+                                        $badgeBorder = $isAllied ? 'rgba(156,192,25,0.5)' : 'rgba(94,168,236,0.5)';
+                                        $badgeColor = $isAllied ? '#c9eb57' : '#8ed0ff';
+                                    @endphp
+                                    <span style="display:inline-block;margin:2px 6px 2px 0;padding:1px 6px;border-radius:3px;background:{{ $badgeBg }};border:1px solid {{ $badgeBorder }};color:{{ $badgeColor }};font-size:11px;">
+                                        {{ $isAllied ? __('t_ingame.diplomacy.type_allied_short') : __('t_ingame.diplomacy.type_nap_short') }}: [{{ $pact['other']->alliance_tag }}] {{ $pact['other']->alliance_name }}
+                                    </span>
+                                @endforeach
+                            </td>
+                        </tr>
+                    @endif
                 </tbody>
             </table>
 

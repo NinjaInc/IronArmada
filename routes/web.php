@@ -11,6 +11,7 @@ use OGame\Http\Controllers\Admin\ServerSettingsController as AdminServerSettings
 use OGame\Http\Controllers\Admin\UniverseEventsController;
 use OGame\Http\Controllers\AllianceController;
 use OGame\Http\Controllers\AllianceDepotController;
+use OGame\Http\Controllers\AllianceDiplomacyController;
 use OGame\Http\Controllers\AuctionController;
 use OGame\Http\Controllers\BuddiesController;
 use OGame\Http\Controllers\ChangeNickController;
@@ -231,6 +232,16 @@ Route::middleware(['auth', 'banned', 'globalgame', 'locale', 'firstlogin'])->gro
     Route::post('/alliance/members/kick', [AllianceController::class, 'kickMemberAction'])->name('alliance.members.kick');
     Route::post('/alliance/members/assign-rank', [AllianceController::class, 'assignRankAction'])->name('alliance.members.assign-rank');
     Route::post('/alliance/text/update', [AllianceController::class, 'updateAllianceText'])->name('alliance.text.update');
+
+    // Alliance Diplomacy & Wars
+    Route::get('/wars', [AllianceDiplomacyController::class, 'warsIndex'])->name('wars.index');
+    Route::get('/ajax/alliance/diplomacy', [AllianceDiplomacyController::class, 'ajaxTab'])->name('alliance.ajax.diplomacy');
+    Route::post('/ajax/alliance/diplomacy/propose', [AllianceDiplomacyController::class, 'proposePact'])->name('alliance.diplomacy.propose');
+    Route::post('/ajax/alliance/diplomacy/accept', [AllianceDiplomacyController::class, 'acceptPact'])->name('alliance.diplomacy.accept');
+    Route::post('/ajax/alliance/diplomacy/dissolve', [AllianceDiplomacyController::class, 'dissolveRelation'])->name('alliance.diplomacy.dissolve');
+    Route::post('/ajax/alliance/diplomacy/declare-war', [AllianceDiplomacyController::class, 'declareWar'])->name('alliance.diplomacy.declare_war');
+    Route::post('/ajax/alliance/diplomacy/peace', [AllianceDiplomacyController::class, 'peace'])->name('alliance.diplomacy.peace');
+    Route::post('/ajax/alliance/diplomacy/surrender', [AllianceDiplomacyController::class, 'surrender'])->name('alliance.diplomacy.surrender');
 
     // Empire Overview
     Route::get('/empire', [EmpireController::class, 'index'])->name('empire.index');

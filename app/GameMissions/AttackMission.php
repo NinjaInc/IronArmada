@@ -18,6 +18,7 @@ use OGame\Models\Enums\PlanetType;
 use OGame\Models\FleetMission;
 use OGame\Models\Planet\Coordinate;
 use OGame\Models\Resources;
+use OGame\Services\AllianceDiplomacyService;
 use OGame\Services\CharacterClassService;
 use OGame\Services\DebrisFieldService;
 use OGame\Services\DiscordCommunityService;
@@ -808,6 +809,20 @@ class AttackMission extends GameMission
 
         $report->rounds = $rounds;
         $report->save();
+
+        // Record battle destruction and loot on any active Alliance War between the two alliances.
+        $attackerLossTotal = (int)($report->attacker['resource_loss'] ?? 0);
+        $defenderLossTotal = (int)($report->defender['resource_loss'] ?? 0);
+        $lootSum = (int)($report->loot['metal'] ?? 0)
+            + (int)($report->loot['crystal'] ?? 0)
+            + (int)($report->loot['deuterium'] ?? 0);
+        app(AllianceDiplomacyService::class)->recordBattleBetweenPlayers(
+            $attackPlayer->getId(),
+            $defenderPlayer->getId(),
+            $attackerLossTotal,
+            $defenderLossTotal,
+            $lootSum,
+        );
 
         // Announce Hall of Fame battles involving at least one human commander to Discord.
         $involvesHuman = !$attackPlayer->getUser()->is_bot || !$defenderPlayer->getUser()->is_bot;
