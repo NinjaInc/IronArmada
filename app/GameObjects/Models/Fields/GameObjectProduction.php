@@ -7,6 +7,7 @@ use OGame\Models\{
     ProductionIndex,
 };
 use OGame\Services\{
+    AllianceClassService,
     CharacterClassService,
     PlanetService,
     PlayerService,
@@ -307,20 +308,27 @@ class GameObjectProduction
      */
     private function calculateCharacterClass(ProductionIndex $productionIndex): void
     {
-        if (!$this->characterClassService) {
-            return;
-        }
-
         $user = $this->playerService->getUser();
 
-        // Get mine production bonus (Collector only: +25%)
-        $mineBonus = $this->characterClassService->getMineProductionBonus($user);
-        if ($mineBonus > 1.0) {
+        // Combine Character Class (Collector: +25% mines, +10% energy) and Alliance Class (Traders: +5% mines, +5% energy).
+        $mineBonusRatio = 0.0;
+        $energyBonusRatio = 0.0;
+
+        if ($this->characterClassService) {
+            $mineBonusRatio += max(0.0, $this->characterClassService->getMineProductionBonus($user) - 1.0);
+            $energyBonusRatio += max(0.0, $this->characterClassService->getEnergyProductionBonus($user) - 1.0);
+        }
+
+        $allianceClassService = app(AllianceClassService::class);
+        $mineBonusRatio += $allianceClassService->getMineProductionBonusRatio($user);
+        $energyBonusRatio += $allianceClassService->getEnergyProductionBonusRatio($user);
+
+        if ($mineBonusRatio > 0.0) {
             if ($productionIndex->mine->metal->get() > 0) {
                 $productionIndex->character_class->metal->set(
                     floor(
                         ($productionIndex->mine->metal->get() + $productionIndex->planet_slot->metal->get())
-                        * ($mineBonus - 1.0)
+                        * $mineBonusRatio
                     )
                 );
             }
@@ -329,7 +337,7 @@ class GameObjectProduction
                 $productionIndex->character_class->crystal->set(
                     floor(
                         ($productionIndex->mine->crystal->get() + $productionIndex->planet_slot->crystal->get())
-                        * ($mineBonus - 1.0)
+                        * $mineBonusRatio
                     )
                 );
             }
@@ -338,17 +346,15 @@ class GameObjectProduction
                 $productionIndex->character_class->deuterium->set(
                     floor(
                         ($productionIndex->mine->deuterium->get() + $productionIndex->planet_slot->deuterium->get())
-                        * ($mineBonus - 1.0)
+                        * $mineBonusRatio
                     )
                 );
             }
         }
 
-        // Get energy production bonus (Collector only: +10%)
-        $energyBonus = $this->characterClassService->getEnergyProductionBonus($user);
-        if ($energyBonus > 1.0 && $productionIndex->mine->energy->get() > 0) {
+        if ($energyBonusRatio > 0.0 && $productionIndex->mine->energy->get() > 0) {
             $productionIndex->character_class->energy->set(
-                floor($productionIndex->mine->energy->get() * ($energyBonus - 1.0))
+                floor($productionIndex->mine->energy->get() * $energyBonusRatio)
             );
         }
     }

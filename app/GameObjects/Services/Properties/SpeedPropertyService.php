@@ -7,6 +7,7 @@ use OGame\GameObjects\Models\Enums\GameObjectType;
 use OGame\GameObjects\Models\Fields\GameObjectPropertyDetails;
 use OGame\GameObjects\Models\Fields\GameObjectSpeedUpgrade;
 use OGame\GameObjects\Services\Properties\Abstracts\ObjectPropertyService;
+use OGame\Services\AllianceClassService;
 use OGame\Services\CharacterClassService;
 use OGame\Services\PlayerService;
 
@@ -160,12 +161,16 @@ class SpeedPropertyService extends ObjectPropertyService
         $user = $player->getUser();
         $object = $this->parent_object;
 
-        // Collector: +100% transporter speed (Small Cargo: 202, Large Cargo: 203)
+        // Collector: +100% transporter speed; Traders alliance class: +10% transporter speed (Small Cargo: 202, Large Cargo: 203)
         if ($object->id === 202 || $object->id === 203) {
+            $bonus = 0;
             $multiplier = $characterClassService->getTransporterSpeedBonus($user);
             if ($multiplier > 1.0) {
-                return (int)(($multiplier - 1.0) * 100);
+                $bonus += (int)(($multiplier - 1.0) * 100);
             }
+            $bonus += app(AllianceClassService::class)->getTransporterSpeedBonusPercent($user);
+
+            return $bonus;
         }
 
         // General: +100% combat ship speed (all military ships except Espionage Probe: 210)

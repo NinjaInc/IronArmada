@@ -8,6 +8,7 @@ use OGame\GameConstants\UniverseConstants;
 use OGame\Models\Enums\PlanetType;
 use OGame\Models\Planet;
 use OGame\Models\Planet\Coordinate;
+use OGame\Services\AllianceClassService;
 use OGame\Services\CharacterClassService;
 use OGame\Services\PlanetService;
 use OGame\Services\PlayerService;
@@ -601,8 +602,7 @@ class PlanetServiceFactory
         // Random field count between the min and max values and add the Server planet fields bonus setting.
         $base_fields = rand($planet_data['fields'][0], $planet_data['fields'][1]) + $this->settings->planetFieldsBonus();
 
-        // Apply Discoverer class planet size bonus (+10%)
-        // Only apply character class bonus if user has selected a class
+        // Apply Discoverer class (+10%) and Researchers alliance class (+5%) planet size bonuses
         $planetSizeMultiplier = 1.0;
         if ($planet->user_id) {
             // Use provided player if available, otherwise load from database
@@ -612,6 +612,10 @@ class PlanetServiceFactory
             if ($player->getUser()->character_class !== null) {
                 $characterClassService = app(CharacterClassService::class);
                 $planetSizeMultiplier = $characterClassService->getPlanetSizeBonus($player->getUser());
+            }
+            if (!$is_first_planet) {
+                $allianceClassService = app(AllianceClassService::class);
+                $planetSizeMultiplier += $allianceClassService->getPlanetSizeBonusRatio($player->getUser());
             }
         }
 

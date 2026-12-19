@@ -65,6 +65,25 @@ class FleetMissionService
             throw new Exception('A fleet must contain at least one ship with a valid speed.');
         }
 
+        // Apply Alliance Class mission speed bonuses:
+        // - Researchers: +10% speed to expedition destination (position 16 / ExpeditionMission)
+        // - Warriors: +10% speed for ships flying between alliance members
+        $allianceClassService = app(AllianceClassService::class);
+        if ($to->position === 16 || ($mission !== null && $mission::getTypeId() === 15)) {
+            $slowest_speed = (int)floor($slowest_speed * $allianceClassService->getExpeditionSpeedMultiplier($player->getUser()));
+        } else {
+            $targetPlanet = resolve(PlanetServiceFactory::class)->makeForCoordinate($to);
+            if ($targetPlanet !== null && $targetPlanet->getPlayer() !== null) {
+                $allianceSpeedMult = $allianceClassService->getAllianceFlightSpeedMultiplier(
+                    $player->getUser(),
+                    $targetPlanet->getPlayer()->getUser()
+                );
+                if ($allianceSpeedMult > 1.0) {
+                    $slowest_speed = (int)floor($slowest_speed * $allianceSpeedMult);
+                }
+            }
+        }
+
         $distance = $this->calculateFleetMissionDistance($fromPlanet, $to);
 
         // Determine which fleet speed to use based on mission type.

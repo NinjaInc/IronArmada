@@ -1498,8 +1498,9 @@ class PlanetService
     public function metalStorage(): Resource
     {
         $storage = $this->planet->metal_max;
+        $multiplier = app(AllianceClassService::class)->getStorageCapacityMultiplier($this->player->getUser());
 
-        return new Resource($storage);
+        return new Resource((int)floor($storage * $multiplier));
     }
 
     /**
@@ -1510,8 +1511,9 @@ class PlanetService
     public function crystalStorage(): Resource
     {
         $storage = $this->planet->crystal_max;
+        $multiplier = app(AllianceClassService::class)->getStorageCapacityMultiplier($this->player->getUser());
 
-        return new Resource($storage);
+        return new Resource((int)floor($storage * $multiplier));
     }
 
     /**
@@ -1522,8 +1524,9 @@ class PlanetService
     public function deuteriumStorage(): Resource
     {
         $storage = $this->planet->deuterium_max;
+        $multiplier = app(AllianceClassService::class)->getStorageCapacityMultiplier($this->player->getUser());
 
-        return new Resource($storage);
+        return new Resource((int)floor($storage * $multiplier));
     }
 
     /**

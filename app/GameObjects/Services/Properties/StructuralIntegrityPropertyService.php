@@ -4,6 +4,7 @@ namespace OGame\GameObjects\Services\Properties;
 
 use Exception;
 use OGame\GameObjects\Services\Properties\Abstracts\ObjectPropertyService;
+use OGame\Services\AllianceClassService;
 use OGame\Services\PlayerService;
 
 /**
@@ -21,7 +22,8 @@ class StructuralIntegrityPropertyService extends ObjectPropertyService
      */
     protected function getBonusPercentage(PlayerService $player): int
     {
-        $armor_technology_level = $player->getResearchLevel('armor_technology');
+        $armor_technology_level = $player->getResearchLevel('armor_technology')
+            + app(AllianceClassService::class)->getAdditionalCombatResearchLevels($player->getUser());
         // Every level of armor technology gives 10% bonus.
         return $armor_technology_level * 10;
     }
