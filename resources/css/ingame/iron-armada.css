@@ -1934,3 +1934,46 @@ body#ingamepage #buttonz div.move-box:hover { background-color: var(--ia-amber-h
 @media (max-width: 480px) {
     .ia-scrap-unit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ===== Fleet Flight / Resource Calculator & Transport Helper ===== */
+#fleetcalccomponent #planet { background-image: url(/img/iron-armada/banners/fleet.jpg) !important; background-size: cover !important; background-position: center !important; }
+.ia-fc-wrap { padding: 12px; }
+.ia-fc-meta-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 10px; margin-bottom: 10px; background: rgba(11,18,28,.82); border: 1px solid var(--ia-seam); border-radius: 2px; font-size: 11px; color: var(--ia-ink2); }
+.ia-fc-back-btn { padding: 3px 10px !important; font-size: 11px !important; text-decoration: none !important; }
+.ia-fc-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.ia-fc-tab { flex: 1 1 160px; padding: 7px 12px; cursor: pointer; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; color: var(--ia-ink2); background: rgba(15,24,36,.9); border: 1px solid var(--ia-seam); border-radius: 2px; }
+.ia-fc-tab.is-active { color: var(--ia-amber-hi); border-color: var(--ia-amber); background: rgba(209,133,51,.15); box-shadow: inset 0 -2px 0 var(--ia-amber); }
+.ia-fc-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; font-size: 12px; }
+.ia-fc-form-grid label, .ia-fc-coords-field, .ia-fc-consolidate-bar label { display: flex; flex-direction: column; gap: 4px; color: var(--ia-ink2); min-width: 0; }
+.ia-fc-form-grid select, .ia-fc-form-grid input, .ia-fc-consolidate-bar select, .ia-fc-consolidate-bar input { width: 100%; box-sizing: border-box; }
+.ia-fc-coords-inputs { display: flex; align-items: center; gap: 4px; }
+.ia-fc-coords-inputs input { width: 52px; flex: 0 1 56px; text-align: center; }
+.ia-fc-coords-inputs select { flex: 1 1 70px; min-width: 68px; }
+.ia-fc-ships-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 0; border-top: 1px solid var(--ia-seam-dim); border-bottom: 1px solid var(--ia-seam-dim); margin-bottom: 10px; font-size: 12px; color: var(--ia-steel-hi); }
+.ia-fc-ships-toolbar .btn_blue { padding: 4px 10px !important; font-size: 11px !important; cursor: pointer; }
+.ia-fc-ships-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ia-fc-ship-tile { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: rgba(11,18,28,.85); border: 1px solid var(--ia-seam); border-radius: 3px; min-width: 0; }
+.ia-fc-ship-tile img { width: 36px; height: 36px; border-radius: 3px; object-fit: cover; flex: 0 0 36px; }
+.ia-fc-ship-info { flex: 1 1 auto; min-width: 0; }
+.ia-fc-ship-name { font-size: 11px; font-weight: 700; color: var(--ia-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ia-fc-ship-sub { font-size: 10px; color: var(--ia-ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ia-fc-ship-input { width: 64px !important; flex: 0 0 64px; text-align: right; padding: 2px 4px !important; font-size: 11px !important; }
+.ia-fc-result-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--ia-seam-dim); }
+.ia-fc-table { width: 100%; font-size: 11px; font-variant-numeric: tabular-nums; }
+.ia-fc-res-inputs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 12px; }
+.ia-fc-res-inputs label { display: flex; flex-direction: column; gap: 4px; color: var(--ia-ink2); }
+.ia-fc-res-inputs label span { display: inline-flex; align-items: center; gap: 6px; }
+.ia-fc-res-inputs label img { width: 22px; height: 18px; object-fit: contain; }
+.ia-fc-res-inputs input { width: 100%; box-sizing: border-box; text-align: right; }
+.ia-fc-transport-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ia-fc-tp-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; background: rgba(11,18,28,.88); border: 1px solid var(--ia-seam); border-radius: 3px; }
+.ia-fc-tp-top { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.ia-fc-tp-top img { width: 40px; height: 40px; border-radius: 3px; object-fit: cover; flex: 0 0 40px; }
+.ia-fc-tp-stat { font-size: 15px; font-weight: 700; color: var(--ia-amber-hi); }
+.ia-fc-tp-meta { font-size: 11px; color: var(--ia-ink2); }
+.ia-fc-launch-btn { padding: 4px 10px !important; font-size: 11px !important; text-decoration: none !important; text-align: center; display: inline-block; margin-top: auto; }
+.ia-fc-consolidate-bar { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; font-size: 12px; }
+.ia-fc-consolidate-bar label { flex: 1 1 200px; }
+@media (max-width: 720px) {
+    .ia-fc-form-grid, .ia-fc-ships-grid, .ia-fc-res-inputs, .ia-fc-transport-grid { grid-template-columns: minmax(0, 1fr); }
+}

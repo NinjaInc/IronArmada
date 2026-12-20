@@ -23,6 +23,7 @@ use OGame\Http\Controllers\DefenseController;
 use OGame\Http\Controllers\DirectivesController;
 use OGame\Http\Controllers\EmpireController;
 use OGame\Http\Controllers\FacilitiesController;
+use OGame\Http\Controllers\FleetCalculatorController;
 use OGame\Http\Controllers\FleetController;
 use OGame\Http\Controllers\FleetEventsController;
 use OGame\Http\Controllers\GalaxyController;
@@ -143,6 +144,10 @@ Route::middleware(['auth', 'banned', 'globalgame', 'locale', 'firstlogin'])->gro
     // Fleet
     Route::get('/fleet', [FleetController::class, 'index'])->name('fleet.index');
     Route::get('/fleet/movement', [FleetController::class, 'movement'])->name('fleet.movement');
+    Route::get('/fleet/calculator', [FleetCalculatorController::class, 'index'])->name('fleet.calculator.index');
+    Route::post('/fleet/calculator/flight', [FleetCalculatorController::class, 'calculateFlight'])->name('fleet.calculator.flight');
+    Route::post('/fleet/calculator/transport', [FleetCalculatorController::class, 'calculateTransport'])->name('fleet.calculator.transport');
+    Route::post('/fleet/calculator/consolidate', [FleetCalculatorController::class, 'consolidate'])->name('fleet.calculator.consolidate');
 
     Route::post('/ajax/fleet/dispatch/check-target', [FleetController::class, 'dispatchCheckTarget'])->name('fleet.dispatch.checktarget');
     Route::post('/ajax/fleet/dispatch/send-fleet', [FleetController::class, 'dispatchSendFleet'])->name('fleet.dispatch.sendfleet');

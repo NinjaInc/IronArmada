@@ -15,6 +15,14 @@
                         <h2>{{ __('t_ingame.empire.title') }}</h2>
                     </div>
                     <div class="content" style="padding:12px;">
+                        <div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+                            <a href="{{ route('fleet.calculator.index', ['tab' => 'consolidate']) }}" class="btn_blue" style="padding:4px 10px;font-size:11px;text-decoration:none;">
+                                {{ __('t_ingame.fleet_calc.consolidate_btn') }}
+                            </a>
+                            <a href="{{ route('fleet.calculator.index') }}" class="btn_blue" style="padding:4px 10px;font-size:11px;text-decoration:none;">
+                                {{ __('t_ingame.fleet_calc.short_btn') }}
+                            </a>
+                        </div>
                         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px;">
                             <div class="box_highlight" style="padding:10px;">
                                 <div style="color:#8fb3d1;font-size:11px;">{{ __('t_ingame.empire.total_stored') }}</div>
