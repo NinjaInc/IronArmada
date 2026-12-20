@@ -94,6 +94,16 @@ class FleetController extends OGameController
         $hasDetailedFleetSpeed = $characterClassService->hasDetailedFleetSpeedSettings($player->getUser());
         $fleetSpeedIncrement = $hasDetailedFleetSpeed ? 5 : 10;
 
+        // Optional pre-selected fleet speed percentage from query string (e.g. ?speed=50 or ?speed=75 for General).
+        // Snapped to a valid class increment and clamped to [$fleetSpeedIncrement, 100], converted to OGame's 0.5–10 slider scale.
+        $requestedSpeed = (int)$request->input('speed', 0);
+        if ($requestedSpeed > 0) {
+            $clampedSpeedPct = max($fleetSpeedIncrement, min(100, (int)(round($requestedSpeed / $fleetSpeedIncrement) * $fleetSpeedIncrement)));
+            $fleetSpeedValue = $clampedSpeedPct / 10;
+        } else {
+            $fleetSpeedValue = 10;
+        }
+
         // Get active fleet unions this player can join (buddy/ally of creator, not full, not expired)
         $availableUnions = $this->getAvailableUnionsForPlayer($player, $fleetUnionService);
 
@@ -126,6 +136,7 @@ class FleetController extends OGameController
             'cargoMetal' => $cargoMetal,
             'cargoCrystal' => $cargoCrystal,
             'cargoDeuterium' => $cargoDeuterium,
+            'fleetSpeedValue' => $fleetSpeedValue,
             'settings' => $settings,
             'fleetSlotsInUse' => $player->getFleetSlotsInUse(),
             'fleetSlotsMax' => $player->getFleetSlotsMax(),

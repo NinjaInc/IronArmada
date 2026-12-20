@@ -75,8 +75,11 @@ class FleetCalculatorTest extends IsolatedAccountTestCase
         $this->assertSame($expectedFuel, $result['rows'][0]['fuel']);
         $this->assertStringContainsString('am206=10', (string)$result['dispatch_url']);
         $this->assertStringContainsString('am203=5', (string)$result['dispatch_url']);
+        $this->assertStringContainsString('speed=100', (string)$result['rows'][0]['dispatch_url']);
+        $this->assertStringContainsString('speed=50', (string)$result['rows'][5]['dispatch_url']);
+        $this->assertStringContainsString('speed=10', (string)$result['rows'][9]['dispatch_url']);
 
-        // General class gets 5% speed steps (20 rows: 100%..5%).
+        // General class gets 5% speed steps (20 rows: 100%..5%), each with its own ?speed= dispatch URL.
         $user = User::findOrFail($this->currentUserId);
         $user->character_class = CharacterClass::GENERAL->value;
         $user->save();
@@ -91,7 +94,9 @@ class FleetCalculatorTest extends IsolatedAccountTestCase
             'ships' => ['cruiser' => 5],
         ]);
         $generalResp->assertStatus(200);
-        $this->assertCount(20, $generalResp->json('result.rows'));
+        $generalRows = $generalResp->json('result.rows');
+        $this->assertCount(20, $generalRows);
+        $this->assertStringContainsString('speed=5', (string)$generalRows[19]['dispatch_url']);
 
         // Empty ship list returns 422 cleanly.
         $this->postJson(route('fleet.calculator.flight'), [
@@ -118,7 +123,7 @@ class FleetCalculatorTest extends IsolatedAccountTestCase
 
         $destCoords = $this->planetService->getPlanetCoordinates();
 
-        // Transport planner calculates LC-only, SC-only, and optimal stationed mix.
+        // Transport planner calculates LC-only, SC-only, and optimal stationed mix at 60% speed.
         $tpResp = $this->postJson(route('fleet.calculator.transport'), [
             'origin_planet_id' => $this->planetService->getPlanetId(),
             'galaxy' => $secondPlanet->getPlanetCoordinates()->galaxy,
@@ -126,7 +131,7 @@ class FleetCalculatorTest extends IsolatedAccountTestCase
             'position' => $secondPlanet->getPlanetCoordinates()->position,
             'target_type' => 1,
             'mission_type' => 3,
-            'speed_percent' => 100,
+            'speed_percent' => 60,
             'metal' => 60000,
             'crystal' => 25000,
             'deuterium' => 5000,
@@ -135,6 +140,7 @@ class FleetCalculatorTest extends IsolatedAccountTestCase
         $tp = $tpResp->json('result');
 
         $this->assertSame(90000, $tp['payload']['total']);
+        $this->assertSame(60, $tp['speed_percent']);
         $this->assertSame(4, $tp['large_cargo']['needed']); // 90,000 / 25,000 = 4 LC
         $this->assertFalse($tp['large_cargo']['enough']); // only 3 stationed
         $this->assertSame(18, $tp['small_cargo']['needed']); // 90,000 / 5,000 = 18 SC
@@ -145,6 +151,9 @@ class FleetCalculatorTest extends IsolatedAccountTestCase
         $this->assertStringContainsString('metal=60000', (string)$tp['available_mix']['dispatch_url']);
         $this->assertStringContainsString('crystal=25000', (string)$tp['available_mix']['dispatch_url']);
         $this->assertStringContainsString('deuterium=5000', (string)$tp['available_mix']['dispatch_url']);
+        $this->assertStringContainsString('speed=60', (string)$tp['available_mix']['dispatch_url']);
+        $this->assertStringContainsString('speed=60', (string)$tp['large_cargo']['dispatch_url']);
+        $this->assertStringContainsString('speed=60', (string)$tp['small_cargo']['dispatch_url']);
         $this->assertStringContainsString('metal=60000', (string)$tp['large_cargo']['dispatch_url']);
         $this->assertStringContainsString('crystal=25000', (string)$tp['small_cargo']['dispatch_url']);
 
@@ -217,5 +226,52 @@ class FleetCalculatorTest extends IsolatedAccountTestCase
         $html = $clampedResp->getContent();
         $this->assertIsString($html);
         $this->assertMatchesRegularExpression('/var metalOnPlanet = (\d+);\s+var crystalOnPlanet = (\d+);\s+var deuteriumOnPlanet = (\d+);\s+var cargoMetal = \1;\s+var cargoCrystal = 0;\s+var cargoDeuterium = \3;/', $html);
+    }
+
+    public function testFleetDispatchPrefillsAndClampsSpeedQueryParam(): void
+    {
+        // 1. Default (no ?speed=) defaults to 10 (100%).
+        $defaultResp = $this->get(route('fleet.index'));
+        $defaultResp->assertStatus(200);
+        $defaultResp->assertSee('var fleetSpeedValue = 10;', false);
+        $defaultResp->assertSee('id="speedPercentage"', false);
+        $defaultResp->assertSee('value="10" steps="10"', false);
+
+        // 2. Standard class valid speed (?speed=50 -> 5 on slider).
+        $fiftyResp = $this->get(route('fleet.index', ['speed' => 50]));
+        $fiftyResp->assertStatus(200);
+        $fiftyResp->assertSee('var fleetSpeedValue = 5;', false);
+        $fiftyResp->assertSee('value="5" steps="10"', false);
+
+        // 3. Standard class out-of-range / non-step values snap and clamp safely (5 -> 10% = 1; 150 -> 100% = 10; -20 -> default 10).
+        $tooLowResp = $this->get(route('fleet.index', ['speed' => 5]));
+        $tooLowResp->assertStatus(200);
+        $tooLowResp->assertSee('var fleetSpeedValue = 1;', false);
+        $tooLowResp->assertSee('value="1" steps="10"', false);
+
+        $tooHighResp = $this->get(route('fleet.index', ['speed' => 150]));
+        $tooHighResp->assertStatus(200);
+        $tooHighResp->assertSee('var fleetSpeedValue = 10;', false);
+
+        $negResp = $this->get(route('fleet.index', ['speed' => -20]));
+        $negResp->assertStatus(200);
+        $negResp->assertSee('var fleetSpeedValue = 10;', false);
+
+        // 4. General class allows 5% steps (?speed=75 -> 7.5; ?speed=5 -> 0.5).
+        $user = User::findOrFail($this->currentUserId);
+        $user->character_class = CharacterClass::GENERAL->value;
+        $user->save();
+        app()->forgetInstance(\OGame\Services\PlayerService::class);
+        $this->actingAs(User::findOrFail($user->id));
+
+        $general75Resp = $this->get(route('fleet.index', ['speed' => 75]));
+        $general75Resp->assertStatus(200);
+        $general75Resp->assertSee('var fleetSpeedValue = 7.5;', false);
+        $general75Resp->assertSee('value="7.5" steps="20"', false);
+
+        $general5Resp = $this->get(route('fleet.index', ['speed' => 5]));
+        $general5Resp->assertStatus(200);
+        $general5Resp->assertSee('var fleetSpeedValue = 0.5;', false);
+        $general5Resp->assertSee('value="0.5" steps="20"', false);
     }
 }

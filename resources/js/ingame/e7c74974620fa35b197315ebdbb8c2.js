@@ -32462,7 +32462,8 @@ function FleetDispatcher(cfg) {
   this.lootFoodOnAttack = cfg.lootFoodOnAttack;
   this.holdingTime = cfg.holdingTime;
   this.expeditionTime = cfg.expeditionTime;
-  this.speedPercent = 10;
+  let initialSpeed = parseFloat(cfg.fleetSpeedValue);
+  this.speedPercent = !isNaN(initialSpeed) && initialSpeed > 0 ? initialSpeed : 10;
   this.prefillCargo = {
     metal: Math.max(0, parseInt(cfg.cargoMetal, 10) || 0),
     crystal: Math.max(0, parseInt(cfg.cargoCrystal, 10) || 0),
@@ -32604,6 +32605,10 @@ FleetDispatcher.prototype.switchToPage = function (page) {
     $('#' + FLEET_DISPATCH_PAGE1).hide();
     $('#' + FLEET_DISPATCH_PAGE2).show();
     this.setTargetType(this.targetPlanet.type);
+    let speedBar = $('#speedPercentage').data('percentageBarInstance');
+    if (speedBar) {
+      speedBar.updateBar();
+    }
     this.applyPrefillCargo();
     that.focusSendFleet();
   }

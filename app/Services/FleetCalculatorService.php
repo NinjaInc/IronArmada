@@ -217,6 +217,7 @@ class FleetCalculatorService
                 'arrival_utc' => Date::createFromTimestamp($arrivalTs)->format('Y-m-d H:i:s'),
                 'return_utc' => $returnTs !== null ? Date::createFromTimestamp($returnTs)->format('Y-m-d H:i:s') : null,
                 'fits_cargo' => $totalCargo >= $fuel,
+                'dispatch_url' => $this->buildDispatchUrl($originPlanet->getPlanetId(), $target, $targetType, $missionType, $units, 0, 0, 0, $pct),
             ];
         }
 
@@ -273,7 +274,8 @@ class FleetCalculatorService
             throw new Exception(__('t_ingame.fleet_calc.error_no_resources'));
         }
 
-        $speedPercentInt = max(10, min(100, $speedPercentInt));
+        $step = $this->characterClassService->hasDetailedFleetSpeedSettings($player->getUser()) ? 5 : 10;
+        $speedPercentInt = max($step, min(100, (int)(round($speedPercentInt / $step) * $step)));
         $speedFactor = $speedPercentInt / 10.0;
         $mission = GameMissionFactory::getMissionById($missionType, []);
 
@@ -352,7 +354,7 @@ class FleetCalculatorService
                 'duration_seconds' => $lcDuration,
                 'duration_formatted' => self::formatDuration($lcDuration),
                 'fuel' => $lcFuel,
-                'dispatch_url' => $this->buildDispatchUrl($originPlanet->getPlanetId(), $target, $targetType, $missionType, $lcUnits, $metal, $crystal, $deuterium),
+                'dispatch_url' => $this->buildDispatchUrl($originPlanet->getPlanetId(), $target, $targetType, $missionType, $lcUnits, $metal, $crystal, $deuterium, $speedPercentInt),
             ],
             'small_cargo' => [
                 'unit_capacity' => $scCap,
@@ -362,7 +364,7 @@ class FleetCalculatorService
                 'duration_seconds' => $scDuration,
                 'duration_formatted' => self::formatDuration($scDuration),
                 'fuel' => $scFuel,
-                'dispatch_url' => $this->buildDispatchUrl($originPlanet->getPlanetId(), $target, $targetType, $missionType, $scUnits, $metal, $crystal, $deuterium),
+                'dispatch_url' => $this->buildDispatchUrl($originPlanet->getPlanetId(), $target, $targetType, $missionType, $scUnits, $metal, $crystal, $deuterium, $speedPercentInt),
             ],
             'available_mix' => [
                 'large_cargo' => $mixLc,
@@ -374,7 +376,7 @@ class FleetCalculatorService
                 'duration_formatted' => $mixDuration > 0 ? self::formatDuration($mixDuration) : '—',
                 'fuel' => $mixFuel,
                 'dispatch_url' => $mixUnits->getAmount() > 0
-                    ? $this->buildDispatchUrl($originPlanet->getPlanetId(), $target, $targetType, $missionType, $mixUnits, $metal, $crystal, $deuterium)
+                    ? $this->buildDispatchUrl($originPlanet->getPlanetId(), $target, $targetType, $missionType, $mixUnits, $metal, $crystal, $deuterium, $speedPercentInt)
                     : null,
             ],
         ];
@@ -560,6 +562,7 @@ class FleetCalculatorService
         int $metal = 0,
         int $crystal = 0,
         int $deuterium = 0,
+        int|null $speedPercent = null,
     ): string {
         $params = [
             'cp' => $originPlanetId,
@@ -582,6 +585,9 @@ class FleetCalculatorService
         }
         if ($deuterium > 0) {
             $params['deuterium'] = $deuterium;
+        }
+        if ($speedPercent !== null && $speedPercent > 0) {
+            $params['speed'] = $speedPercent;
         }
 
         return route('fleet.index', $params);

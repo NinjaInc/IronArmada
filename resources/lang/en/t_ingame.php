@@ -2305,6 +2305,8 @@ return [
         'ready_badge'           => 'Ready',
         'short_badge'           => 'Short',
         'launch_transport'      => 'Launch Transport',
+        'launch_short'          => 'Dispatch',
+        'col_action'            => 'Action',
         'no_cargos'             => 'No cargos stationed',
         'consolidate_title'     => 'Empire Resource Consolidator',
         'consolidate_desc'      => 'Calculate exact cargo counts, flight times, and fuel to funnel resources from every colony and moon to a single destination.',

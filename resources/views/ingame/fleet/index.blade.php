@@ -259,7 +259,8 @@
 
             var mission = {{ $mission ?? 0}};
             var unionID = 0;
-            var speed = 10;
+            var speed = {{ $fleetSpeedValue ?? 10 }};
+            var fleetSpeedValue = {{ $fleetSpeedValue ?? 10 }};
 
             var missionHold = 5;
             var missionExpedition = 15;
@@ -1430,7 +1431,7 @@
                                     <!-- START: Speed percentage -->
                                     <div class="percentageBarWrapper">
                                         <div id="speedPercentage" class="percentageBar"
-                                             style="float:left;width:600px;margin-left:20px" value="10" steps="{{ 100 / $fleetSpeedIncrement }}"
+                                             style="float:left;width:600px;margin-left:20px" value="{{ $fleetSpeedValue ?? 10 }}" steps="{{ 100 / $fleetSpeedIncrement }}"
                                              stepsize="{{ $fleetSpeedIncrement }}" minvalue="{{ $fleetSpeedIncrement / 100 }}" usehalfstep="{{ $fleetSpeedIncrement == 5 ? 'true' : 'false' }}"></div>
                                         <div id="percentStatus" style="float:left; font-size:12px;"></div>
                                         <script>

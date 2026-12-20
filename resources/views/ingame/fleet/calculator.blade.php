@@ -151,6 +151,7 @@
                                                 <th>{{ __('t_ingame.fleet_calc.col_arrival_utc') }}</th>
                                                 <th>{{ __('t_ingame.fleet_calc.col_return_utc') }}</th>
                                                 <th style="text-align:right;">{{ __('t_ingame.fleet_calc.col_fuel') }}</th>
+                                                <th style="text-align:right;">{{ __('t_ingame.fleet_calc.col_action') }}</th>
                                             </tr>
                                         </thead>
                                         <tbody id="fcMatrixBody"></tbody>
@@ -211,7 +212,7 @@
                                     <label>
                                         <span>{{ __('t_ingame.fleet_calc.col_speed') }}</span>
                                         <select id="tpSpeed">
-                                            @for ($pct = 100; $pct >= 10; $pct -= 10)
+                                            @for ($pct = 100; $pct >= $context['speed_increment']; $pct -= $context['speed_increment'])
                                                 <option value="{{ $pct }}">{{ $pct }}%</option>
                                             @endfor
                                         </select>
@@ -370,6 +371,7 @@
                 fuel: @json(__('t_ingame.fleet_calc.col_fuel')),
                 shortfall: @json(__('t_ingame.fleet_calc.shortfall')),
                 launch: @json(__('t_ingame.fleet_calc.launch_transport')),
+                launchShort: @json(__('t_ingame.fleet_calc.launch_short')),
                 noCargos: @json(__('t_ingame.fleet_calc.no_cargos')),
                 singlePlanet: @json(__('t_ingame.fleet_calc.single_planet_note')),
                 ready: @json(__('t_ingame.fleet_calc.ready_badge')),
@@ -488,6 +490,7 @@
                             '<td>' + esc(row.arrival_utc) + '</td>' +
                             '<td>' + (row.return_utc ? esc(row.return_utc) : '—') + '</td>' +
                             '<td style="text-align:right;"' + fuelCls + '>' + fmt(row.fuel) + '</td>' +
+                            '<td style="text-align:right;"><a href="' + row.dispatch_url + '" class="btn_blue ia-fc-launch-btn">' + esc(loca.launchShort) + '</a></td>' +
                         '</tr>';
                     });
                     document.getElementById('fcMatrixBody').innerHTML = rowsHtml;
