@@ -270,6 +270,9 @@
             var metalOnPlanet = {{ (int) floor($planet->metal()->get()) }};
             var crystalOnPlanet = {{ (int) floor($planet->crystal()->get()) }};
             var deuteriumOnPlanet = {{ (int) floor($planet->deuterium()->get()) }};
+            var cargoMetal = {{ $cargoMetal ?? 0 }};
+            var cargoCrystal = {{ $cargoCrystal ?? 0 }};
+            var cargoDeuterium = {{ $cargoDeuterium ?? 0 }};
             // var foodOnPlanet = 0;
 
             var fleetCount = {{ $fleetSlotsInUse }};
@@ -1333,7 +1336,7 @@
                                                     <input type="text" pattern="[0-9,.]*"
                                                            class="checkThousandSeparator hideNumberSpin" name="metal"
                                                            tabindex="1" id="metal"
-                                                           value="{{ $planet->metal()->get() }}">
+                                                           value="{{ $cargoMetal ?? 0 }}">
                                                     <a id="selectMinMetal" class="min">
                                                         <img src="/img/icons/45494a6e18d52e5c60c8fb56dfbcc4.gif">
                                                     </a>
@@ -1348,7 +1351,7 @@
                                                 <div class="res">
                                                     <input type="text" pattern="[0-9,.]*"
                                                            class="checkThousandSeparator hideNumberSpin" name="crystal"
-                                                           id="crystal" value="{{ $planet->crystal()->get() }}"
+                                                           id="crystal" value="{{ $cargoCrystal ?? 0 }}"
                                                            tabindex="2">
                                                     <a id="selectMinCrystal" class="min">
                                                         <img src="/img/icons/45494a6e18d52e5c60c8fb56dfbcc4.gif">
@@ -1364,7 +1367,7 @@
                                                     <input type="text" pattern="[0-9,.]*"
                                                            class="checkThousandSeparator hideNumberSpin"
                                                            name="deuterium" id="deuterium"
-                                                           value="{{ $planet->deuterium()->get() }}" tabindex="3">
+                                                           value="{{ $cargoDeuterium ?? 0 }}" tabindex="3">
                                                     <a id="selectMinDeuterium" class="min">
                                                         <img src="/img/icons/45494a6e18d52e5c60c8fb56dfbcc4.gif">
                                                     </a>

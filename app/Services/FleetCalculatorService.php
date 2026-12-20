@@ -352,7 +352,7 @@ class FleetCalculatorService
                 'duration_seconds' => $lcDuration,
                 'duration_formatted' => self::formatDuration($lcDuration),
                 'fuel' => $lcFuel,
-                'dispatch_url' => $this->buildDispatchUrl($originPlanet->getPlanetId(), $target, $targetType, $missionType, $lcUnits),
+                'dispatch_url' => $this->buildDispatchUrl($originPlanet->getPlanetId(), $target, $targetType, $missionType, $lcUnits, $metal, $crystal, $deuterium),
             ],
             'small_cargo' => [
                 'unit_capacity' => $scCap,
@@ -362,7 +362,7 @@ class FleetCalculatorService
                 'duration_seconds' => $scDuration,
                 'duration_formatted' => self::formatDuration($scDuration),
                 'fuel' => $scFuel,
-                'dispatch_url' => $this->buildDispatchUrl($originPlanet->getPlanetId(), $target, $targetType, $missionType, $scUnits),
+                'dispatch_url' => $this->buildDispatchUrl($originPlanet->getPlanetId(), $target, $targetType, $missionType, $scUnits, $metal, $crystal, $deuterium),
             ],
             'available_mix' => [
                 'large_cargo' => $mixLc,
@@ -374,7 +374,7 @@ class FleetCalculatorService
                 'duration_formatted' => $mixDuration > 0 ? self::formatDuration($mixDuration) : '—',
                 'fuel' => $mixFuel,
                 'dispatch_url' => $mixUnits->getAmount() > 0
-                    ? $this->buildDispatchUrl($originPlanet->getPlanetId(), $target, $targetType, $missionType, $mixUnits)
+                    ? $this->buildDispatchUrl($originPlanet->getPlanetId(), $target, $targetType, $missionType, $mixUnits, $metal, $crystal, $deuterium)
                     : null,
             ],
         ];
@@ -419,7 +419,8 @@ class FleetCalculatorService
 
             $metal = (int)floor($source->metal()->get());
             $crystal = (int)floor($source->crystal()->get());
-            $deut = max(0, (int)floor($source->deuterium()->get()) - $reserveDeuterium);
+            $planetDeut = (int)floor($source->deuterium()->get());
+            $deut = max(0, $planetDeut - $reserveDeuterium);
             $totalRes = $metal + $crystal + $deut;
 
             $lcNeeded = $totalRes > 0 ? (int)ceil($totalRes / $lcCap) : 0;
@@ -452,7 +453,17 @@ class FleetCalculatorService
                 if ($evalUnits->getAmount() > 0) {
                     $duration = $this->fleetMissionService->calculateFleetMissionDuration($source, $destCoords, $evalUnits, $transportMission, 10.0);
                     $fuel = (int)$this->fleetMissionService->calculateConsumption($source, $evalUnits, $destCoords, 0, 10.0);
-                    $dispatchUrl = $this->buildDispatchUrl($source->getPlanetId(), $destCoords, $destType, 3, $evalUnits);
+                    $haulDeut = max(0, min($deut, $planetDeut - $fuel));
+                    $dispatchUrl = $this->buildDispatchUrl(
+                        $source->getPlanetId(),
+                        $destCoords,
+                        $destType,
+                        3,
+                        $evalUnits,
+                        $metal,
+                        $crystal,
+                        $haulDeut,
+                    );
                 } else {
                     $estUnits = new UnitCollection();
                     $estUnits->addUnit($largeCargo, max(1, $lcNeeded));
@@ -546,6 +557,9 @@ class FleetCalculatorService
         int $targetType,
         int $missionType,
         UnitCollection $units,
+        int $metal = 0,
+        int $crystal = 0,
+        int $deuterium = 0,
     ): string {
         $params = [
             'cp' => $originPlanetId,
@@ -559,6 +573,15 @@ class FleetCalculatorService
             if ($entry->amount > 0) {
                 $params['am' . $entry->unitObject->id] = $entry->amount;
             }
+        }
+        if ($metal > 0) {
+            $params['metal'] = $metal;
+        }
+        if ($crystal > 0) {
+            $params['crystal'] = $crystal;
+        }
+        if ($deuterium > 0) {
+            $params['deuterium'] = $deuterium;
         }
 
         return route('fleet.index', $params);

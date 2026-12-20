@@ -105,6 +105,12 @@ class FleetController extends OGameController
             $tacticalRetreatRatio = 5;
         }
 
+        // Optional pre-filled cargo resource amounts from query string (e.g. ?metal=50000&crystal=25000&deuterium=10000).
+        // Clamped server-side to [0, current planet stock] so negative or oversized values are never emitted.
+        $cargoMetal = max(0, min((int)floor($planet->metal()->get()), (int)$request->input('metal', 0)));
+        $cargoCrystal = max(0, min((int)floor($planet->crystal()->get()), (int)$request->input('crystal', 0)));
+        $cargoDeuterium = max(0, min((int)floor($planet->deuterium()->get()), (int)$request->input('deuterium', 0)));
+
         return view('ingame.fleet.index')->with([
             'player' => $player,
             'planet' => $planet,
@@ -117,6 +123,9 @@ class FleetController extends OGameController
             'position' => $request->input('position'),
             'type' => $request->input('type'),
             'mission' => $request->input('mission'),
+            'cargoMetal' => $cargoMetal,
+            'cargoCrystal' => $cargoCrystal,
+            'cargoDeuterium' => $cargoDeuterium,
             'settings' => $settings,
             'fleetSlotsInUse' => $player->getFleetSlotsInUse(),
             'fleetSlotsMax' => $player->getFleetSlotsMax(),

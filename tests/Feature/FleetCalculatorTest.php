@@ -142,6 +142,11 @@ class FleetCalculatorTest extends IsolatedAccountTestCase
         $this->assertSame(3, $tp['available_mix']['large_cargo']);
         $this->assertSame(3, $tp['available_mix']['small_cargo']);
         $this->assertStringContainsString('mission=3', (string)$tp['available_mix']['dispatch_url']);
+        $this->assertStringContainsString('metal=60000', (string)$tp['available_mix']['dispatch_url']);
+        $this->assertStringContainsString('crystal=25000', (string)$tp['available_mix']['dispatch_url']);
+        $this->assertStringContainsString('deuterium=5000', (string)$tp['available_mix']['dispatch_url']);
+        $this->assertStringContainsString('metal=60000', (string)$tp['large_cargo']['dispatch_url']);
+        $this->assertStringContainsString('crystal=25000', (string)$tp['small_cargo']['dispatch_url']);
 
         // Empire consolidation plan gathers from secondPlanet into home planet while respecting deuterium reserve.
         $coResp = $this->postJson(route('fleet.calculator.consolidate'), [
@@ -157,8 +162,60 @@ class FleetCalculatorTest extends IsolatedAccountTestCase
         $this->assertSame($secondPlanet->getPlanetId(), $row['planet_id']);
         $this->assertGreaterThanOrEqual(15000, $row['deuterium']);
         $this->assertTrue($row['can_haul_all']);
-        $this->assertStringContainsString('cp=' . $secondPlanet->getPlanetId(), (string)$row['dispatch_url']);
-        $this->assertStringContainsString('galaxy=' . $destCoords->galaxy, (string)$row['dispatch_url']);
-        $this->assertStringContainsString('mission=3', (string)$row['dispatch_url']);
+        $dispatchUrl = (string)$row['dispatch_url'];
+        $this->assertStringContainsString('cp=' . $secondPlanet->getPlanetId(), $dispatchUrl);
+        $this->assertStringContainsString('galaxy=' . $destCoords->galaxy, $dispatchUrl);
+        $this->assertStringContainsString('mission=3', $dispatchUrl);
+        $this->assertStringContainsString('metal=' . $row['metal'], $dispatchUrl);
+        $this->assertStringContainsString('crystal=' . $row['crystal'], $dispatchUrl);
+        $this->assertStringContainsString('deuterium=' . $row['deuterium'], $dispatchUrl);
+
+        // Following the Empire Consolidator 1-click Launch URL switches to the source colony and pre-fills Step 3 resources.
+        $launchResp = $this->get($dispatchUrl);
+        $launchResp->assertStatus(200);
+        $launchResp->assertSee('var cargoMetal = ' . $row['metal'] . ';', false);
+        $launchResp->assertSee('var cargoCrystal = ' . $row['crystal'] . ';', false);
+        $launchResp->assertSee('var cargoDeuterium = ' . $row['deuterium'] . ';', false);
+        $launchResp->assertSee('id="metal"', false);
+        $launchResp->assertSee('value="' . $row['metal'] . '"', false);
+        $launchResp->assertSee('value="' . $row['crystal'] . '"', false);
+        $launchResp->assertSee('value="' . $row['deuterium'] . '"', false);
+    }
+
+    public function testFleetDispatchPrefillsAndClampsResourceQueryParams(): void
+    {
+        $this->planetAddResources(new Resources(40000, 18000, 7500, 0));
+
+        // 1. Default without resource query params emits 0 for all cargo fields.
+        $defaultResp = $this->get(route('fleet.index'));
+        $defaultResp->assertStatus(200);
+        $defaultResp->assertSee('var cargoMetal = 0;', false);
+        $defaultResp->assertSee('var cargoCrystal = 0;', false);
+        $defaultResp->assertSee('var cargoDeuterium = 0;', false);
+
+        // 2. Exact valid amounts are pre-filled cleanly.
+        $exactResp = $this->get(route('fleet.index', [
+            'metal' => 12345,
+            'crystal' => 6789,
+            'deuterium' => 2500,
+        ]));
+        $exactResp->assertStatus(200);
+        $exactResp->assertSee('var cargoMetal = 12345;', false);
+        $exactResp->assertSee('var cargoCrystal = 6789;', false);
+        $exactResp->assertSee('var cargoDeuterium = 2500;', false);
+
+        // 3. Oversized and negative values are clamped safely to [0, current planet stock].
+        $clampedResp = $this->get(route('fleet.index', [
+            'metal' => 99999999,
+            'crystal' => -5000,
+            'deuterium' => 500000,
+        ]));
+        $clampedResp->assertStatus(200);
+        $clampedResp->assertSee('var cargoCrystal = 0;', false);
+
+        // Planet may tick slightly during request, so check clamped values match the live planet stock on page.
+        $html = $clampedResp->getContent();
+        $this->assertIsString($html);
+        $this->assertMatchesRegularExpression('/var metalOnPlanet = (\d+);\s+var crystalOnPlanet = (\d+);\s+var deuteriumOnPlanet = (\d+);\s+var cargoMetal = \1;\s+var cargoCrystal = 0;\s+var cargoDeuterium = \3;/', $html);
     }
 }

@@ -32463,6 +32463,12 @@ function FleetDispatcher(cfg) {
   this.holdingTime = cfg.holdingTime;
   this.expeditionTime = cfg.expeditionTime;
   this.speedPercent = 10;
+  this.prefillCargo = {
+    metal: Math.max(0, parseInt(cfg.cargoMetal, 10) || 0),
+    crystal: Math.max(0, parseInt(cfg.cargoCrystal, 10) || 0),
+    deuterium: Math.max(0, parseInt(cfg.cargoDeuterium, 10) || 0)
+  };
+  this.prefillCargoApplied = false;
   this.cargoMetal = 0;
   this.cargoCrystal = 0;
   this.cargoDeuterium = 0;
@@ -32598,6 +32604,7 @@ FleetDispatcher.prototype.switchToPage = function (page) {
     $('#' + FLEET_DISPATCH_PAGE1).hide();
     $('#' + FLEET_DISPATCH_PAGE2).show();
     this.setTargetType(this.targetPlanet.type);
+    this.applyPrefillCargo();
     that.focusSendFleet();
   }
 
@@ -34264,6 +34271,36 @@ FleetDispatcher.prototype.resetCargo = function () {
   this.cargoCrystal = 0;
   this.cargoDeuterium = 0;
   this.cargoFood = 0;
+};
+
+FleetDispatcher.prototype.applyPrefillCargo = function () {
+  if (this.prefillCargoApplied) {
+    return;
+  }
+
+  this.prefillCargoApplied = true;
+  let wantM = this.prefillCargo ? this.prefillCargo.metal : 0;
+  let wantC = this.prefillCargo ? this.prefillCargo.crystal : 0;
+  let wantD = this.prefillCargo ? this.prefillCargo.deuterium : 0;
+
+  if (wantM <= 0 && wantC <= 0 && wantD <= 0) {
+    return;
+  }
+
+  let capacity = Math.max(0, this.getCargoCapacity());
+  let maxDeut = this.getDeuteriumOnPlanetWithoutConsumption();
+  let maxCrystal = Math.max(0, Math.floor(this.crystalOnPlanet));
+  let maxMetal = Math.max(0, Math.floor(this.metalOnPlanet));
+
+  let loadD = Math.min(wantD, maxDeut, capacity);
+  capacity -= loadD;
+  let loadC = Math.min(wantC, maxCrystal, capacity);
+  capacity -= loadC;
+  let loadM = Math.min(wantM, maxMetal, capacity);
+
+  this.cargoDeuterium = Math.max(0, loadD);
+  this.cargoCrystal = Math.max(0, loadC);
+  this.cargoMetal = Math.max(0, loadM);
 };
 
 FleetDispatcher.prototype.updateCargo = function () {
