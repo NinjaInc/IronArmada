@@ -5,31 +5,28 @@
         <img height="16" width="16" src="/img/icons/3f9884806436537bdec305aa26fc60.gif">
     </div>
 
-    <div id="traderOverviewcomponent" class="maincontent">
+    <div id="traderOverviewcomponent" class="maincontent ia-merchant-page">
         <div id="traderOverview">
             <div id="inhalt">
-                <div id="planet" style="height: 250px;" class="detail">
+                <div id="planet" class="detail ia-merchant-banner">
                     <div id="header_text" style="display: block;">
                         <h2>{{ __('t_merchant.import_export') }}</h2>
-                        <a class="back_to_overview js_backToOverview tooltip js_hideTipOnMobile right" href="{{ route('merchant.index') }}" data-tooltip-title="{{ __('t_merchant.back') }}" style="display: inline;"></a>
-                        <a class="small_back_to_overview js_backToOverview tooltip js_hideTipOnMobile" href="{{ route('merchant.index') }}" data-tooltip-title="{{ __('t_merchant.back') }}"></a>
+                        <a class="ia-merchant-back-btn" href="{{ route('merchant.index') }}">&larr; {{ __('t_merchant.back') }}</a>
                     </div>
                 </div>
-                <div class="c-left c-small"></div>
-                <div class="c-right c-small"></div>
 
-                <div id="div_traderImportExport" class="div_trader">
+                <div id="div_traderImportExport" class="div_trader ia-merchant-panel">
                     <div class="header">
                         <h2>{{ __('t_merchant.import_export') }} — {{ strtoupper($offer->tier) }} {{ __('t_merchant.ie_container') }}</h2>
                     </div>
                     <div class="content" style="padding: 14px;">
-                        <p class="stimulus" style="margin-bottom: 14px;">
+                        <p class="stimulus" style="margin-bottom: 14px;padding:0;">
                             {{ __('t_merchant.ie_intro') }}
                         </p>
 
                         <div id="iaIeNotice" class="alert" style="display:none;margin-bottom:12px;"></div>
 
-                        <div style="display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start;">
+                        <div class="ia-ie-grid">
                             <div style="text-align:center;background:rgba(12,20,30,.75);border:1px solid rgba(143,179,209,.3);padding:12px;border-radius:3px;">
                                 <img src="/img/iron-armada/ui/import_export_crate.webp" alt="{{ __('t_merchant.import_export') }}" style="width:180px;height:180px;object-fit:cover;border:1px solid rgba(209,133,51,.55);border-radius:3px;">
                                 <div style="margin-top:8px;font-weight:bold;color:#f5b942;text-transform:uppercase;letter-spacing:.08em;">

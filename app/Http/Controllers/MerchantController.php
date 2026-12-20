@@ -26,10 +26,17 @@ class MerchantController extends OGameController
 
         $darkMatter = $player->getUser()->dark_matter;
         $merchantCost = MerchantService::DARK_MATTER_COST;
+        $activeMerchant = cache()->get('active_merchant_' . $player->getId());
+        $scrapSession = cache()->get('scrap_merchant_' . $player->planets->current()->getPlanetId(), [
+            'offer_percentage' => 35,
+            'bargain_count' => 0,
+        ]);
 
         return view('ingame.merchant.index', [
             'darkMatter' => $darkMatter,
             'merchantCost' => $merchantCost,
+            'activeMerchant' => $activeMerchant,
+            'scrapOfferPercentage' => (int)($scrapSession['offer_percentage'] ?? 35),
         ]);
     }
 
@@ -76,6 +83,9 @@ class MerchantController extends OGameController
 
         // Check if a merchant is already active for this user (planet-agnostic, check cache for persistence)
         $activeMerchant = cache()->get('active_merchant_' . $player->getId());
+        if (!is_array($activeMerchant) || ($activeMerchant['type'] ?? null) !== $type) {
+            $activeMerchant = null;
+        }
 
         // Check if this is an overlay request
         $isOverlay = $request->has('overlay') || $request->ajax();
@@ -119,6 +129,9 @@ class MerchantController extends OGameController
                     'trade_rates' => $result['tradeRates'] ?? [],
                     'called_at' => time(),
                 ]);
+                $user = $player->getUser();
+                $user->refresh();
+                $result['darkMatter'] = (int)$user->dark_matter;
             }
 
             return response()->json($result);
@@ -252,6 +265,7 @@ class MerchantController extends OGameController
             $amount = $planet->getObjectAmount($shipObject->machine_name);
             $ships[$shipObject->id] = [
                 'name' => $shipObject->title,
+                'class_name' => $shipObject->class_name,
                 'amount' => $amount,
                 'cost' => [
                     'metal' => $shipObject->price->resources->metal->get(),
@@ -278,6 +292,7 @@ class MerchantController extends OGameController
             $amount = $planet->getObjectAmount($defenseObject->machine_name);
             $defense[$defenseObject->id] = [
                 'name' => $defenseObject->title,
+                'class_name' => $defenseObject->class_name,
                 'amount' => $amount,
                 'cost' => [
                     'metal' => $defenseObject->price->resources->metal->get(),

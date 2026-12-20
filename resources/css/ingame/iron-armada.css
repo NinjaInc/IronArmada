@@ -1493,3 +1493,444 @@ body#ingamepage #buttonz div.move-box:hover { background-color: var(--ia-amber-h
 @media (max-width: 720px) {
     .ia-medal-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ===== Merchant Suite (Hub, Resource Market, Trade Overlay, Scrap Yard, Import/Export, Auction) ===== */
+#traderOverviewcomponent.ia-merchant-page #planet.ia-merchant-banner {
+    position: relative;
+    height: 190px !important;
+    min-height: 150px;
+    margin-bottom: 10px;
+    background-size: cover !important;
+    background-position: center !important;
+    background-repeat: no-repeat !important;
+    overflow: hidden;
+}
+#traderOverviewcomponent.ia-merchant-page #planet.ia-merchant-banner #header_text {
+    background: linear-gradient(180deg, rgba(7,10,14,.72) 0%, rgba(7,10,14,.15) 55%, rgba(7,10,14,.8) 100%) !important;
+    background-image: linear-gradient(180deg, rgba(7,10,14,.72) 0%, rgba(7,10,14,.15) 55%, rgba(7,10,14,.8) 100%) !important;
+    position: absolute;
+    inset: 0;
+    width: auto !important;
+    height: auto !important;
+    display: flex !important;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 12px 14px;
+    box-sizing: border-box;
+    pointer-events: none;
+}
+#traderOverviewcomponent.ia-merchant-page #planet.ia-merchant-banner #header_text h2 {
+    margin: 0;
+    padding: 0;
+    position: static;
+    width: auto;
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 700;
+    font-size: 22px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--ia-ink);
+    pointer-events: auto;
+}
+.ia-merchant-back-btn {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--ia-ink) !important;
+    text-decoration: none !important;
+    background: rgba(11,18,28,.86);
+    border: 1px solid var(--ia-seam);
+    border-radius: 3px;
+    transition: border-color .15s ease, color .15s ease;
+}
+.ia-merchant-back-btn:hover { border-color: var(--ia-amber); color: var(--ia-amber-hi) !important; }
+.ia-merchant-header-slot {
+    position: absolute;
+    right: 14px;
+    bottom: 12px;
+    z-index: 6;
+}
+.ia-merchant-header-slot a.btn_blue { padding: 5px 14px; text-decoration: none; display: inline-block; }
+
+/* Unified Iron Armada panel frame replacing legacy 667px OGame .gif slices on all Merchant pages */
+#traderOverview .div_trader.ia-merchant-panel {
+    width: 100% !important;
+    max-width: 100%;
+    margin: 0 0 14px !important;
+    background: linear-gradient(180deg, var(--ia-hull2), var(--ia-hull1)) !important;
+    border: 1px solid var(--ia-seam);
+    border-top: 2px solid var(--ia-amber);
+    border-radius: 2px;
+    box-sizing: border-box;
+    color: var(--ia-ink);
+}
+#traderOverview .div_trader.ia-merchant-panel > .header {
+    background: linear-gradient(90deg, rgba(143,179,209,.18), rgba(143,179,209,.04) 75%) !important;
+    height: auto !important;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--ia-seam-dim);
+    text-align: left !important;
+}
+#traderOverview .div_trader.ia-merchant-panel > .header h2 {
+    margin: 0;
+    padding: 0;
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--ia-amber-hi);
+    line-height: 1.3;
+}
+#traderOverview .div_trader.ia-merchant-panel > .content {
+    background: none !important;
+    min-height: 0 !important;
+    padding: 14px;
+    box-sizing: border-box;
+}
+#traderOverview .div_trader.ia-merchant-panel > .footer {
+    display: none !important;
+}
+
+/* Merchant Hub 2x2 station cards */
+.ia-merchant-hub-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+.ia-merchant-card {
+    display: flex;
+    flex-direction: column;
+    text-decoration: none !important;
+    background: linear-gradient(180deg, rgba(18,29,42,.95), rgba(10,17,26,.98));
+    border: 1px solid var(--ia-seam);
+    border-radius: 3px;
+    overflow: hidden;
+    transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.ia-merchant-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--ia-amber);
+    box-shadow: 0 6px 18px rgba(0,0,0,.55), 0 0 0 1px rgba(209,133,51,.35);
+}
+.ia-merchant-card-art {
+    position: relative;
+    height: 132px;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    border-bottom: 1px solid var(--ia-seam-dim);
+}
+.ia-merchant-card-art::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(7,10,14,.08) 35%, rgba(7,10,14,.78) 100%);
+}
+.ia-merchant-card-badge {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    z-index: 2;
+    margin: 0 !important;
+    padding: 2px 8px;
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--ia-ink);
+    background: rgba(10,17,26,.88);
+    border: 1px solid var(--ia-seam);
+    border-radius: 2px;
+}
+.ia-merchant-card-badge.is-active {
+    color: #1a1006;
+    background: linear-gradient(180deg, var(--ia-amber-hi), var(--ia-amber));
+    border-color: #f0b46a;
+}
+.ia-merchant-card-body {
+    padding: 10px 12px 12px;
+    flex: 1;
+}
+.ia-merchant-card-body h3 {
+    margin: 0 0 4px;
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--ia-amber-hi);
+}
+.ia-merchant-card-body p {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--ia-ink2);
+}
+
+/* Resource Market */
+.ia-rm-intro { margin-bottom: 12px; }
+.ia-rm-intro h3 { margin: 0 0 4px; font-family: "Barlow Condensed", sans-serif; font-size: 16px; letter-spacing: .06em; text-transform: uppercase; color: var(--ia-ink); }
+.ia-rm-intro p { margin: 0; font-size: 12px; color: var(--ia-ink2); }
+.ia-rm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ia-rm-step-card { padding: 12px; background: rgba(9,15,23,.72); border: 1px solid var(--ia-seam-dim); border-radius: 3px; display: flex; flex-direction: column; gap: 10px; }
+.ia-rm-step-title { font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--ia-steel-hi); border-bottom: 1px solid var(--ia-seam-dim); padding-bottom: 5px; }
+.ia-rm-res-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ia-rm-res-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 6px;
+    text-decoration: none !important;
+    background: linear-gradient(180deg, rgba(22,34,48,.9), rgba(12,20,30,.95));
+    border: 1px solid var(--ia-seam);
+    border-radius: 4px;
+    color: var(--ia-ink2) !important;
+    font-size: 11px;
+    font-weight: 700;
+    transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+.ia-rm-res-tile img { width: 52px; height: 42px; object-fit: contain; }
+.ia-rm-res-tile:hover { border-color: var(--ia-steel-hi); transform: translateY(-1px); color: var(--ia-ink) !important; }
+.ia-rm-res-tile.active { border-color: var(--ia-amber); box-shadow: 0 0 12px rgba(209,133,51,.35), inset 0 0 10px rgba(209,133,51,.15); color: var(--ia-amber-hi) !important; }
+.ia-rm-res-tile.oldTraderActive { border-color: #6fcf97; box-shadow: 0 0 12px rgba(111,207,151,.3), inset 0 0 10px rgba(111,207,151,.14); color: #bfe9cf !important; }
+.ia-rm-action-box { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 10px 6px; }
+.ia-rm-cost-line { margin: 0 0 10px; font-size: 12px; color: var(--ia-ink2); }
+.ia-rm-btn-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.ia-rm-call-btn, #js_tradeBtn { padding: 6px 18px !important; font-size: 13px !important; cursor: pointer; text-decoration: none; display: inline-block; }
+.ia-rm-call-btn:disabled { opacity: .45; filter: grayscale(.85); cursor: not-allowed !important; transform: none !important; }
+
+/* Resource Trade Overlay & Full Market Table */
+#merchant.ia-merchant-trade-box, #traderOverview #inhalt #merchant.ia-merchant-trade-box {
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 10px !important;
+    margin: 0 !important;
+    color: var(--ia-ink);
+}
+#merchant.ia-merchant-trade-box table#merchanttable {
+    width: 100% !important;
+    margin: 0 0 10px !important;
+    border-collapse: collapse;
+    font-size: 12px;
+}
+#merchant.ia-merchant-trade-box table#merchanttable th {
+    padding: 6px 8px;
+    background: rgba(15,24,36,.95);
+    color: var(--ia-steel-hi);
+    font-family: "Barlow Condensed", sans-serif;
+    font-size: 11px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--ia-seam);
+}
+#merchant.ia-merchant-trade-box table#merchanttable td {
+    padding: 7px 6px;
+    border-bottom: 1px solid rgba(36,53,67,.65);
+    vertical-align: middle;
+}
+#merchant.ia-merchant-trade-box table#merchanttable tr.toSell {
+    background: rgba(209,133,51,.1);
+    border: 1px solid rgba(209,133,51,.45);
+}
+.ia-trade-res-icon { width: 36px; height: 28px; object-fit: contain; display: block; }
+.ia-trade-input { width: 108px !important; text-align: right; padding: 3px 6px !important; }
+.ia-trade-max-btn { padding: 2px 7px !important; font-size: 10px !important; line-height: 1.4 !important; cursor: pointer; }
+.ia-trade-notice { margin: 0 0 12px; font-size: 11px; color: var(--ia-ink3); }
+.ia-trade-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+.ia-trade-newrate { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ia-trade-actions .btn_blue { padding: 5px 14px !important; cursor: pointer; }
+
+/* Scrap Merchant Salvage Yard */
+.ia-scrap-intro { margin: 0 0 12px; font-size: 12px; color: var(--ia-ink2); line-height: 1.4; }
+.ia-scrap-grid { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 12px; align-items: start; }
+.ia-scrap-offer-card, .ia-scrap-units-card {
+    padding: 10px 12px;
+    background: rgba(9,15,23,.72);
+    border: 1px solid var(--ia-seam-dim);
+    border-radius: 3px;
+}
+.ia-scrap-section-head {
+    margin: 0 0 10px;
+    padding-bottom: 5px;
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    color: var(--ia-steel-hi);
+    border-bottom: 1px solid var(--ia-seam-dim);
+}
+.ia-scrap-visual-row { display: flex; align-items: stretch; gap: 8px; margin-bottom: 10px; }
+.ia-scrap-portrait { width: 158px; height: 140px; object-fit: cover; border: 1px solid var(--ia-seam); border-radius: 3px; flex: 1 1 auto; min-width: 0; }
+.ia-scrap-meter {
+    flex: 0 0 38px;
+    width: 38px;
+    height: 140px;
+    background: #0d151f;
+    border: 1px solid var(--ia-seam);
+    border-radius: 3px;
+    position: relative;
+    overflow: hidden;
+}
+.ia-scrap-meter-fill {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: linear-gradient(180deg, #6fcf97, #2d7a3e);
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 3px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0,0,0,.85);
+    transition: height .25s ease;
+}
+.ia-scrap-quote { margin: 0 0 10px; font-size: 11px; font-style: italic; color: var(--ia-ink3); line-height: 1.35; }
+.ia-scrap-payouts { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+.ia-scrap-payout-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 4px 8px;
+    background: rgba(18,29,42,.75);
+    border: 1px solid rgba(36,53,67,.65);
+    border-radius: 2px;
+    font-size: 12px;
+}
+.ia-scrap-payout-label { display: inline-flex; align-items: center; gap: 6px; color: var(--ia-ink2); }
+.ia-scrap-payout-label img { width: 22px; height: 18px; object-fit: contain; }
+.ia-scrap-payout-row strong { color: var(--ia-ink); font-variant-numeric: tabular-nums; }
+.ia-scrap-bargain-wrap { text-align: center; }
+.ia-scrap-bargain-btn { width: 100%; padding: 6px 12px !important; cursor: pointer; }
+.ia-scrap-bargain-btn.disabled { opacity: .5; filter: grayscale(.85); }
+.ia-scrap-bargain-cost { margin-top: 5px; font-size: 11px; color: var(--ia-ink3); }
+.ia-scrap-bargain-cost strong { color: var(--ia-amber-hi); }
+
+.ia-scrap-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+.ia-scrap-tab {
+    flex: 1 1 0;
+    padding: 6px 10px;
+    cursor: pointer;
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--ia-ink2);
+    background: rgba(15,24,36,.85);
+    border: 1px solid var(--ia-seam);
+    border-radius: 2px;
+}
+.ia-scrap-tab.selected {
+    color: var(--ia-amber-hi);
+    border-color: var(--ia-amber);
+    background: rgba(209,133,51,.14);
+}
+.ia-scrap-unit-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.ia-scrap-unit {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px;
+    background: linear-gradient(180deg, rgba(18,29,42,.92), rgba(10,17,26,.96));
+    border: 1px solid var(--ia-seam);
+    border-radius: 3px;
+    min-width: 0;
+}
+.ia-scrap-unit.off { opacity: .5; }
+.ia-scrap-unit.on { border-color: rgba(95,195,208,.55); }
+.ia-scrap-unit-art {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border-radius: 3px;
+    overflow: hidden;
+    background: #0a1018;
+}
+.ia-scrap-unit-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ia-scrap-unit-count {
+    position: absolute;
+    right: 3px;
+    bottom: 3px;
+    padding: 0 5px;
+    background: rgba(7,10,14,.88);
+    border: 1px solid var(--ia-steel);
+    border-radius: 8px;
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 700;
+    font-size: 11px;
+    color: var(--ia-amber-hi);
+    line-height: 1.3;
+}
+.ia-scrap-unit-name {
+    font-size: 10px;
+    color: var(--ia-ink2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+}
+.ia-scrap-unit-controls { display: flex; gap: 3px; align-items: center; }
+.ia-scrap-input {
+    width: 100% !important;
+    min-width: 0;
+    flex: 1 1 auto;
+    height: 22px !important;
+    padding: 1px 4px !important;
+    font-size: 11px !important;
+    text-align: right;
+    box-sizing: border-box;
+}
+.ia-scrap-max-btn {
+    flex: 0 0 auto;
+    height: 22px;
+    padding: 0 5px;
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 700;
+    font-size: 10px;
+    text-transform: uppercase;
+    color: var(--ia-ink);
+    background: rgba(36,53,67,.9);
+    border: 1px solid var(--ia-seam);
+    border-radius: 2px;
+    cursor: pointer;
+}
+.ia-scrap-max-btn:hover:not(:disabled) { border-color: var(--ia-amber); color: var(--ia-amber-hi); }
+.ia-scrap-max-btn:disabled { opacity: .4; cursor: not-allowed; }
+.ia-scrap-actions-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 8px; border-top: 1px solid var(--ia-seam-dim); }
+.ia-scrap-bulk-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.ia-scrap-bulk-btns .btn_blue { padding: 4px 10px !important; font-size: 11px !important; cursor: pointer; }
+.ia-scrap-submit-btn { padding: 6px 20px !important; font-size: 13px !important; cursor: pointer; }
+.ia-scrap-submit-btn.disabled, .ia-scrap-submit-btn:disabled { opacity: .45; filter: grayscale(.85); cursor: not-allowed !important; transform: none !important; }
+
+/* Import/Export responsive 2-col grid */
+.ia-ie-grid { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; align-items: start; }
+
+@media (max-width: 720px) {
+    .ia-merchant-hub-grid, .ia-rm-grid, .ia-scrap-grid, .ia-ie-grid { grid-template-columns: minmax(0, 1fr); }
+    .ia-scrap-unit-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+    .ia-scrap-unit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -1116,4 +1116,50 @@ class MerchantTest extends IsolatedAccountTestCase
         $expectedMetal = (int)floor($smallCargoObject->price->resources->metal->get() * 10 * 0.35);
         $this->assertEquals($expectedMetal, $returned['metal'], 'Resources should be calculated for 10 ships, not 1');
     }
+
+    public function testMerchantHubScrapArtAndOverlayNullMismatchGuards(): void
+    {
+        // Merchant Hub renders all 4 Iron Armada station cards with custom artwork.
+        $hub = $this->get('/merchant');
+        $hub->assertStatus(200);
+        $hub->assertSee('/img/iron-armada/banners/merchant.jpg', false);
+        $hub->assertSee('/img/iron-armada/auction/auction.jpg', false);
+        $hub->assertSee('/img/iron-armada/ui/scrap_merchant.webp', false);
+        $hub->assertSee('/img/iron-armada/ui/import_export_crate.webp', false);
+
+        // Scrap Merchant uses Iron Armada ship/defense artwork and yard portrait.
+        $scrap = $this->get('/merchant/scrap');
+        $scrap->assertStatus(200);
+        $scrap->assertSee('/img/iron-armada/ui/scrap_merchant.webp', false);
+        $scrap->assertSee('/img/iron-armada/obj/fighterLight.webp', false);
+        $scrap->assertDontSee('/img/merchant/scrap_merchant.jpg', false);
+
+        // Opening trade overlay with no active merchant renders cleanly (no 500 error).
+        cache()->forget('active_merchant_' . $this->currentUserId);
+        $this->get('/merchant/market/metal?overlay=1')
+            ->assertStatus(200)
+            ->assertSee(__('t_merchant.no_merchant_available'));
+
+        // Opening trade overlay for a mismatched resource type renders cleanly (no undefined array key 500).
+        cache()->forever('active_merchant_' . $this->currentUserId, [
+            'type' => 'crystal',
+            'trade_rates' => [
+                'give' => 'crystal',
+                'receive' => [
+                    'metal' => ['rate' => 2.5],
+                    'deuterium' => ['rate' => 0.8],
+                ],
+            ],
+            'called_at' => time(),
+        ]);
+        $this->get('/merchant/market/metal?overlay=1')
+            ->assertStatus(200)
+            ->assertSee(__('t_merchant.no_merchant_available'));
+
+        // Matching resource type renders the active trade table cleanly.
+        $this->get('/merchant/market/crystal?overlay=1')
+            ->assertStatus(200)
+            ->assertSee('/img/iron-armada/ui/res_crystal.webp', false)
+            ->assertSee(__('t_merchant.trade_resources'));
+    }
 }

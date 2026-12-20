@@ -72,27 +72,18 @@
     <div id="eventboxContent" style="display: none">
         <img height="16" width="16" src="/img/icons/3f9884806436537bdec305aa26fc60.gif">
     </div>
-    <div id="traderOverviewcomponent" class="maincontent ia-auction">
+    <div id="traderOverviewcomponent" class="maincontent ia-auction ia-merchant-page">
         <div id="traderOverview">
             <div id="inhalt">
-                <div id="planet" style="background-image: url('/img/iron-armada/auction/auction.jpg'); background-position: 0px 0px; height: 250px;" class="detail">
-                    <div id="detail" class="detail_screen small">
-                        <div id="techDetailLoading"></div>
-                    </div>
-                    <div id="loadingOverlay" style="display: none;">
-                        <img src="/img/icons/4161a64a933a5345d00cb9fdaa25c7.gif" alt="load...">
-                    </div>
+                <div id="planet" style="background-image: url('/img/iron-armada/auction/auction.jpg');" class="detail ia-merchant-banner">
                     <div id="header_text" style="display: block;">
                         <h2>{{ __('t_merchant.auction.title') }}</h2>
-                        <a class="back_to_overview js_backToOverview tooltip js_hideTipOnMobile right" href="{{ route('merchant.index') }}" data-tooltip-title="{{ __('t_merchant.back') }}" style="display: inline;"></a>
-                        <a class="small_back_to_overview js_backToOverview tooltip js_hideTipOnMobile" href="{{ route('merchant.index') }}" data-tooltip-title="{{ __('t_merchant.back') }}"></a>
+                        <a class="ia-merchant-back-btn" href="{{ route('merchant.index') }}">&larr; {{ __('t_merchant.back') }}</a>
                     </div>
                 </div>
-                <div class="c-left c-small"></div>
-                <div class="c-right c-small"></div>
 
                 <!-- Armada Salvage Auction Start -->
-                <div id="div_traderAuction" class="div_trader">
+                <div id="div_traderAuction" class="div_trader ia-merchant-panel">
                     <div class="header">
                         <h2>{{ __('t_merchant.auction.title') }}</h2>
                     </div>
