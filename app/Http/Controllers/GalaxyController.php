@@ -10,12 +10,15 @@ use Log;
 use OGame\Facades\AppUtil;
 use OGame\Factories\PlanetServiceFactory;
 use OGame\Models\Alliance;
+use OGame\Models\AllianceRelation;
 use OGame\Models\Enums\PlanetType;
+use OGame\Models\EspionageReport;
 use OGame\Models\FleetMission;
 use OGame\Models\FleetTemplate;
 use OGame\Models\Highscore;
 use OGame\Models\Planet;
 use OGame\Models\Planet\Coordinate;
+use OGame\Services\AllianceDiplomacyService;
 use OGame\Services\BuddyService;
 use OGame\Services\CharacterClassService;
 use OGame\Services\DebrisFieldService;
@@ -42,6 +45,20 @@ class GalaxyController extends OGameController
      * @var BuddyService
      */
     private BuddyService $buddyService;
+
+    /**
+     * Active alliance diplomacy map for the current viewer: [other_alliance_id => 'war'|'allied'|'nap'].
+     *
+     * @var array<int, string>
+     */
+    private array $diplomacyMap = [];
+
+    /**
+     * Viewer's latest owned espionage report ID per target in the currently viewed system: ["{position}:{planet_type}" => report_id].
+     *
+     * @var array<string, int>
+     */
+    private array $espionageReportMap = [];
 
     /**
      * Shows the galaxy index page.
@@ -116,6 +133,13 @@ class GalaxyController extends OGameController
         $this->playerService = $player;
         $this->planetServiceFactory = $planetServiceFactory;
 
+        // Preload viewer's active alliance diplomatic statuses and owned espionage reports for this system in 2 batch queries.
+        $viewerAllianceId = $player->getUser()->alliance_id;
+        $this->diplomacyMap = $viewerAllianceId !== null
+            ? app(AllianceDiplomacyService::class)->getAllianceRelationMap((int)$viewerAllianceId)
+            : [];
+        $this->espionageReportMap = $this->loadEspionageReportMap($player->getId(), $galaxy, $system);
+
         // Retrieve all planets from this galaxy and system.
         $planet_list = Planet::where([
             'galaxy' => $galaxy,
@@ -166,7 +190,7 @@ class GalaxyController extends OGameController
     {
         $isDestroyed = $planet->isDestroyed();
         $availableMissions = $isDestroyed ? [] : $this->getAvailableMissions($galaxy, $system, $position, $planet);
-        $planets_array = $this->createPlanetsArray($planet, $availableMissions);
+        $planets_array = $this->createPlanetsArray($planet, $availableMissions, $galaxy, $system, $position);
 
         $planetPlayer = $planet->getPlayer();
 
@@ -177,7 +201,7 @@ class GalaxyController extends OGameController
             'planets' => $planets_array,
             'player' => $isDestroyed
                 ? ['playerId' => 99999, 'playerName' => 'Deep space']
-                : ($planetPlayer !== null ? $this->getPlayerInfo($planetPlayer) : []),
+                : ($planetPlayer !== null ? $this->getPlayerInfo($planetPlayer, $galaxy, $system, $position) : []),
             'position' => $position,
             'positionFilters' => '',
             'system' => $system,
@@ -191,11 +215,16 @@ class GalaxyController extends OGameController
      *
      * @param PlanetService $planet
      * @param array<int, array<string, string>> $availableMissions
+     * @param int $galaxy
+     * @param int $system
+     * @param int $position
      * @return array<int, mixed>
      */
-    private function createPlanetsArray(PlanetService $planet, array $availableMissions): array
+    private function createPlanetsArray(PlanetService $planet, array $availableMissions, int $galaxy, int $system, int $position): array
     {
         $isDestroyed = $planet->isDestroyed();
+        $planetPlayerId = $planet->getPlayer()?->getId();
+        $isForeignPlayer = $planetPlayerId !== null && $planetPlayerId !== $this->playerService->getId();
 
         $planets_array = [
             [
@@ -203,10 +232,11 @@ class GalaxyController extends OGameController
                 'availableMissions' => $availableMissions,
                 'fleet' => [],
                 'imageInformation' => $planet->getPlanetBiomeType() . '_' . $planet->getPlanetImageType(),
+                'intel' => $isDestroyed ? null : $this->buildTargetIntel($galaxy, $system, $position, PlanetType::Planet->value, $isForeignPlayer),
                 'isDestroyed' => $isDestroyed,
                 'planetId' => $planet->getPlanetId(),
                 'planetName' => $isDestroyed ? __('t_galaxy.planet.destroyed') : $planet->getPlanetName(),
-                'playerId' => $isDestroyed ? 99999 : $planet->getPlayer()?->getId(),
+                'playerId' => $isDestroyed ? 99999 : $planetPlayerId,
                 'planetType' => 1,
             ]
         ];
@@ -273,12 +303,15 @@ class GalaxyController extends OGameController
     private function createMoonArray(PlanetService $moon): array
     {
         $isDestroyed = $moon->isDestroyed();
+        $coords = $moon->getPlanetCoordinates();
         $availableMissions = $isDestroyed ? [] : $this->getAvailableMissions(
-            $moon->getPlanetCoordinates()->galaxy,
-            $moon->getPlanetCoordinates()->system,
-            $moon->getPlanetCoordinates()->position,
+            $coords->galaxy,
+            $coords->system,
+            $coords->position,
             $moon
         );
+        $moonPlayerId = $moon->getPlayer()?->getId();
+        $isForeignPlayer = $moonPlayerId !== null && $moonPlayerId !== $this->playerService->getId();
 
         return [
             'activity' => $isDestroyed ? null : $this->getPlanetActivityStatus($moon),
@@ -286,10 +319,11 @@ class GalaxyController extends OGameController
             'fleet' => [],
             // Destroyed moons use the red-border moon_c sprite.
             'imageInformation' => $isDestroyed ? 'moon_c' : 'moon_a',
+            'intel' => $isDestroyed ? null : $this->buildTargetIntel($coords->galaxy, $coords->system, $coords->position, PlanetType::Moon->value, $isForeignPlayer),
             'isDestroyed' => $isDestroyed,
             'planetId' => $moon->getPlanetId(),
             'planetName' => $moon->getPlanetName(),
-            'playerId' => $isDestroyed ? 99999 : $moon->getPlayer()?->getId(),
+            'playerId' => $isDestroyed ? 99999 : $moonPlayerId,
             'planetType' => 3,
             'size' => $moon->getPlanetDiameter(),
             'tooltipInfo' => [
@@ -485,9 +519,12 @@ class GalaxyController extends OGameController
      * Gets player information for the galaxy view.
      *
      * @param PlayerService $player
+     * @param int $galaxy
+     * @param int $system
+     * @param int $position
      * @return array<string, mixed>
      */
-    private function getPlayerInfo(PlayerService $player): array
+    private function getPlayerInfo(PlayerService $player, int $galaxy, int $system, int $position): array
     {
         // Check if this is a foreign player (not self)
         $isForeignPlayer = $player->getId() !== $this->playerService->getId();
@@ -508,6 +545,10 @@ class GalaxyController extends OGameController
         $allianceTag = null;
         $allianceName = null;
         $allianceData = null;
+        $diplomacyStatus = null;
+        $diplomacyBadge = null;
+        $diplomacyLabel = null;
+        $diplomacyLink = null;
 
         if ($player->getUser()->alliance_id) {
             $alliance = Alliance::with(['highscore', 'members'])->withCount('members')->find($player->getUser()->alliance_id);
@@ -522,10 +563,32 @@ class GalaxyController extends OGameController
                 $highscoreRank = $alliance->highscore->general_rank ?? '?';
 
                 // Calculate which page this alliance is on in the highscore
-                $highscorePage = $highscoreRank !== '?' ? (int)ceil($highscoreRank / 100) : 1;
+                $allianceHighscorePage = $highscoreRank !== '?' ? (int)ceil($highscoreRank / 100) : 1;
 
                 // Check if current player is in same alliance
                 $isAllianceMember = $player->getUser()->alliance_id === $this->playerService->getUser()->alliance_id;
+
+                if (!$isAllianceMember) {
+                    $rawStatus = $this->diplomacyMap[$alliance->id] ?? null;
+                    if ($rawStatus !== null) {
+                        $diplomacyStatus = $rawStatus;
+                        $diplomacyBadge = match ($rawStatus) {
+                            AllianceRelation::TYPE_WAR => __('t_ingame.galaxy.diplomacy_badge_war'),
+                            AllianceRelation::TYPE_ALLIED => __('t_ingame.galaxy.diplomacy_badge_allied'),
+                            AllianceRelation::TYPE_NAP => __('t_ingame.galaxy.diplomacy_badge_nap'),
+                            default => null,
+                        };
+                        $diplomacyLabel = match ($rawStatus) {
+                            AllianceRelation::TYPE_WAR => __('t_ingame.galaxy.diplomacy_status_war'),
+                            AllianceRelation::TYPE_ALLIED => __('t_ingame.galaxy.diplomacy_status_allied'),
+                            AllianceRelation::TYPE_NAP => __('t_ingame.galaxy.diplomacy_status_nap'),
+                            default => null,
+                        };
+                        $diplomacyLink = $rawStatus === AllianceRelation::TYPE_WAR
+                            ? route('wars.index')
+                            : route('alliance.index');
+                    }
+                }
 
                 $allianceData = [
                     'available' => true,
@@ -533,10 +596,14 @@ class GalaxyController extends OGameController
                     'allianceTag' => $allianceTag,
                     'allianceName' => $allianceName,
                     'memberCount' => $memberCount,
-                    'highscoreLink' => route('highscore.index', ['category' => 2, 'page' => $highscorePage]),
+                    'highscoreLink' => route('highscore.index', ['category' => 2, 'page' => $allianceHighscorePage]),
                     'highscoreTitle' => (string)$highscoreRank,
                     'infoPageLink' => route('alliance.index'),
                     'infoPageTitle' => __('t_ingame.galaxy.alliance_page'),
+                    'diplomacyStatus' => $diplomacyStatus,
+                    'diplomacyBadge' => $diplomacyBadge,
+                    'diplomacyLabel' => $diplomacyLabel,
+                    'diplomacyLink' => $diplomacyLink,
                     // Alliance class not implemented yet
                     'allianceClassName' => null,
                     'allianceClassCss' => null,
@@ -550,6 +617,8 @@ class GalaxyController extends OGameController
                 ];
             }
         }
+
+        $planetIntel = $this->buildTargetIntel($galaxy, $system, $position, PlanetType::Planet->value, $isForeignPlayer);
 
         return [
             'actions' => [
@@ -588,6 +657,18 @@ class GalaxyController extends OGameController
                     'title' => __('t_ingame.profile.view_dossier'),
                     'link' => route('profile.show', ['userId' => $player->getId()]),
                 ],
+                'simulate' => [
+                    'available' => $planetIntel['simulateAvailable'],
+                    'title' => $planetIntel['simulateTitle'],
+                    'link' => $planetIntel['simulateLink'],
+                    'hasSpyReport' => $planetIntel['hasSpyReport'],
+                    'spyReportId' => $planetIntel['spyReportId'],
+                ],
+                'flightCalc' => [
+                    'available' => true,
+                    'title' => $planetIntel['flightCalcTitle'],
+                    'link' => $planetIntel['flightCalcLink'],
+                ],
                 'message' => [
                     'available' => $isForeignPlayer && !$isTargetAdmin,
                     'disabledChatBar' => false,
@@ -608,11 +689,95 @@ class GalaxyController extends OGameController
             'allianceTag' => $allianceTag,
             'allianceName' => $allianceName,
             'isAllianceMember' => $alliance !== null && $player->getUser()->alliance_id === $this->playerService->getUser()->alliance_id,
+            'diplomacyStatus' => $diplomacyStatus,
+            'diplomacyBadge' => $diplomacyBadge,
+            'diplomacyLabel' => $diplomacyLabel,
+            'diplomacyLink' => $diplomacyLink,
 
             'isBanned' => $player->isBanned(),
             // Not implemented yet:
             //'isHonorableTarget' => $player->isHonorableTarget(),
             //'isOutlaw' => $player->isOutlaw(),
+        ];
+    }
+
+    /**
+     * Load the viewer's most recent owned espionage report ID per planet/moon in the viewed system.
+     *
+     * @return array<string, int> Map of "{position}:{planet_type}" => espionage_report_id
+     */
+    private function loadEspionageReportMap(int $viewerUserId, int $galaxy, int $system): array
+    {
+        $rows = EspionageReport::query()
+            ->join('messages', 'messages.espionage_report_id', '=', 'espionage_reports.id')
+            ->where('messages.user_id', $viewerUserId)
+            ->where('espionage_reports.planet_galaxy', $galaxy)
+            ->where('espionage_reports.planet_system', $system)
+            ->orderByDesc('espionage_reports.id')
+            ->get([
+                'espionage_reports.id',
+                'espionage_reports.planet_position',
+                'espionage_reports.planet_type',
+            ]);
+
+        $map = [];
+        foreach ($rows as $row) {
+            $key = $row->planet_position . ':' . $row->planet_type;
+            if (!isset($map[$key])) {
+                $map[$key] = (int)$row->id;
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * Build quick target intelligence shortcuts (Combat Simulator + Flight Calculator) for a planet or moon.
+     *
+     * @return array{
+     *     flightCalcLink: string,
+     *     flightCalcTitle: string,
+     *     simulateAvailable: bool,
+     *     simulateLink: string|null,
+     *     simulateTitle: string|null,
+     *     hasSpyReport: bool,
+     *     spyReportId: int|null
+     * }
+     */
+    private function buildTargetIntel(int $galaxy, int $system, int $position, int $planetType, bool $isForeignPlayer): array
+    {
+        $spyReportId = $isForeignPlayer
+            ? ($this->espionageReportMap[$position . ':' . $planetType] ?? null)
+            : null;
+
+        $defaultMission = $isForeignPlayer ? 1 : 3;
+        $flightCalcLink = route('fleet.calculator.index', [
+            'galaxy' => $galaxy,
+            'system' => $system,
+            'position' => $position,
+            'type' => $planetType,
+            'mission' => $defaultMission,
+        ]);
+
+        $simulateLink = null;
+        $simulateTitle = null;
+        if ($isForeignPlayer) {
+            $simulateLink = $spyReportId !== null
+                ? route('simulator.index', ['espionage_report' => $spyReportId])
+                : route('simulator.index');
+            $simulateTitle = $spyReportId !== null
+                ? (string)__('t_ingame.galaxy.action_simulate_spy')
+                : (string)__('t_ingame.galaxy.action_simulate');
+        }
+
+        return [
+            'flightCalcLink' => $flightCalcLink,
+            'flightCalcTitle' => (string)__('t_ingame.galaxy.action_flight_calc'),
+            'simulateAvailable' => $isForeignPlayer,
+            'simulateLink' => $simulateLink,
+            'simulateTitle' => $simulateTitle,
+            'hasSpyReport' => $spyReportId !== null,
+            'spyReportId' => $spyReportId,
         ];
     }
 

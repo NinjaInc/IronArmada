@@ -495,6 +495,31 @@ class AllianceDiplomacyService
     }
 
     /**
+     * Build a map of active diplomatic statuses between `$allianceId` and other alliances.
+     *
+     * @return array<int, string> Map of [other_alliance_id => 'war'|'allied'|'nap']
+     */
+    public function getAllianceRelationMap(int $allianceId): array
+    {
+        $relations = AllianceRelation::where('status', AllianceRelation::STATUS_ACTIVE)
+            ->where(function ($q) use ($allianceId): void {
+                $q->where('initiator_alliance_id', $allianceId)
+                    ->orWhere('target_alliance_id', $allianceId);
+            })
+            ->get(['initiator_alliance_id', 'target_alliance_id', 'type']);
+
+        $map = [];
+        foreach ($relations as $relation) {
+            $otherId = $relation->initiator_alliance_id === $allianceId
+                ? (int)$relation->target_alliance_id
+                : (int)$relation->initiator_alliance_id;
+            $map[$otherId] = $relation->type;
+        }
+
+        return $map;
+    }
+
+    /**
      * Public Universe Wars ledger (active conflicts + recent concluded wars).
      *
      * @return array{active_wars: Collection<int, AllianceWar>, past_wars: Collection<int, AllianceWar>}

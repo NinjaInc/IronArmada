@@ -67,29 +67,29 @@
                                     <label>
                                         <span>{{ __('t_ingame.fleet_calc.mission') }}</span>
                                         <select id="fcMission">
-                                            <option value="1">{{ __('t_ingame.fleet_calc.mission_attack') }}</option>
-                                            <option value="3" selected>{{ __('t_ingame.fleet_calc.mission_transport') }}</option>
-                                            <option value="4">{{ __('t_ingame.fleet_calc.mission_deployment') }}</option>
-                                            <option value="6">{{ __('t_ingame.fleet_calc.mission_espionage') }}</option>
-                                            <option value="8">{{ __('t_ingame.fleet_calc.mission_recycle') }}</option>
-                                            <option value="15">{{ __('t_ingame.fleet_calc.mission_expedition') }}</option>
-                                            <option value="5">{{ __('t_ingame.fleet_calc.mission_acs_defend') }}</option>
-                                            <option value="7">{{ __('t_ingame.fleet_calc.mission_colonise') }}</option>
-                                            <option value="9">{{ __('t_ingame.fleet_calc.mission_moon_destruction') }}</option>
+                                            <option value="1" {{ $prefill['mission'] === 1 ? 'selected' : '' }}>{{ __('t_ingame.fleet_calc.mission_attack') }}</option>
+                                            <option value="3" {{ $prefill['mission'] === 3 ? 'selected' : '' }}>{{ __('t_ingame.fleet_calc.mission_transport') }}</option>
+                                            <option value="4" {{ $prefill['mission'] === 4 ? 'selected' : '' }}>{{ __('t_ingame.fleet_calc.mission_deployment') }}</option>
+                                            <option value="6" {{ $prefill['mission'] === 6 ? 'selected' : '' }}>{{ __('t_ingame.fleet_calc.mission_espionage') }}</option>
+                                            <option value="8" {{ $prefill['mission'] === 8 ? 'selected' : '' }}>{{ __('t_ingame.fleet_calc.mission_recycle') }}</option>
+                                            <option value="15" {{ $prefill['mission'] === 15 ? 'selected' : '' }}>{{ __('t_ingame.fleet_calc.mission_expedition') }}</option>
+                                            <option value="5" {{ $prefill['mission'] === 5 ? 'selected' : '' }}>{{ __('t_ingame.fleet_calc.mission_acs_defend') }}</option>
+                                            <option value="7" {{ $prefill['mission'] === 7 ? 'selected' : '' }}>{{ __('t_ingame.fleet_calc.mission_colonise') }}</option>
+                                            <option value="9" {{ $prefill['mission'] === 9 ? 'selected' : '' }}>{{ __('t_ingame.fleet_calc.mission_moon_destruction') }}</option>
                                         </select>
                                     </label>
                                     <div class="ia-fc-coords-field">
                                         <span>{{ __('t_ingame.fleet_calc.target_coords') }}</span>
                                         <div class="ia-fc-coords-inputs">
-                                            <input type="number" id="fcGalaxy" class="textInput" min="1" max="{{ $context['max_galaxies'] }}" value="{{ $context['planets'][0]['galaxy'] ?? 1 }}">
+                                            <input type="number" id="fcGalaxy" class="textInput" min="1" max="{{ $context['max_galaxies'] }}" value="{{ $prefill['galaxy'] }}">
                                             <span>:</span>
-                                            <input type="number" id="fcSystem" class="textInput" min="1" max="499" value="{{ $context['planets'][0]['system'] ?? 1 }}">
+                                            <input type="number" id="fcSystem" class="textInput" min="1" max="499" value="{{ $prefill['system'] }}">
                                             <span>:</span>
-                                            <input type="number" id="fcPosition" class="textInput" min="1" max="16" value="{{ min(15, ($context['planets'][0]['position'] ?? 1) + 1) }}">
+                                            <input type="number" id="fcPosition" class="textInput" min="1" max="16" value="{{ $prefill['position'] }}">
                                             <select id="fcTargetType">
-                                                <option value="1">{{ __('t_ingame.fleet_calc.type_planet') }}</option>
-                                                <option value="3">{{ __('t_ingame.fleet_calc.type_moon') }}</option>
-                                                <option value="2">{{ __('t_ingame.fleet_calc.type_debris') }}</option>
+                                                <option value="1" {{ $prefill['type'] === 1 ? 'selected' : '' }}>{{ __('t_ingame.fleet_calc.type_planet') }}</option>
+                                                <option value="3" {{ $prefill['type'] === 3 ? 'selected' : '' }}>{{ __('t_ingame.fleet_calc.type_moon') }}</option>
+                                                <option value="2" {{ $prefill['type'] === 2 ? 'selected' : '' }}>{{ __('t_ingame.fleet_calc.type_debris') }}</option>
                                             </select>
                                         </div>
                                     </div>
@@ -190,14 +190,14 @@
                                     <div class="ia-fc-coords-field">
                                         <span>{{ __('t_ingame.fleet_calc.target_coords') }}</span>
                                         <div class="ia-fc-coords-inputs">
-                                            <input type="number" id="tpGalaxy" class="textInput" min="1" max="{{ $context['max_galaxies'] }}" value="{{ $context['planets'][0]['galaxy'] ?? 1 }}">
+                                            <input type="number" id="tpGalaxy" class="textInput" min="1" max="{{ $context['max_galaxies'] }}" value="{{ $prefill['galaxy'] }}">
                                             <span>:</span>
-                                            <input type="number" id="tpSystem" class="textInput" min="1" max="499" value="{{ $context['planets'][0]['system'] ?? 1 }}">
+                                            <input type="number" id="tpSystem" class="textInput" min="1" max="499" value="{{ $prefill['system'] }}">
                                             <span>:</span>
-                                            <input type="number" id="tpPosition" class="textInput" min="1" max="16" value="{{ min(15, ($context['planets'][0]['position'] ?? 1) + 1) }}">
+                                            <input type="number" id="tpPosition" class="textInput" min="1" max="16" value="{{ $prefill['position'] }}">
                                             <select id="tpTargetType">
-                                                <option value="1">{{ __('t_ingame.fleet_calc.type_planet') }}</option>
-                                                <option value="3">{{ __('t_ingame.fleet_calc.type_moon') }}</option>
+                                                <option value="1" {{ $prefill['type'] !== 3 ? 'selected' : '' }}>{{ __('t_ingame.fleet_calc.type_planet') }}</option>
+                                                <option value="3" {{ $prefill['type'] === 3 ? 'selected' : '' }}>{{ __('t_ingame.fleet_calc.type_moon') }}</option>
                                             </select>
                                         </div>
                                     </div>
@@ -606,6 +606,10 @@
                 })
                 .catch(function() { showError('Network error'); });
             });
+
+            @if ($prefill['has_target'] && $initialTab === 'flight')
+                document.getElementById('fcCalculateBtn').click();
+            @endif
         })();
     </script>
 @endsection

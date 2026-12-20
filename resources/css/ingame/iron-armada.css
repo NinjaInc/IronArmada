@@ -1977,3 +1977,89 @@ body#ingamepage #buttonz div.move-box:hover { background-color: var(--ia-amber-h
 @media (max-width: 720px) {
     .ia-fc-form-grid, .ia-fc-ships-grid, .ia-fc-res-inputs, .ia-fc-transport-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ===== Galaxy Diplomatic Overlays & Target Intelligence ===== */
+.ia-dip-badge {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 1px 4px;
+    border-radius: 2px;
+    font-family: "Barlow Condensed", sans-serif;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    line-height: 1.25;
+    text-transform: uppercase;
+    vertical-align: middle;
+    border: 1px solid transparent;
+}
+.ia-dip-badge.is-war {
+    background: rgba(196, 38, 38, .28);
+    border-color: rgba(244, 88, 88, .75);
+    color: #ff9c9c;
+}
+.ia-dip-badge.is-allied {
+    background: rgba(34, 158, 92, .24);
+    border-color: rgba(74, 214, 138, .68);
+    color: #8bf0b8;
+}
+.ia-dip-badge.is-nap {
+    background: rgba(44, 132, 186, .24);
+    border-color: rgba(102, 188, 240, .68);
+    color: #9cd6ff;
+}
+
+#galaxyContent .ctContentRow.ia-dip-row-war .cellPosition {
+    border-left: 3px solid #f05252;
+}
+#galaxyContent .ctContentRow.ia-dip-row-war .cellAlliance,
+#galaxyContent .ctContentRow.ia-dip-row-war .cellPlayerName {
+    background-color: rgba(94, 22, 26, .52);
+    border-color: rgba(235, 86, 86, .48);
+}
+#galaxyContent .ctContentRow.ia-dip-row-allied .cellPosition {
+    border-left: 3px solid #38c97a;
+}
+#galaxyContent .ctContentRow.ia-dip-row-allied .cellAlliance,
+#galaxyContent .ctContentRow.ia-dip-row-allied .cellPlayerName {
+    background-color: rgba(18, 66, 44, .5);
+    border-color: rgba(66, 198, 126, .45);
+}
+#galaxyContent .ctContentRow.ia-dip-row-nap .cellPosition {
+    border-left: 3px solid #59b4f0;
+}
+#galaxyContent .ctContentRow.ia-dip-row-nap .cellAlliance,
+#galaxyContent .ctContentRow.ia-dip-row-nap .cellPlayerName {
+    background-color: rgba(20, 52, 78, .5);
+    border-color: rgba(90, 178, 236, .45);
+}
+
+.galaxyTooltip .ia-galaxy-dip-status {
+    margin-bottom: 4px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid rgba(74, 118, 156, .35);
+    font-weight: 700;
+}
+.galaxyTooltip .ia-galaxy-dip-status .ia-dip-badge {
+    margin-left: 0;
+    margin-right: 4px;
+}
+.galaxyTooltip .ia-galaxy-dip-status.is-war a,
+.galaxyTooltip .ia-galaxy-dip-status.is-war { color: #ff9c9c; }
+.galaxyTooltip .ia-galaxy-dip-status.is-allied a,
+.galaxyTooltip .ia-galaxy-dip-status.is-allied { color: #8bf0b8; }
+.galaxyTooltip .ia-galaxy-dip-status.is-nap a,
+.galaxyTooltip .ia-galaxy-dip-status.is-nap { color: #9cd6ff; }
+
+.galaxyTooltip .ia-galaxy-intel-item a {
+    color: var(--ia-amber-hi) !important;
+}
+.galaxyTooltip .ia-galaxy-intel-item.ia-galaxy-intel-spy a {
+    color: #8bf0b8 !important;
+    font-weight: 700;
+}
+
+#legendTT dl dt .ia-dip-badge {
+    margin-left: 0;
+}
+

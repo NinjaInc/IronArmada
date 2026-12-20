@@ -34990,15 +34990,28 @@ function renderPhalanx(galaxyContentObject) {
 
 function renderAlliance(galaxyContentObject, systemData) {
   let {
-    player
+    player,
+    position
   } = galaxyContentObject;
 
+  let rowElement = $("#galaxyRow" + position);
+  rowElement.removeClass("ia-dip-row-war ia-dip-row-allied ia-dip-row-nap");
+
+  if (player.diplomacyStatus) {
+    rowElement.addClass("ia-dip-row-" + player.diplomacyStatus);
+  }
+
   if (player.allianceId) {
-    $("#galaxyRow" + galaxyContentObject.position + " .cellAlliance").html(`
+    let dipBadge = "";
+    if (player.diplomacyStatus && player.diplomacyBadge) {
+      dipBadge = `<span class="ia-dip-badge is-${player.diplomacyStatus}" title="${player.diplomacyLabel || ""}">${player.diplomacyBadge}</span>`;
+    }
+
+    $("#galaxyRow" + position + " .cellAlliance").html(`
                 <span
                 class="${player.isAllianceMember ? "status_abbr_ally_own" : ""} tooltipRel tooltipClose tooltipRight js_hideTipOnMobile"
-                rel="alliance${player.allianceId}">
-                    ${player.allianceTag} ${getAllianceTooltip(galaxyContentObject, systemData)}
+                rel="alliance${player.allianceId}_${position}">
+                    ${player.allianceTag}${dipBadge}${getAllianceTooltip(galaxyContentObject, systemData)}
                 </span>
             `);
   }
@@ -35025,7 +35038,8 @@ function renderEmptySlotActions(galaxyContentObject, systemData) {
 
 function getPlayerName(galaxyContentObject, systemData) {
   let {
-    player
+    player,
+    position
   } = galaxyContentObject;
   let playerName = "";
 
@@ -35035,7 +35049,7 @@ function getPlayerName(galaxyContentObject, systemData) {
 
   if (player.playerId !== systemData.playerId) {
     playerName += `<span class="playerName tooltipRel tooltipClose tooltipRight js_hideTipOnMobile ${getPlayerColorClass(player)}"
-           rel="player${player.playerId}">${player.playerName}${getPlayerTooltip(galaxyContentObject)}</span>`;
+           rel="player${player.playerId}_${position}">${player.playerName}${getPlayerTooltip(galaxyContentObject)}</span>`;
   } else {
     playerName += `<span class="${getPlayerColorClass(player)} ownPlayerRow">${player.playerName}</span>`;
   }
@@ -35200,6 +35214,24 @@ function getMoonTooltip(planet, galaxyContentObject, systemData) {
         `;
 }
 
+function getTargetIntelLinks(planet) {
+  if (!planet || !planet.intel) {
+    return "";
+  }
+
+  let intelHTML = "";
+  if (planet.intel.simulateAvailable && planet.intel.simulateLink) {
+    let spyClass = planet.intel.hasSpyReport ? " ia-galaxy-intel-spy" : "";
+    intelHTML += `<li class="ia-galaxy-intel-item${spyClass}"><a href="${planet.intel.simulateLink}">${planet.intel.simulateTitle}</a></li>`;
+  }
+
+  if (planet.intel.flightCalcLink) {
+    intelHTML += `<li class="ia-galaxy-intel-item"><a href="${planet.intel.flightCalcLink}">${planet.intel.flightCalcTitle}</a></li>`;
+  }
+
+  return intelHTML;
+}
+
 function getPlanetOrMoonTooltipLinks(planet, galaxyContentObject, systemData) {
   let linkHTML = getActivityElement(planet.activity);
   let {
@@ -35218,8 +35250,10 @@ function getPlanetOrMoonTooltipLinks(planet, galaxyContentObject, systemData) {
     player
   } = galaxyContentObject;
 
+  let intelHTML = getTargetIntelLinks(planet);
+
   if (player.isOnVacation) {
-    linkHTML += loca.LOCA_FLEET_PLAYER_UMODE;
+    linkHTML += `<li>${loca.LOCA_FLEET_PLAYER_UMODE}</li>${intelHTML}`;
     return linkHTML;
   }
 
@@ -35230,7 +35264,7 @@ function getPlanetOrMoonTooltipLinks(planet, galaxyContentObject, systemData) {
       linkHTML += `<li><a href="${premiumLink}">${loca.LOCA_HEADER_GETADMIRAL}</a></li>`;
     }
 
-    return linkHTML;
+    return linkHTML + intelHTML;
   }
 
   if (planet.availableMissions) {
@@ -35268,10 +35302,10 @@ function getPlanetOrMoonTooltipLinks(planet, galaxyContentObject, systemData) {
       }
     }
 
-    return linkHTML;
+    return linkHTML + intelHTML;
   }
 
-  return loca.LOCA_FLEET_NO_ACTION_AVAILABLE;
+  return intelHTML || loca.LOCA_FLEET_NO_ACTION_AVAILABLE;
 }
 
 function getEspionageMission(galaxyContentObject, planet, systemData) {
@@ -35348,11 +35382,23 @@ function getDebrisTooltip(planet, galaxyContentObject, systemData) {
 
 function getPlayerTooltip(galaxyContentObject) {
   let {
-    player
+    player,
+    position
   } = galaxyContentObject;
   let {
     actions
   } = player;
+  let diplomacyLine = "";
+
+  if (player.diplomacyStatus && player.diplomacyLabel) {
+    let badge = `<span class="ia-dip-badge is-${player.diplomacyStatus}">${player.diplomacyBadge || ""}</span>`;
+    if (player.diplomacyLink) {
+      diplomacyLine = `<li class="ia-galaxy-dip-status is-${player.diplomacyStatus}"><a href="${player.diplomacyLink}">${badge} ${player.diplomacyLabel}</a></li>`;
+    } else {
+      diplomacyLine = `<li class="ia-galaxy-dip-status is-${player.diplomacyStatus}">${badge} ${player.diplomacyLabel}</li>`;
+    }
+  }
+
   let rankLink = "";
 
   if (actions.highscore.available) {
@@ -35363,6 +35409,19 @@ function getPlayerTooltip(galaxyContentObject) {
 
   if (actions.profile && actions.profile.available) {
     profileLink = `<li><a href="${actions.profile.link}">${actions.profile.title}</a></li>`;
+  }
+
+  let simulateLink = "";
+
+  if (actions.simulate && actions.simulate.available && actions.simulate.link) {
+    let spyClass = actions.simulate.hasSpyReport ? " ia-galaxy-intel-spy" : "";
+    simulateLink = `<li class="ia-galaxy-intel-item${spyClass}"><a href="${actions.simulate.link}">${actions.simulate.title}</a></li>`;
+  }
+
+  let flightCalcLink = "";
+
+  if (actions.flightCalc && actions.flightCalc.available && actions.flightCalc.link) {
+    flightCalcLink = `<li class="ia-galaxy-intel-item"><a href="${actions.flightCalc.link}">${actions.flightCalc.title}</a></li>`;
   }
 
   let messageLink = "";
@@ -35406,12 +35465,15 @@ function getPlayerTooltip(galaxyContentObject) {
   }
 
   return `
-        <div id="player${player.playerId}" style="display: none;"  class="htmlTooltip galaxyTooltip">
+        <div id="player${player.playerId}_${position}" style="display: none;"  class="htmlTooltip galaxyTooltip">
             <h1>${getPlayerSelectedLanguage(player)}<span>${player.playerName}</span></h1>
             <div class="splitLine"></div>
             <ul class="ListLinks">
+                ${diplomacyLine}
                 ${rankLink}
                 ${profileLink}
+                ${simulateLink}
+                ${flightCalcLink}
                 ${messageLink}
                 ${buddyLink}
                 ${supportLink}
@@ -35827,7 +35889,8 @@ function getDiscoveryLinkIcon(galaxyContentObject) {
 
 function getAllianceTooltip(galaxyContentObject) {
   let {
-    player
+    player,
+    position
   } = galaxyContentObject;
   let {
     alliance
@@ -35835,6 +35898,17 @@ function getAllianceTooltip(galaxyContentObject) {
 
   if (!alliance) {
     return "";
+  }
+
+  let diplomacyLine = "";
+
+  if (alliance.diplomacyStatus && alliance.diplomacyLabel) {
+    let badge = `<span class="ia-dip-badge is-${alliance.diplomacyStatus}">${alliance.diplomacyBadge || ""}</span>`;
+    if (alliance.diplomacyLink) {
+      diplomacyLine = `<li class="ia-galaxy-dip-status is-${alliance.diplomacyStatus}"><a href="${alliance.diplomacyLink}">${badge} ${alliance.diplomacyLabel}</a></li>`;
+    } else {
+      diplomacyLine = `<li class="ia-galaxy-dip-status is-${alliance.diplomacyStatus}">${badge} ${alliance.diplomacyLabel}</li>`;
+    }
   }
 
   let allianceClass = "";
@@ -35858,13 +35932,14 @@ function getAllianceTooltip(galaxyContentObject) {
   }
 
   return `
-        <div id="alliance${player.allianceId}" style="display: none;"  class="htmlTooltip galaxyTooltip">
+        <div id="alliance${player.allianceId}_${position}" style="display: none;"  class="htmlTooltip galaxyTooltip">
             <h1>
                 ${getAllianceSelectedLanguage(player)}
                 ${player.allianceName}
             </h1>
             <div class="splitLine"></div>
             <ul class="ListLinks">
+                ${diplomacyLine}
                 <li class="rank">${loca.LOCA_GALAXY_RANK}: <a href="${alliance.highscoreLink}">${alliance.highscoreTitle}</a></li>
                 <li class="members">${loca.LOCA_NETWORK_USERS}: ${alliance.memberCount}</li>
                 ${allianceClass}
@@ -35924,6 +35999,7 @@ function clearPosition(position) {
   rowElement.removeClass('filtered_filter_newbie');
   rowElement.removeClass('empty_filter');
   rowElement.removeClass('filtered_filter_empty');
+  rowElement.removeClass('ia-dip-row-war ia-dip-row-allied ia-dip-row-nap');
 }
 
 function displayContentGalaxy(data) {

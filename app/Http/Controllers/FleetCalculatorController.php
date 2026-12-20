@@ -19,6 +19,7 @@ class FleetCalculatorController extends OGameController
         Request $request,
         PlayerService $player,
         FleetCalculatorService $calculatorService,
+        SettingsService $settingsService,
     ): View {
         $this->setBodyId('fleet1');
 
@@ -34,10 +35,39 @@ class FleetCalculatorController extends OGameController
             $initialTab = 'flight';
         }
 
+        $maxGalaxies = max(1, $settingsService->numberOfGalaxies());
+        $defaultPlanet = $context['planets'][0] ?? ['galaxy' => 1, 'system' => 1, 'position' => 1];
+
+        $hasTargetPrefill = $request->query->has('galaxy')
+            || $request->query->has('system')
+            || $request->query->has('position');
+
+        $prefillGalaxy = max(1, min($maxGalaxies, (int)$request->query('galaxy', (string)$defaultPlanet['galaxy'])));
+        $prefillSystem = max(1, min(UniverseConstants::MAX_SYSTEM_COUNT, (int)$request->query('system', (string)$defaultPlanet['system'])));
+        $defaultPosition = min(15, (int)$defaultPlanet['position'] + 1);
+        $prefillPosition = max(1, min(16, (int)$request->query('position', (string)$defaultPosition)));
+
+        $rawType = (int)$request->query('type', '1');
+        $prefillType = in_array($rawType, [1, 2, 3], true) ? $rawType : 1;
+
+        $rawMission = (int)$request->query('mission', '3');
+        $allowedMissions = [1, 3, 4, 5, 6, 7, 8, 9, 15];
+        $prefillMission = in_array($rawMission, $allowedMissions, true) ? $rawMission : 3;
+
+        $prefill = [
+            'has_target' => $hasTargetPrefill,
+            'galaxy' => $prefillGalaxy,
+            'system' => $prefillSystem,
+            'position' => $prefillPosition,
+            'type' => $prefillType,
+            'mission' => $prefillMission,
+        ];
+
         return view('ingame.fleet.calculator', [
             'context' => $context,
             'consolidation' => $consolidation,
             'initialTab' => $initialTab,
+            'prefill' => $prefill,
         ]);
     }
 

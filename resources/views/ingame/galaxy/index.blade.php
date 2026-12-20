@@ -553,6 +553,15 @@
 
                     <dt class="abbreviation status_abbr_honorableTarget">{{ __('t_ingame.galaxy.status_honorable_abbr') }}</dt>
                     <dd class="description">{{ __('t_ingame.galaxy.legend_honorable') }}</dd>
+
+                    <dt class="abbreviation"><span class="ia-dip-badge is-war">{{ __('t_ingame.galaxy.diplomacy_badge_war') }}</span></dt>
+                    <dd class="description">{{ __('t_ingame.galaxy.legend_diplomacy_war') }}</dd>
+
+                    <dt class="abbreviation"><span class="ia-dip-badge is-allied">{{ __('t_ingame.galaxy.diplomacy_badge_allied') }}</span></dt>
+                    <dd class="description">{{ __('t_ingame.galaxy.legend_diplomacy_allied') }}</dd>
+
+                    <dt class="abbreviation"><span class="ia-dip-badge is-nap">{{ __('t_ingame.galaxy.diplomacy_badge_nap') }}</span></dt>
+                    <dd class="description">{{ __('t_ingame.galaxy.legend_diplomacy_nap') }}</dd>
                 </dl>
             </div>
         </div>

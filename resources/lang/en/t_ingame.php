@@ -520,6 +520,20 @@ return [
         'alliance_page'   => 'Alliance Page',
         'apply'           => 'Apply',
         'contact_support' => 'Contact support',
+
+        // Diplomatic overlays & target intelligence shortcuts
+        'diplomacy_badge_war'    => 'WAR',
+        'diplomacy_badge_allied' => 'ALLY',
+        'diplomacy_badge_nap'    => 'NAP',
+        'diplomacy_status_war'    => 'At War — View War Room',
+        'diplomacy_status_allied' => 'Military Alliance',
+        'diplomacy_status_nap'    => 'Non-Aggression Pact',
+        'legend_diplomacy_war'    => 'Alliance at war with yours',
+        'legend_diplomacy_allied' => 'Allied alliance (Military Pact)',
+        'legend_diplomacy_nap'    => 'Non-Aggression Pact (NAP)',
+        'action_simulate'         => 'Simulate Battle',
+        'action_simulate_spy'     => 'Simulate (Latest Spy Report)',
+        'action_flight_calc'      => 'Flight Calculator',
     ],
 
     // -------------------------------------------------------------------------
