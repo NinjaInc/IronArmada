@@ -2,14 +2,18 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Support\Carbon;
 use OGame\Enums\CharacterClass;
 use OGame\Factories\GameMissionFactory;
+use OGame\Factories\PlanetServiceFactory;
 use OGame\GameObjects\Models\Units\UnitCollection;
+use OGame\Models\DebrisField;
 use OGame\Models\Planet\Coordinate;
 use OGame\Models\Resources;
 use OGame\Models\User;
 use OGame\Services\FleetMissionService;
 use OGame\Services\ObjectService;
+use OGame\Services\PlayerService;
 use Tests\IsolatedAccountTestCase;
 
 class FleetCalculatorTest extends IsolatedAccountTestCase
@@ -21,11 +25,17 @@ class FleetCalculatorTest extends IsolatedAccountTestCase
             ->assertSee(__('t_ingame.fleet_calc.title'))
             ->assertSee(__('t_ingame.fleet_calc.tab_flight'))
             ->assertSee(__('t_ingame.fleet_calc.tab_transport'))
-            ->assertSee(__('t_ingame.fleet_calc.tab_consolidate'));
+            ->assertSee(__('t_ingame.fleet_calc.tab_consolidate'))
+            ->assertSee(__('t_ingame.fleet_calc.tab_fleetsave'));
+
+        $this->get(route('fleet.calculator.index', ['tab' => 'fleetsave']))
+            ->assertStatus(200)
+            ->assertSee(__('t_ingame.fleet_calc.fs_title'));
 
         $this->get(route('fleet.index'))
             ->assertStatus(200)
-            ->assertSee(route('fleet.calculator.index'), false);
+            ->assertSee(route('fleet.calculator.index'), false)
+            ->assertSee(route('fleet.calculator.index', ['tab' => 'fleetsave']), false);
 
         $this->get(route('empire.index'))
             ->assertStatus(200)
@@ -261,7 +271,7 @@ class FleetCalculatorTest extends IsolatedAccountTestCase
         $user = User::findOrFail($this->currentUserId);
         $user->character_class = CharacterClass::GENERAL->value;
         $user->save();
-        app()->forgetInstance(\OGame\Services\PlayerService::class);
+        app()->forgetInstance(PlayerService::class);
         $this->actingAs(User::findOrFail($user->id));
 
         $general75Resp = $this->get(route('fleet.index', ['speed' => 75]));
@@ -273,5 +283,176 @@ class FleetCalculatorTest extends IsolatedAccountTestCase
         $general5Resp->assertStatus(200);
         $general5Resp->assertSee('var fleetSpeedValue = 0.5;', false);
         $general5Resp->assertSee('value="0.5" steps="20"', false);
+    }
+
+    public function testFleetsavePlannerSolvesDeploymentAndPrefillsDispatch(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 12, 21, 1, 0, 0, 'UTC'));
+        try {
+            $this->planetAddResources(new Resources(50000, 25000, 15000, 0));
+            $this->planetAddUnit('large_cargo', 6);
+
+            $secondPlanet = $this->secondPlanetService;
+            $this->assertNotNull($secondPlanet);
+
+            $resp = $this->postJson(route('fleet.calculator.fleetsave'), [
+                'origin_planet_id' => $this->planetService->getPlanetId(),
+                'mode' => 'deployment',
+                'target_mode' => 'auto',
+                'time_mode' => 'duration',
+                'duration_hours' => 4,
+                'duration_minutes' => 0,
+                'metal' => 40000,
+                'crystal' => 20000,
+                'deuterium' => 15000,
+                'ships' => ['large_cargo' => 6],
+            ]);
+            $resp->assertStatus(200)->assertJsonPath('status', 'success');
+
+            $result = $resp->json('result');
+            $best = $result['best'];
+
+            $this->assertSame('deployment', $result['mode']);
+            $this->assertSame(4, $result['mission_type']);
+            $this->assertFalse($result['is_round_trip']);
+            $this->assertSame('2026-12-21 01:00:00', $best['departure_utc']);
+            $this->assertSame($secondPlanet->getPlanetCoordinates()->asString(), $best['target_coords']);
+            $this->assertSame('recall_safe', $best['safety_code']);
+            $this->assertNotEmpty($best['recall_midpoint_utc']);
+            $this->assertNotEmpty($best['arrival_utc']);
+            $this->assertGreaterThan(0, $best['fuel']);
+
+            // Deuterium haul automatically deducts flight fuel from planet stock.
+            $dispatchUrl = (string)$best['dispatch_url'];
+            $this->assertStringContainsString('cp=' . $this->planetService->getPlanetId(), $dispatchUrl);
+            $this->assertStringContainsString('mission=4', $dispatchUrl);
+            $this->assertStringContainsString('am203=6', $dispatchUrl);
+            $this->assertStringContainsString('metal=' . $best['haul_metal'], $dispatchUrl);
+            $this->assertStringContainsString('crystal=' . $best['haul_crystal'], $dispatchUrl);
+            $this->assertStringContainsString('deuterium=' . $best['haul_deuterium'], $dispatchUrl);
+            $this->assertStringContainsString('speed=' . $best['speed_percent'], $dispatchUrl);
+
+            // Following the 1-click Dispatch URL pre-fills ships, resources, and speed slider on Fleet Dispatch.
+            $expectedSlider = $best['speed_percent'] / 10;
+            $launchResp = $this->get($dispatchUrl);
+            $launchResp->assertStatus(200);
+            $launchResp->assertSee('var fleetSpeedValue = ' . $expectedSlider . ';', false);
+            $launchResp->assertSee('var cargoMetal = ' . $best['haul_metal'] . ';', false);
+            $launchResp->assertSee('var cargoCrystal = ' . $best['haul_crystal'] . ';', false);
+            $launchResp->assertSee('var cargoDeuterium = ' . $best['haul_deuterium'] . ';', false);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function testFleetsavePlannerMoonToMoonAndUtcReturnTime(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 12, 21, 2, 0, 0, 'UTC'));
+        try {
+            $secondPlanet = $this->secondPlanetService;
+            $this->assertNotNull($secondPlanet);
+
+            $planetServiceFactory = resolve(PlanetServiceFactory::class);
+            $moonA = $planetServiceFactory->createMoonForPlanet($this->planetService, 2000000, 20);
+            $moonB = $planetServiceFactory->createMoonForPlanet($secondPlanet, 2000000, 20);
+            $moonA->addResources(new Resources(10000, 10000, 50000, 0));
+            $moonA->addUnit('large_cargo', 5);
+            $moonA->save();
+
+            // Refresh PlayerService so planets->all() includes the newly created moons.
+            app()->forgetInstance(PlayerService::class);
+            $this->actingAs(User::findOrFail($this->currentUserId));
+
+            // 1. Exact UTC return time (6 hours in the future) solves Moon -> Moon Phalanx-Safe deployment.
+            $resp = $this->postJson(route('fleet.calculator.fleetsave'), [
+                'origin_planet_id' => $moonA->getPlanetId(),
+                'mode' => 'moon',
+                'target_mode' => 'auto',
+                'time_mode' => 'utc_time',
+                'target_return_utc' => '2026-12-21T08:00',
+                'ships' => ['large_cargo' => 5],
+            ]);
+            $resp->assertStatus(200)->assertJsonPath('status', 'success');
+
+            $result = $resp->json('result');
+            $best = $result['best'];
+            $this->assertSame(21600, $result['desired_seconds']);
+            $this->assertSame('2026-12-21 08:00:00', $result['desired_return_utc']);
+            $this->assertSame($moonB->getPlanetCoordinates()->asString(), $best['target_coords']);
+            $this->assertSame(3, $best['target_type']);
+            $this->assertSame('safe', $best['safety_code']);
+            $this->assertStringContainsString('type=3', (string)$best['dispatch_url']);
+            $this->assertStringContainsString('mission=4', (string)$best['dispatch_url']);
+            $this->assertStringContainsString('speed=' . $best['speed_percent'], (string)$best['dispatch_url']);
+
+            // 2. Past UTC return time returns 422 cleanly.
+            $this->postJson(route('fleet.calculator.fleetsave'), [
+                'origin_planet_id' => $moonA->getPlanetId(),
+                'mode' => 'moon',
+                'time_mode' => 'utc_time',
+                'target_return_utc' => '2026-12-21T01:30',
+                'ships' => ['large_cargo' => 5],
+            ])->assertStatus(422);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function testFleetsavePlannerColonisationAndDebrisHarvest(): void
+    {
+        $this->planetAddResources(new Resources(10000, 10000, 50000, 0));
+        $originCoords = $this->planetService->getPlanetCoordinates();
+
+        // 1. Colonisation bounce without Colony Ship warns the player and calculates round-trip = 2 * one_way.
+        $colResp = $this->postJson(route('fleet.calculator.fleetsave'), [
+            'origin_planet_id' => $this->planetService->getPlanetId(),
+            'mode' => 'colonisation',
+            'target_mode' => 'auto',
+            'time_mode' => 'duration',
+            'duration_hours' => 6,
+            'duration_minutes' => 0,
+            'ships' => ['large_cargo' => 4],
+        ]);
+        $colResp->assertStatus(200)->assertJsonPath('status', 'success');
+        $colResult = $colResp->json('result');
+        $colBest = $colResult['best'];
+        $this->assertTrue($colResult['is_round_trip']);
+        $this->assertSame(7, $colResult['mission_type']);
+        $this->assertSame($colBest['one_way_seconds'] * 2, $colBest['total_seconds']);
+        $this->assertStringContainsString('mission=7', (string)$colBest['dispatch_url']);
+        $this->assertContains(__('t_ingame.fleet_calc.fs_warn_need_colony_ship'), $colResult['warnings']);
+        $this->assertContains(__('t_ingame.fleet_calc.fs_warn_planet_phalanx'), $colResult['warnings']);
+
+        // 2. Debris Harvest with an active DebrisField prioritizes DF targets and warns if no Recycler selected.
+        DebrisField::updateOrCreate(
+            [
+                'galaxy' => $originCoords->galaxy,
+                'system' => $originCoords->system,
+                'planet' => $originCoords->position,
+            ],
+            [
+                'metal' => 15000,
+                'crystal' => 7500,
+                'deuterium' => 0,
+            ],
+        );
+
+        $harvResp = $this->postJson(route('fleet.calculator.fleetsave'), [
+            'origin_planet_id' => $this->planetService->getPlanetId(),
+            'mode' => 'harvest',
+            'target_mode' => 'auto',
+            'time_mode' => 'duration',
+            'duration_hours' => 1,
+            'duration_minutes' => 0,
+            'ships' => ['large_cargo' => 4],
+        ]);
+        $harvResp->assertStatus(200)->assertJsonPath('status', 'success');
+        $harvResult = $harvResp->json('result');
+        $harvBest = $harvResult['best'];
+        $this->assertSame(8, $harvResult['mission_type']);
+        $this->assertSame(2, $harvBest['target_type']);
+        $this->assertStringContainsString('mission=8', (string)$harvBest['dispatch_url']);
+        $this->assertStringContainsString('type=2', (string)$harvBest['dispatch_url']);
+        $this->assertContains(__('t_ingame.fleet_calc.fs_warn_need_recycler'), $harvResult['warnings']);
     }
 }

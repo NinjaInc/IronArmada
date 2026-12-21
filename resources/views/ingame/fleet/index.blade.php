@@ -817,6 +817,9 @@
                         <a class="btn_blue" href="{{ route('fleet.calculator.index') }}" style="padding:2px 8px;font-size:11px;text-decoration:none;">
                             {{ __('t_ingame.fleet_calc.short_btn') }}
                         </a>
+                        <a class="btn_blue" href="{{ route('fleet.calculator.index', ['tab' => 'fleetsave']) }}" style="padding:2px 8px;font-size:11px;text-decoration:none;">
+                            {{ __('t_ingame.fleet_calc.fleetsave_btn') }}
+                        </a>
                         <a class="tooltip js_hideTipOnMobile dark_highlight_tablet" title="{{ __('t_ingame.fleet.to_movement') }}"
                            href="{{ route('fleet.movement') }}">
                             <img src="/img/icons/f9cb590cdf265f499b0e2e5d91fc75.gif">

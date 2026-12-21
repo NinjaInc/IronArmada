@@ -6,7 +6,11 @@ use Exception;
 use Illuminate\Support\Facades\Date;
 use OGame\Enums\FleetSpeedType;
 use OGame\Factories\GameMissionFactory;
+use OGame\GameConstants\UniverseConstants;
 use OGame\GameObjects\Models\Units\UnitCollection;
+use OGame\Models\DebrisField;
+use OGame\Models\Enums\PlanetType;
+use OGame\Models\Planet;
 use OGame\Models\Planet\Coordinate;
 
 /**
@@ -519,6 +523,275 @@ class FleetCalculatorService
     }
 
     /**
+     * Solve the optimal fleetsave target coordinate and speed % so the fleet lands as close as possible
+     * to the commander's desired wake-up duration / UTC return time, returning exact Departure,
+     * Recall-Window, Turnaround, and Landing UTC clocks plus 1-click pre-filled Fleet Dispatch URLs.
+     *
+     * @param array<string, int> $shipCounts machine_name => amount
+     * @return array<string, mixed>
+     * @throws Exception
+     */
+    public function planFleetsave(
+        PlayerService $player,
+        PlanetService $originPlanet,
+        string $mode,
+        array $shipCounts,
+        int $desiredSeconds,
+        int $metal = 0,
+        int $crystal = 0,
+        int $deuterium = 0,
+        Coordinate|null $manualTarget = null,
+        int|null $manualTargetType = null,
+    ): array {
+        $allowedModes = ['deployment', 'moon', 'colonisation', 'harvest'];
+        if (!in_array($mode, $allowedModes, true)) {
+            throw new Exception(__('t_ingame.fleet_calc.fs_error_invalid_mode'));
+        }
+
+        $units = $this->buildUnitCollection($shipCounts);
+        if ($units->getAmount() <= 0) {
+            throw new Exception(__('t_ingame.fleet_calc.error_no_ships'));
+        }
+
+        $desiredSeconds = max(60, min(14 * 86400, $desiredSeconds));
+        $missionType = match ($mode) {
+            'deployment', 'moon' => 4,
+            'colonisation' => 7,
+            'harvest' => 8,
+        };
+        $isRoundTrip = in_array($mode, ['colonisation', 'harvest'], true);
+        $mission = GameMissionFactory::getMissionById($missionType, []);
+
+        $warnings = [];
+        if ($mode === 'colonisation' && $units->getAmountByMachineName('colony_ship') <= 0) {
+            $warnings[] = (string)__('t_ingame.fleet_calc.fs_warn_need_colony_ship');
+        }
+        if ($mode === 'harvest' && $units->getAmountByMachineName('recycler') <= 0) {
+            $warnings[] = (string)__('t_ingame.fleet_calc.fs_warn_need_recycler');
+        }
+
+        $originIsMoon = $originPlanet->isMoon();
+        if (!$originIsMoon && $isRoundTrip) {
+            $warnings[] = (string)__('t_ingame.fleet_calc.fs_warn_planet_phalanx');
+        }
+
+        $candidates = $this->buildFleetsaveCandidates($player, $originPlanet, $mode, $manualTarget, $manualTargetType, $warnings);
+        if ($candidates === []) {
+            throw new Exception(__('t_ingame.fleet_calc.fs_error_no_candidates'));
+        }
+
+        $step = $this->characterClassService->hasDetailedFleetSpeedSettings($player->getUser()) ? 5 : 10;
+        $nowTs = (int)Date::now()->timestamp;
+        $targetWakeTs = $nowTs + $desiredSeconds;
+        $totalCargo = $units->getTotalCargoCapacity($player);
+
+        $originMetal = (int)floor($originPlanet->metal()->get());
+        $originCrystal = (int)floor($originPlanet->crystal()->get());
+        $originDeut = (int)floor($originPlanet->deuterium()->get());
+        $wantMetal = max(0, min($originMetal, $metal));
+        $wantCrystal = max(0, min($originCrystal, $crystal));
+        $wantDeut = max(0, min($originDeut, $deuterium));
+
+        $evaluated = [];
+        foreach ($candidates as $candidate) {
+            $candCoord = $candidate['coordinate'];
+            $candType = $candidate['type'];
+            $candIsMoon = $candidate['is_moon'];
+
+            $safetyCode = $this->classifyFleetsaveSafety($originIsMoon, $mode, $candIsMoon);
+            $safetyLabel = match ($safetyCode) {
+                'safe' => (string)__('t_ingame.fleet_calc.fs_safety_safe'),
+                'partial' => (string)__('t_ingame.fleet_calc.fs_safety_partial'),
+                'recall_safe' => (string)__('t_ingame.fleet_calc.fs_safety_recall_safe'),
+                default => (string)__('t_ingame.fleet_calc.fs_safety_visible'),
+            };
+            $safetyRank = match ($safetyCode) {
+                'safe' => 0,
+                'partial' => 1,
+                'recall_safe' => 2,
+                default => 3,
+            };
+
+            for ($pct = 100; $pct >= $step; $pct -= $step) {
+                $speedFactor = $pct / 10.0;
+                $oneWay = $this->fleetMissionService->calculateFleetMissionDuration(
+                    $originPlanet,
+                    $candCoord,
+                    $units,
+                    $mission,
+                    $speedFactor,
+                );
+                $fuel = (int)$this->fleetMissionService->calculateConsumption(
+                    $originPlanet,
+                    $units,
+                    $candCoord,
+                    0,
+                    $speedFactor,
+                );
+
+                $totalDuration = $isRoundTrip ? ($oneWay * 2) : $oneWay;
+                $deltaSeconds = $totalDuration - $desiredSeconds;
+                $absDelta = abs($deltaSeconds);
+
+                $haulDeut = max(0, min($wantDeut, $originDeut - $fuel));
+                $haulTotal = $wantMetal + $wantCrystal + $haulDeut;
+                $enoughDeut = $originDeut >= $fuel;
+                $fitsFuel = $totalCargo >= $fuel;
+                $fitsAllCargo = $totalCargo >= ($fuel + $haulTotal);
+
+                $halfDesired = intdiv($desiredSeconds, 2);
+                $recallExactTs = ($oneWay > $halfDesired && $halfDesired >= 60) ? ($nowTs + $halfDesired) : null;
+                $recallLatestTs = $nowTs + max(1, $oneWay - 1);
+                $recallMidpointTs = $nowTs + max(1, intdiv($oneWay, 2));
+
+                if ($isRoundTrip) {
+                    $recallHint = $recallExactTs !== null
+                        ? (string)__('t_ingame.fleet_calc.fs_recall_exact_hint', ['time' => Date::createFromTimestamp($recallExactTs)->format('H:i:s')])
+                        : (string)__('t_ingame.fleet_calc.fs_recall_before_hint', ['time' => Date::createFromTimestamp($recallLatestTs)->format('H:i:s')]);
+                } else {
+                    $recallHint = $recallExactTs !== null
+                        ? (string)__('t_ingame.fleet_calc.fs_recall_exact_hint', ['time' => Date::createFromTimestamp($recallExactTs)->format('H:i:s')])
+                        : (string)__('t_ingame.fleet_calc.fs_recall_deploy_hint', ['time' => Date::createFromTimestamp($recallMidpointTs)->format('H:i:s')]);
+                }
+
+                $evaluated[] = [
+                    'target_coords' => $candCoord->asString(),
+                    'target_label' => $candidate['label'],
+                    'target_type' => $candType,
+                    'has_debris' => $candidate['has_debris'],
+                    'speed_percent' => $pct,
+                    'mission_type' => $missionType,
+                    'mission_label' => $mission->getName(),
+                    'is_round_trip' => $isRoundTrip,
+                    'one_way_seconds' => $oneWay,
+                    'one_way_formatted' => self::formatDuration($oneWay),
+                    'total_seconds' => $totalDuration,
+                    'total_formatted' => self::formatDuration($totalDuration),
+                    'delta_seconds' => $deltaSeconds,
+                    'abs_delta_seconds' => $absDelta,
+                    'delta_formatted' => self::formatSignedOffset($deltaSeconds),
+                    'departure_utc' => Date::createFromTimestamp($nowTs)->format('Y-m-d H:i:s'),
+                    'turnaround_utc' => Date::createFromTimestamp($nowTs + $oneWay)->format('Y-m-d H:i:s'),
+                    'arrival_utc' => Date::createFromTimestamp($nowTs + $totalDuration)->format('Y-m-d H:i:s'),
+                    'recall_latest_utc' => Date::createFromTimestamp($recallLatestTs)->format('Y-m-d H:i:s'),
+                    'recall_exact_utc' => $recallExactTs !== null ? Date::createFromTimestamp($recallExactTs)->format('Y-m-d H:i:s') : null,
+                    'recall_midpoint_utc' => Date::createFromTimestamp($recallMidpointTs)->format('Y-m-d H:i:s'),
+                    'recall_hint' => $recallHint,
+                    'fuel' => $fuel,
+                    'enough_deuterium' => $enoughDeut,
+                    'fits_fuel' => $fitsFuel,
+                    'fits_all_cargo' => $fitsAllCargo,
+                    'safety_code' => $safetyCode,
+                    'safety_label' => $safetyLabel,
+                    'safety_rank' => $safetyRank,
+                    'haul_metal' => $wantMetal,
+                    'haul_crystal' => $wantCrystal,
+                    'haul_deuterium' => $haulDeut,
+                    'dispatch_url' => $this->buildDispatchUrl(
+                        $originPlanet->getPlanetId(),
+                        $candCoord,
+                        $candType,
+                        $missionType,
+                        $units,
+                        $wantMetal,
+                        $wantCrystal,
+                        $haulDeut,
+                        $pct,
+                    ),
+                ];
+            }
+        }
+
+        usort($evaluated, static function (array $a, array $b): int {
+            $aFeasible = ($a['enough_deuterium'] && $a['fits_fuel']) ? 0 : 1;
+            $bFeasible = ($b['enough_deuterium'] && $b['fits_fuel']) ? 0 : 1;
+            if ($aFeasible !== $bFeasible) {
+                return $aFeasible <=> $bFeasible;
+            }
+
+            // Bucket within 60 seconds so near-exact matches prefer Phalanx-safe, active DFs, and lower fuel.
+            $aBucket = intdiv((int)$a['abs_delta_seconds'], 60);
+            $bBucket = intdiv((int)$b['abs_delta_seconds'], 60);
+            if ($aBucket !== $bBucket) {
+                return $aBucket <=> $bBucket;
+            }
+
+            if ($a['safety_rank'] !== $b['safety_rank']) {
+                return $a['safety_rank'] <=> $b['safety_rank'];
+            }
+
+            if ($a['has_debris'] !== $b['has_debris']) {
+                return $a['has_debris'] ? -1 : 1;
+            }
+
+            if ($a['abs_delta_seconds'] !== $b['abs_delta_seconds']) {
+                return $a['abs_delta_seconds'] <=> $b['abs_delta_seconds'];
+            }
+
+            return $a['fuel'] <=> $b['fuel'];
+        });
+
+        // Deduplicate by (target_coords, speed_percent) and keep top 8 options.
+        $options = [];
+        $seen = [];
+        foreach ($evaluated as $entry) {
+            $key = $entry['target_coords'] . '@' . $entry['speed_percent'];
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            unset($entry['safety_rank']);
+            $options[] = $entry;
+            if (count($options) >= 8) {
+                break;
+            }
+        }
+
+        $best = $options[0];
+        if (!$best['enough_deuterium'] || !$best['fits_fuel']) {
+            $warnings[] = (string)__('t_ingame.fleet_calc.fs_warn_not_enough_deut');
+        } elseif (!$best['fits_all_cargo']) {
+            $warnings[] = (string)__('t_ingame.fleet_calc.fs_warn_cargo_shortfall');
+        }
+
+        return [
+            'origin' => [
+                'id' => $originPlanet->getPlanetId(),
+                'name' => $originPlanet->getPlanetName(),
+                'coords' => $originPlanet->getPlanetCoordinates()->asString(),
+                'is_moon' => $originIsMoon,
+            ],
+            'mode' => $mode,
+            'mission_type' => $missionType,
+            'mission_label' => $mission->getName(),
+            'is_round_trip' => $isRoundTrip,
+            'desired_seconds' => $desiredSeconds,
+            'desired_formatted' => self::formatDuration($desiredSeconds),
+            'now_utc' => Date::createFromTimestamp($nowTs)->format('Y-m-d H:i:s'),
+            'desired_return_utc' => Date::createFromTimestamp($targetWakeTs)->format('Y-m-d H:i:s'),
+            'total_ships' => $units->getAmount(),
+            'total_cargo_capacity' => $totalCargo,
+            'warnings' => $warnings,
+            'best' => $best,
+            'options' => $options,
+        ];
+    }
+
+    /**
+     * Format a signed duration offset (e.g. "+00:04:12", "-00:02:30", or "Exact match").
+     */
+    public static function formatSignedOffset(int $deltaSeconds): string
+    {
+        if ($deltaSeconds === 0) {
+            return (string)__('t_ingame.fleet_calc.fs_exact_match');
+        }
+
+        $sign = $deltaSeconds > 0 ? '+' : '-';
+
+        return $sign . self::formatDuration(abs($deltaSeconds));
+    }
+
+    /**
      * Format seconds as HH:MM:SS or Xd HH:MM:SS.
      */
     public static function formatDuration(int $seconds): string
@@ -591,5 +864,241 @@ class FleetCalculatorService
         }
 
         return route('fleet.index', $params);
+    }
+
+    /**
+     * Resolve candidate target coordinates for the chosen Fleetsave mode (or wrap a single manual target).
+     *
+     * @param list<string> $warnings
+     * @return list<array{coordinate: Coordinate, type: int, label: string, is_moon: bool, has_debris: bool}>
+     * @throws Exception
+     */
+    private function buildFleetsaveCandidates(
+        PlayerService $player,
+        PlanetService $originPlanet,
+        string $mode,
+        Coordinate|null $manualTarget,
+        int|null $manualTargetType,
+        array &$warnings,
+    ): array {
+        if ($manualTarget !== null) {
+            $resolvedType = match ($mode) {
+                'harvest' => PlanetType::DebrisField->value,
+                'colonisation' => PlanetType::Planet->value,
+                'moon' => $manualTargetType ?? PlanetType::Moon->value,
+                default => $manualTargetType ?? PlanetType::Planet->value,
+            };
+
+            return [[
+                'coordinate' => $manualTarget,
+                'type' => $resolvedType,
+                'label' => '[' . $manualTarget->asString() . ']',
+                'is_moon' => $resolvedType === PlanetType::Moon->value,
+                'has_debris' => false,
+            ]];
+        }
+
+        if ($mode === 'moon' || $mode === 'deployment') {
+            $moons = [];
+            $planets = [];
+            foreach ($player->planets->all() as $owned) {
+                if ($owned->getPlanetId() === $originPlanet->getPlanetId()) {
+                    continue;
+                }
+                $entry = [
+                    'coordinate' => $owned->getPlanetCoordinates(),
+                    'type' => $owned->getPlanetType()->value,
+                    'label' => $owned->getPlanetName() . ($owned->isMoon() ? ' (M)' : ''),
+                    'is_moon' => $owned->isMoon(),
+                    'has_debris' => false,
+                ];
+                if ($owned->isMoon()) {
+                    $moons[] = $entry;
+                } else {
+                    $planets[] = $entry;
+                }
+            }
+
+            if ($mode === 'moon') {
+                if ($moons !== []) {
+                    return $moons;
+                }
+                if ($planets !== []) {
+                    $warnings[] = (string)__('t_ingame.fleet_calc.fs_warn_no_other_moon');
+
+                    return $planets;
+                }
+                throw new Exception(__('t_ingame.fleet_calc.fs_error_no_deploy_target'));
+            }
+
+            $allOwn = array_merge($moons, $planets);
+            if ($allOwn === []) {
+                throw new Exception(__('t_ingame.fleet_calc.fs_error_no_deploy_target'));
+            }
+
+            return $allOwn;
+        }
+
+        if ($mode === 'colonisation') {
+            return $this->resolveColonisationCandidates($originPlanet);
+        }
+
+        return $this->resolveHarvestCandidates($originPlanet);
+    }
+
+    /**
+     * Find verified empty planet slots spanning same-system to cross-galaxy in a single batch query.
+     *
+     * @return list<array{coordinate: Coordinate, type: int, label: string, is_moon: bool, has_debris: bool}>
+     */
+    private function resolveColonisationCandidates(PlanetService $originPlanet): array
+    {
+        $originCoords = $originPlanet->getPlanetCoordinates();
+        $offsets = [0, 1, 2, 3, 5, 8, 12, 20, 35, 60, 100, 160, 240];
+        $candidateSystems = [];
+        foreach ($offsets as $offset) {
+            $candidateSystems[] = $this->wrapSystem($originCoords->system + $offset);
+        }
+        $candidateSystems = array_values(array_unique($candidateSystems));
+
+        $occupied = [];
+        $rows = Planet::where('galaxy', $originCoords->galaxy)
+            ->whereIn('system', $candidateSystems)
+            ->where('planet_type', PlanetType::Planet->value)
+            ->get(['system', 'planet']);
+        foreach ($rows as $row) {
+            $occupied[$row->system . ':' . $row->planet] = true;
+        }
+
+        $preferredSlots = [8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+        $candidates = [];
+        $emptyTag = (string)__('t_ingame.fleet_calc.fs_empty_slot_tag');
+
+        foreach ($candidateSystems as $sys) {
+            foreach ($preferredSlots as $slot) {
+                if ($sys === $originCoords->system && $slot === $originCoords->position) {
+                    continue;
+                }
+                if (!isset($occupied[$sys . ':' . $slot])) {
+                    $coord = new Coordinate($originCoords->galaxy, $sys, $slot);
+                    $candidates[] = [
+                        'coordinate' => $coord,
+                        'type' => PlanetType::Planet->value,
+                        'label' => $emptyTag . ' [' . $coord->asString() . ']',
+                        'is_moon' => false,
+                        'has_debris' => false,
+                    ];
+                    break;
+                }
+            }
+        }
+
+        $maxGalaxies = max(1, $this->settingsService->numberOfGalaxies());
+        if ($maxGalaxies > 1) {
+            $nextGalaxy = ($originCoords->galaxy % $maxGalaxies) + 1;
+            $nextOccupied = Planet::where('galaxy', $nextGalaxy)
+                ->where('system', $originCoords->system)
+                ->where('planet_type', PlanetType::Planet->value)
+                ->pluck('planet')
+                ->all();
+            $nextOccupiedMap = array_flip(array_map('intval', $nextOccupied));
+            foreach ($preferredSlots as $slot) {
+                if (!isset($nextOccupiedMap[$slot])) {
+                    $coord = new Coordinate($nextGalaxy, $originCoords->system, $slot);
+                    $candidates[] = [
+                        'coordinate' => $coord,
+                        'type' => PlanetType::Planet->value,
+                        'label' => $emptyTag . ' [' . $coord->asString() . ']',
+                        'is_moon' => false,
+                        'has_debris' => false,
+                    ];
+                    break;
+                }
+            }
+        }
+
+        return $candidates;
+    }
+
+    /**
+     * Gather nearby Debris Field coordinates (prioritizing live non-empty DFs plus distance bands).
+     *
+     * @return list<array{coordinate: Coordinate, type: int, label: string, is_moon: bool, has_debris: bool}>
+     */
+    private function resolveHarvestCandidates(PlanetService $originPlanet): array
+    {
+        $originCoords = $originPlanet->getPlanetCoordinates();
+        $candidates = [];
+        $seen = [];
+
+        $activeDfTag = (string)__('t_ingame.fleet_calc.fs_active_df_tag');
+        $dfShort = (string)__('t_ingame.fleet_calc.type_debris');
+
+        // Query live non-empty debris fields in the origin galaxy first.
+        $liveDebris = DebrisField::where('galaxy', $originCoords->galaxy)
+            ->whereRaw('(metal + crystal + deuterium) > 0')
+            ->limit(30)
+            ->get(['galaxy', 'system', 'planet']);
+
+        foreach ($liveDebris as $df) {
+            $coord = new Coordinate((int)$df->galaxy, (int)$df->system, (int)$df->planet);
+            $key = $coord->asString();
+            if (!isset($seen[$key])) {
+                $seen[$key] = true;
+                $candidates[] = [
+                    'coordinate' => $coord,
+                    'type' => PlanetType::DebrisField->value,
+                    'label' => $activeDfTag . ' [' . $key . ']',
+                    'is_moon' => false,
+                    'has_debris' => true,
+                ];
+            }
+        }
+
+        // Always include same-system DF at origin coordinates + an alternate slot in same system, plus distance bands.
+        $altPos = $originCoords->position === 8 ? 7 : 8;
+        $fallbackCoords = [
+            new Coordinate($originCoords->galaxy, $originCoords->system, $originCoords->position),
+            new Coordinate($originCoords->galaxy, $originCoords->system, $altPos),
+        ];
+        foreach ([1, 2, 4, 8, 15, 30, 60, 120, 240] as $offset) {
+            $fallbackCoords[] = new Coordinate($originCoords->galaxy, $this->wrapSystem($originCoords->system + $offset), 8);
+        }
+
+        foreach ($fallbackCoords as $coord) {
+            $key = $coord->asString();
+            if (!isset($seen[$key])) {
+                $seen[$key] = true;
+                $candidates[] = [
+                    'coordinate' => $coord,
+                    'type' => PlanetType::DebrisField->value,
+                    'label' => $dfShort . ' [' . $key . ']',
+                    'is_moon' => false,
+                    'has_debris' => false,
+                ];
+            }
+        }
+
+        return $candidates;
+    }
+
+    private function classifyFleetsaveSafety(bool $originIsMoon, string $mode, bool $targetIsMoon): string
+    {
+        if ($mode === 'moon' || ($mode === 'deployment' && $targetIsMoon)) {
+            return $originIsMoon ? 'safe' : 'partial';
+        }
+
+        if ($mode === 'deployment') {
+            return 'recall_safe';
+        }
+
+        return $originIsMoon ? 'safe' : 'visible';
+    }
+
+    private function wrapSystem(int $system): int
+    {
+        $max = UniverseConstants::MAX_SYSTEM_COUNT;
+
+        return (($system - 1) % $max + $max) % $max + 1;
     }
 }

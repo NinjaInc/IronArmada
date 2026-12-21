@@ -5,6 +5,7 @@ namespace OGame\Http\Controllers;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Date;
 use Illuminate\View\View;
 use OGame\GameConstants\UniverseConstants;
 use OGame\Models\Planet\Coordinate;
@@ -31,7 +32,7 @@ class FleetCalculatorController extends OGameController
         );
 
         $initialTab = (string)$request->query('tab', 'flight');
-        if (!in_array($initialTab, ['flight', 'transport', 'consolidate'], true)) {
+        if (!in_array($initialTab, ['flight', 'transport', 'consolidate', 'fleetsave'], true)) {
             $initialTab = 'flight';
         }
 
@@ -168,6 +169,87 @@ class FleetCalculatorController extends OGameController
                 $player,
                 $destinationPlanet,
                 $reserveDeuterium,
+            );
+
+            return response()->json([
+                'status' => 'success',
+                'result' => $result,
+            ]);
+        } catch (Exception $e) {
+            return response()->json([
+                'status' => 'error',
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    public function planFleetsave(
+        Request $request,
+        PlayerService $player,
+        FleetCalculatorService $calculatorService,
+        SettingsService $settingsService,
+    ): JsonResponse {
+        try {
+            $originPlanet = $this->resolveOwnedPlanet($player, (int)$request->input('origin_planet_id'));
+            $mode = (string)$request->input('mode', 'deployment');
+
+            $rawShips = $request->input('ships', []);
+            $shipCounts = [];
+            if (is_array($rawShips)) {
+                foreach ($rawShips as $machineName => $amount) {
+                    $shipCounts[(string)$machineName] = max(0, (int)$amount);
+                }
+            }
+
+            $timeMode = (string)$request->input('time_mode', 'duration');
+            if ($timeMode === 'utc_time') {
+                $returnUtcRaw = trim((string)$request->input('target_return_utc', ''));
+                if ($returnUtcRaw === '') {
+                    throw new Exception(__('t_ingame.fleet_calc.fs_error_invalid_time'));
+                }
+
+                try {
+                    $targetTime = Date::parse($returnUtcRaw, 'UTC');
+                } catch (Exception) {
+                    throw new Exception(__('t_ingame.fleet_calc.fs_error_invalid_time'));
+                }
+
+                $desiredSeconds = (int)$targetTime->timestamp - (int)Date::now()->timestamp;
+                if ($desiredSeconds < 60) {
+                    throw new Exception(__('t_ingame.fleet_calc.fs_error_past_time'));
+                }
+            } else {
+                $hours = max(0, (int)$request->input('duration_hours', 8));
+                $minutes = max(0, min(59, (int)$request->input('duration_minutes', 0)));
+                $desiredSeconds = ($hours * 3600) + ($minutes * 60);
+                if ($desiredSeconds < 60) {
+                    throw new Exception(__('t_ingame.fleet_calc.fs_error_min_duration'));
+                }
+            }
+
+            $metal = max(0, (int)$request->input('metal', 0));
+            $crystal = max(0, (int)$request->input('crystal', 0));
+            $deuterium = max(0, (int)$request->input('deuterium', 0));
+
+            $manualTarget = null;
+            $manualTargetType = null;
+            if ((string)$request->input('target_mode', 'auto') === 'manual') {
+                $manualTarget = $this->parseCoordinate($request, $settingsService);
+                $rawType = (int)$request->input('target_type', 1);
+                $manualTargetType = in_array($rawType, [1, 2, 3], true) ? $rawType : 1;
+            }
+
+            $result = $calculatorService->planFleetsave(
+                $player,
+                $originPlanet,
+                $mode,
+                $shipCounts,
+                $desiredSeconds,
+                $metal,
+                $crystal,
+                $deuterium,
+                $manualTarget,
+                $manualTargetType,
             );
 
             return response()->json([

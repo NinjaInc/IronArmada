@@ -148,6 +148,7 @@ Route::middleware(['auth', 'banned', 'globalgame', 'locale', 'firstlogin'])->gro
     Route::post('/fleet/calculator/flight', [FleetCalculatorController::class, 'calculateFlight'])->name('fleet.calculator.flight');
     Route::post('/fleet/calculator/transport', [FleetCalculatorController::class, 'calculateTransport'])->name('fleet.calculator.transport');
     Route::post('/fleet/calculator/consolidate', [FleetCalculatorController::class, 'consolidate'])->name('fleet.calculator.consolidate');
+    Route::post('/fleet/calculator/fleetsave', [FleetCalculatorController::class, 'planFleetsave'])->name('fleet.calculator.fleetsave');
 
     Route::post('/ajax/fleet/dispatch/check-target', [FleetController::class, 'dispatchCheckTarget'])->name('fleet.dispatch.checktarget');
     Route::post('/ajax/fleet/dispatch/send-fleet', [FleetController::class, 'dispatchSendFleet'])->name('fleet.dispatch.sendfleet');

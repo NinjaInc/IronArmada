@@ -2063,3 +2063,19 @@ body#ingamepage #buttonz div.move-box:hover { background-color: var(--ia-amber-h
     margin-left: 0;
 }
 
+/* ===== Fleetsave & Recall Planner ===== */
+.ia-fs-presets { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.ia-fs-preset-btn { padding: 2px 7px; font-size: 10px; font-weight: 700; cursor: pointer; background: rgba(15,24,36,.92); color: var(--ia-steel-hi); border: 1px solid var(--ia-seam); border-radius: 2px; }
+.ia-fs-preset-btn:hover { border-color: var(--ia-amber); color: var(--ia-amber-hi); }
+.ia-fs-warnings { margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
+.ia-fs-warn-item { padding: 7px 10px; background: rgba(196, 122, 24, .16); border: 1px solid rgba(245, 185, 66, .55); border-left: 3px solid var(--ia-amber); border-radius: 2px; font-size: 11px; color: #ffd98a; }
+.ia-fs-hero { padding: 12px; background: rgba(11,18,28,.9); border: 1px solid var(--ia-amber); border-radius: 3px; margin-bottom: 12px; }
+.ia-fs-hero-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--ia-seam-dim); margin-bottom: 10px; }
+.ia-fs-safety-pill { display: inline-block; padding: 2px 7px; border-radius: 2px; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; border: 1px solid transparent; }
+.ia-fs-safety-pill.is-safe { background: rgba(34, 158, 92, .22); border-color: rgba(74, 214, 138, .65); color: #8bf0b8; }
+.ia-fs-safety-pill.is-partial { background: rgba(44, 132, 186, .22); border-color: rgba(102, 188, 240, .65); color: #9cd6ff; }
+.ia-fs-safety-pill.is-recall_safe { background: rgba(209, 133, 51, .2); border-color: rgba(245, 185, 66, .6); color: #ffd98a; }
+.ia-fs-safety-pill.is-visible { background: rgba(196, 38, 38, .25); border-color: rgba(244, 88, 88, .7); color: #ff9c9c; }
+.ia-fs-recall-banner { margin-top: 8px; padding: 6px 10px; background: rgba(20, 34, 48, .85); border: 1px solid var(--ia-seam); border-radius: 2px; font-size: 11px; color: var(--ia-ink2); }
+
+
