@@ -11,8 +11,11 @@
     <div id="content">
         <div class="ia-banner ia-banner-battle" aria-hidden="true"></div>
         <div id="buttonz">
-            <div class="header">
+            <div class="header ia-messages-header-flex">
                 <h2>{{ __('t_ingame.messages.news_feed') }}</h2>
+                <a href="{{ route('intel.index') }}" class="ia-intel-shortcut-btn">
+                    {{ __('t_ingame.messages.open_intel_board') }}
+                </a>
             </div>
             <div class="content">
                 <div class="js_tabs tabs_wrap ui-tabs ui-corner-all ui-widget ui-widget-content">

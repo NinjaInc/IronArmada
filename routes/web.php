@@ -49,6 +49,7 @@ use OGame\Http\Controllers\SearchController;
 use OGame\Http\Controllers\ServerSettingsController;
 use OGame\Http\Controllers\SharedReportController;
 use OGame\Http\Controllers\ShipyardController;
+use OGame\Http\Controllers\TargetIntelController;
 use OGame\Http\Controllers\TechtreeController;
 
 /*
@@ -288,6 +289,7 @@ Route::middleware(['auth', 'banned', 'globalgame', 'locale', 'firstlogin'])->gro
     Route::get('/hall-of-fame/{battleReportId}', [HallOfFameController::class, 'show'])->whereNumber('battleReportId')->name('halloffame.show');
     Route::get('/simulator', [CombatSimulatorController::class, 'index'])->name('simulator.index');
     Route::post('/simulator/run', [CombatSimulatorController::class, 'run'])->name('simulator.run');
+    Route::get('/intel', [TargetIntelController::class, 'index'])->name('intel.index');
     Route::get('/profile', [CommanderProfileController::class, 'self'])->name('profile.self');
     Route::get('/profile/{userId}', [CommanderProfileController::class, 'show'])->whereNumber('userId')->name('profile.show');
     Route::post('/profile/medals/claim', [CommanderProfileController::class, 'claimMedal'])->name('profile.medals.claim');

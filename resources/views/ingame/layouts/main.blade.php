@@ -163,6 +163,9 @@
                         <a href="{{ route('simulator.index') }}" accesskey="">{{ __('t_ingame.layout.simulator') }}</a>
                     </li>
                     <li>
+                        <a href="{{ route('intel.index') }}" accesskey="">{{ __('t_ingame.layout.intel') }}</a>
+                    </li>
+                    <li>
                         <a href="{{ route('profile.self') }}" accesskey="">{{ __('t_ingame.layout.profile') }}</a>
                     </li>
                     <li>

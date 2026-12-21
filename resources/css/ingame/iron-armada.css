@@ -2078,4 +2078,260 @@ body#ingamepage #buttonz div.move-box:hover { background-color: var(--ia-amber-h
 .ia-fs-safety-pill.is-visible { background: rgba(196, 38, 38, .25); border-color: rgba(244, 88, 88, .7); color: #ff9c9c; }
 .ia-fs-recall-banner { margin-top: 8px; padding: 6px 10px; background: rgba(20, 34, 48, .85); border: 1px solid var(--ia-seam); border-radius: 2px; font-size: 11px; color: var(--ia-ink2); }
 
+/* ===== Espionage Target Intel Board ===== */
+.ia-messages-header-flex { display: flex; align-items: center; justify-content: space-between; padding-right: 10px; }
+.ia-intel-shortcut-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 2px;
+    font-family: "Barlow Condensed", sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    text-decoration: none !important;
+    background: rgba(209, 133, 51, .2);
+    border: 1px solid var(--ia-amber);
+    color: var(--ia-amber-hi) !important;
+}
+.ia-intel-shortcut-btn:hover { background: rgba(209, 133, 51, .35); color: #fff !important; }
+
+.ia-intel-wrap { padding: 12px 14px 16px; }
+.ia-intel-meta-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+    padding: 8px 10px;
+    background: rgba(11, 18, 28, .88);
+    border: 1px solid var(--ia-seam);
+    border-radius: 3px;
+    font-size: 11px;
+    color: var(--ia-ink2);
+}
+.ia-intel-meta-links { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.ia-intel-nav-btn { padding: 3px 8px !important; font-size: 10px !important; text-decoration: none !important; }
+.ia-intel-muted { color: var(--ia-ink3, #8798ab); }
+
+.ia-intel-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.ia-intel-kpi {
+    padding: 8px 10px;
+    background: rgba(11, 18, 28, .9);
+    border: 1px solid var(--ia-seam);
+    border-radius: 3px;
+}
+.ia-intel-kpi-label {
+    font-family: "Barlow Condensed", sans-serif;
+    font-size: 10px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--ia-ink2);
+    margin-bottom: 2px;
+}
+.ia-intel-kpi-val {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ia-ink);
+    font-variant-numeric: tabular-nums;
+}
+.ia-intel-kpi-val.is-amber { color: var(--ia-amber-hi); }
+.ia-intel-kpi-val.is-war { color: #ff8e8e; }
+.ia-intel-kpi-val.is-safe { color: #8bf0b8; }
+.ia-intel-kpi-sub { font-size: 11px; font-weight: 400; color: var(--ia-ink2); }
+
+.ia-intel-filter-form { margin-bottom: 12px; }
+.ia-intel-filter-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 8px;
+}
+.ia-intel-filter-grid label {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 11px;
+    color: var(--ia-ink2);
+}
+.ia-intel-filter-grid input,
+.ia-intel-filter-grid select {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 4px 6px;
+    font-size: 11px;
+}
+.ia-intel-filter-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 6px;
+    border-top: 1px solid var(--ia-seam-dim);
+}
+.ia-intel-checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--ia-ink2);
+    cursor: pointer;
+}
+.ia-intel-filter-actions { display: inline-flex; align-items: center; gap: 10px; }
+.ia-intel-reset-link { font-size: 11px; color: var(--ia-amber-hi); text-decoration: underline; }
+
+.ia-intel-toast {
+    margin-bottom: 10px;
+    padding: 7px 10px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: 600;
+}
+.ia-intel-toast.is-ok {
+    background: rgba(34, 158, 92, .2);
+    border: 1px solid rgba(74, 214, 138, .65);
+    color: #8bf0b8;
+}
+.ia-intel-toast.is-err {
+    background: rgba(196, 38, 38, .22);
+    border: 1px solid rgba(244, 88, 88, .7);
+    color: #ff9c9c;
+}
+
+.ia-intel-empty { text-align: center; padding: 24px 16px; }
+.ia-intel-empty p { color: var(--ia-ink2); font-size: 12px; margin: 6px 0 14px; }
+
+.ia-intel-table-wrap { overflow-x: auto; }
+.ia-intel-table { width: 100%; font-size: 11px; font-variant-numeric: tabular-nums; border-collapse: collapse; }
+.ia-intel-table th a { color: var(--ia-steel-hi); text-decoration: none; white-space: nowrap; }
+.ia-intel-table th a:hover { color: var(--ia-amber-hi); }
+.ia-intel-table td { vertical-align: middle; padding: 7px 6px; }
+.ia-intel-num { text-align: right; }
+
+.ia-intel-table tbody tr.ia-intel-row-war { background: rgba(94, 22, 26, .34); }
+.ia-intel-table tbody tr.ia-intel-row-war td:first-child { border-left: 3px solid #f05252; }
+.ia-intel-table tbody tr.ia-intel-row-allied { background: rgba(18, 66, 44, .28); }
+.ia-intel-table tbody tr.ia-intel-row-allied td:first-child { border-left: 3px solid #38c97a; }
+.ia-intel-table tbody tr.ia-intel-row-nap { background: rgba(20, 52, 78, .28); }
+.ia-intel-table tbody tr.ia-intel-row-nap td:first-child { border-left: 3px solid #59b4f0; }
+
+.ia-intel-target-name { font-size: 12px; color: var(--ia-ink); display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.ia-intel-subline { font-size: 10px; color: var(--ia-ink2); margin-top: 2px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.ia-intel-coords { color: var(--ia-amber-hi); text-decoration: none; font-weight: 600; }
+.ia-intel-coords:hover { text-decoration: underline; }
+.ia-intel-moon-pill {
+    display: inline-block;
+    padding: 0 4px;
+    border-radius: 2px;
+    font-size: 9px;
+    font-weight: 700;
+    background: rgba(120, 150, 185, .25);
+    border: 1px solid rgba(154, 188, 226, .5);
+    color: #cde3ff;
+}
+.ia-intel-scans-pill {
+    display: inline-block;
+    padding: 0 4px;
+    border-radius: 2px;
+    font-size: 9px;
+    background: rgba(74, 118, 156, .22);
+    color: var(--ia-ink2);
+}
+
+.ia-intel-commander { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.ia-intel-player-link { color: var(--ia-ink); font-weight: 600; text-decoration: none; }
+.ia-intel-player-link:hover { color: var(--ia-amber-hi); text-decoration: underline; }
+.ia-intel-ally-tag { color: var(--ia-steel-hi); font-weight: 600; }
+.ia-intel-status-pill { font-size: 10px; font-weight: 700; }
+.ia-intel-status-pill.is-inactive { color: #9eaec0; }
+.ia-intel-status-pill.is-longinactive { color: #6e8094; }
+.ia-intel-status-pill.is-vacation { color: #7ac7ff; }
+
+.ia-intel-act-pill {
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    border: 1px solid transparent;
+}
+.ia-intel-act-pill.is-hot { background: rgba(196, 38, 38, .28); border-color: rgba(244, 88, 88, .7); color: #ff9c9c; }
+.ia-intel-act-pill.is-warm { background: rgba(209, 133, 51, .24); border-color: rgba(245, 185, 66, .65); color: #ffd98a; }
+.ia-intel-act-pill.is-cold { background: rgba(34, 158, 92, .22); border-color: rgba(74, 214, 138, .65); color: #8bf0b8; }
+.ia-intel-age { color: var(--ia-ink2); }
+
+.ia-intel-loot-total { font-size: 13px; font-weight: 700; color: var(--ia-amber-hi); }
+.ia-intel-res-split { font-size: 10px; color: var(--ia-ink2); white-space: nowrap; }
+.ia-res-m { color: #c8d2dc; }
+.ia-res-c { color: #8cc8ff; }
+.ia-res-d { color: #8ef0c0; }
+
+.ia-intel-clear-pill {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    background: rgba(34, 158, 92, .22);
+    border: 1px solid rgba(74, 214, 138, .6);
+    color: #8bf0b8;
+}
+.ia-intel-mil-line { font-size: 10px; white-space: nowrap; }
+.ia-intel-zero { color: #8bf0b8; font-weight: 700; }
+.ia-intel-threat { color: #ffb299; font-weight: 700; }
+.ia-intel-unscanned { color: var(--ia-ink2); }
+
+.ia-intel-actions { display: flex; flex-wrap: wrap; gap: 4px; max-width: 175px; }
+.ia-intel-act-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 6px;
+    border-radius: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    text-decoration: none !important;
+    cursor: pointer;
+    background: rgba(20, 34, 50, .92);
+    border: 1px solid var(--ia-seam);
+    color: var(--ia-steel-hi) !important;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+.ia-intel-act-btn:hover { border-color: var(--ia-amber); color: var(--ia-amber-hi) !important; }
+.ia-intel-act-btn.is-spy {
+    background: rgba(44, 132, 186, .24);
+    border-color: rgba(102, 188, 240, .68);
+    color: #9cd6ff !important;
+}
+.ia-intel-act-btn.is-spy:hover { background: rgba(44, 132, 186, .42); color: #fff !important; }
+.ia-intel-act-btn.is-spy.is-done {
+    background: rgba(34, 158, 92, .25);
+    border-color: rgba(74, 214, 138, .7);
+    color: #8bf0b8 !important;
+    cursor: default;
+}
+.ia-intel-act-btn.is-raid {
+    background: rgba(209, 133, 51, .22);
+    border-color: rgba(245, 185, 66, .68);
+    color: #ffd98a !important;
+}
+.ia-intel-act-btn.is-raid:hover { background: rgba(209, 133, 51, .4); color: #fff !important; }
+.ia-intel-act-btn.is-muted { opacity: .82; }
+
+@media (max-width: 720px) {
+    .ia-intel-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ia-intel-filter-grid { grid-template-columns: minmax(0, 1fr); }
+    .ia-intel-actions { max-width: none; }
+}
+
+
 

@@ -1,0 +1,369 @@
+<?php
+
+namespace Tests\Feature;
+
+use Illuminate\Support\Facades\Date;
+use OGame\Enums\CharacterClass;
+use OGame\Factories\PlayerServiceFactory;
+use OGame\Models\AllianceRelation;
+use OGame\Models\Enums\PlanetType;
+use OGame\Models\EspionageReport;
+use OGame\Models\Message;
+use OGame\Models\User;
+use OGame\Services\AllianceDiplomacyService;
+use OGame\Services\AllianceService;
+use OGame\Services\EspionageIntelService;
+use OGame\Services\PlanetService;
+use OGame\Services\PlayerService;
+use Tests\IsolatedAccountTestCase;
+
+class TargetIntelBoardTest extends IsolatedAccountTestCase
+{
+    public function testEmptyIntelBoardRendersAndNavigationLinksExist(): void
+    {
+        $intelRes = $this->get(route('intel.index'));
+        $intelRes->assertStatus(200);
+        $intelRes->assertSee(__('t_ingame.intel.title'), false);
+        $intelRes->assertSee(__('t_ingame.intel.empty_title'), false);
+        $intelRes->assertSee(route('intel.index'), false);
+
+        $messagesRes = $this->get(route('messages.index'));
+        $messagesRes->assertStatus(200);
+        $messagesRes->assertSee(route('intel.index'), false);
+        $messagesRes->assertSee(__('t_ingame.messages.open_intel_board'), false);
+    }
+
+    public function testDeduplicatesLatestReportPerPlanetAndMoonAndIsolatesOwnership(): void
+    {
+        $viewer = User::findOrFail($this->currentUserId);
+        $targetPlanet = $this->createForeignPlanet();
+        $targetCoords = $targetPlanet->getPlanetCoordinates();
+        $targetUserId = $this->planetUser($targetPlanet)->id;
+
+        $otherSpyPlanet = $this->createForeignPlanet();
+        $otherSpyUserId = $this->planetUser($otherSpyPlanet)->id;
+
+        // Older planet scan (100k metal)
+        $olderReport = $this->createOwnedEspionageReport(
+            ownerUserId: $viewer->id,
+            targetUserId: $targetUserId,
+            galaxy: $targetCoords->galaxy,
+            system: $targetCoords->system,
+            position: $targetCoords->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 100000, 'crystal' => 0, 'deuterium' => 0],
+            ships: ['light_fighter' => 10],
+            defense: ['rocket_launcher' => 5],
+            activityMinutes: 5,
+            ageMinutes: 120,
+        );
+
+        // Newer planet scan (400k metal, 200k crystal, 0 ships, 0 defense)
+        $newerReport = $this->createOwnedEspionageReport(
+            ownerUserId: $viewer->id,
+            targetUserId: $targetUserId,
+            galaxy: $targetCoords->galaxy,
+            system: $targetCoords->system,
+            position: $targetCoords->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 400000, 'crystal' => 200000, 'deuterium' => 0],
+            ships: [],
+            defense: [],
+            activityMinutes: 75,
+            ageMinutes: 15,
+        );
+
+        // Moon scan at the exact same coordinates — must remain a distinct row!
+        $moonReport = $this->createOwnedEspionageReport(
+            ownerUserId: $viewer->id,
+            targetUserId: $targetUserId,
+            galaxy: $targetCoords->galaxy,
+            system: $targetCoords->system,
+            position: $targetCoords->position,
+            planetType: PlanetType::Moon->value,
+            resources: ['metal' => 50000, 'crystal' => 50000, 'deuterium' => 0],
+            ships: ['small_cargo' => 2],
+            defense: [],
+            activityMinutes: 25,
+            ageMinutes: 10,
+        );
+
+        // Another player's report for a secret rich planet — must NEVER leak!
+        $secretPlanet = $this->createForeignPlanet();
+        $secretCoords = $secretPlanet->getPlanetCoordinates();
+        $this->createOwnedEspionageReport(
+            ownerUserId: $otherSpyUserId,
+            targetUserId: $this->planetUser($secretPlanet)->id,
+            galaxy: $secretCoords->galaxy,
+            system: $secretCoords->system,
+            position: $secretCoords->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 9999999, 'crystal' => 0, 'deuterium' => 0],
+            ships: [],
+            defense: [],
+            activityMinutes: 90,
+            ageMinutes: 5,
+        );
+
+        $playerService = resolve(PlayerServiceFactory::class)->make($viewer->id);
+        $intelService = resolve(EspionageIntelService::class);
+        $board = $intelService->getTargetIntelBoard($playerService);
+
+        $this->assertSame(2, $board['summary']['total_targets']);
+        $this->assertCount(2, $board['targets']);
+
+        // Sorted by loot desc: planet (300k loot) first, moon (50k loot) second
+        $planetRow = $board['targets'][0];
+        $moonRow = $board['targets'][1];
+
+        $this->assertSame($newerReport->id, $planetRow['report_id']);
+        $this->assertNotSame($olderReport->id, $planetRow['report_id']);
+        $this->assertSame(2, $planetRow['scans_count']);
+        $this->assertFalse($planetRow['is_moon']);
+        $this->assertSame(50, $planetRow['loot_percentage']);
+        $this->assertSame(300000, $planetRow['loot_total']);
+        $this->assertTrue($planetRow['is_undefended']);
+        $this->assertSame(0, $planetRow['fleet_value']);
+        $this->assertSame(0, $planetRow['defense_value']);
+        $this->assertSame('cold', $planetRow['activity_bucket']);
+
+        // Exact cargo counts at Hyperspace Tech 0 (SC = 5,000, LC = 25,000)
+        $expectedSc = (int)ceil(300000 / $board['summary']['small_cargo_cap']);
+        $expectedLc = (int)ceil(300000 / $board['summary']['large_cargo_cap']);
+        $this->assertSame($expectedSc, $planetRow['small_cargos_needed']);
+        $this->assertSame($expectedLc, $planetRow['large_cargos_needed']);
+
+        $this->assertStringContainsString('am202=' . $expectedSc, $planetRow['raid_sc_url']);
+        $this->assertStringContainsString('am203=' . $expectedLc, $planetRow['raid_lc_url']);
+        $this->assertStringContainsString('mission=1', $planetRow['raid_lc_url']);
+        $this->assertStringContainsString('espionage_report=' . $newerReport->id, $planetRow['simulate_url']);
+        $this->assertStringContainsString('galaxy=' . $targetCoords->galaxy, $planetRow['flight_calc_url']);
+        $this->assertStringContainsString('type=' . PlanetType::Planet->value, $planetRow['flight_calc_url']);
+
+        // Moon row check
+        $this->assertSame($moonReport->id, $moonRow['report_id']);
+        $this->assertTrue($moonRow['is_moon']);
+        $this->assertSame(PlanetType::Moon->value, $moonRow['planet_type']);
+        $this->assertSame(50000, $moonRow['loot_total']);
+        $this->assertFalse($moonRow['is_undefended']);
+        $this->assertSame(8000, $moonRow['fleet_value']); // 2 small cargos * (2000m + 2000c)
+        $this->assertSame('warm', $moonRow['activity_bucket']);
+    }
+
+    public function testDiscovererClassComputes75PercentLootAndAdjustedCargos(): void
+    {
+        $viewer = User::findOrFail($this->currentUserId);
+        $viewer->character_class = CharacterClass::DISCOVERER->value;
+        $viewer->save();
+
+        app()->forgetInstance(PlayerService::class);
+        app()->forgetInstance(PlayerServiceFactory::class);
+        $freshViewer = User::findOrFail($viewer->id);
+        $this->actingAs($freshViewer);
+        $playerService = resolve(PlayerServiceFactory::class)->make($freshViewer->id);
+
+        $targetPlanet = $this->createForeignPlanet();
+        $coords = $targetPlanet->getPlanetCoordinates();
+
+        $this->createOwnedEspionageReport(
+            ownerUserId: $freshViewer->id,
+            targetUserId: $this->planetUser($targetPlanet)->id,
+            galaxy: $coords->galaxy,
+            system: $coords->system,
+            position: $coords->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 200000, 'crystal' => 100000, 'deuterium' => 100000],
+            ships: [],
+            defense: [],
+            activityMinutes: 80,
+            ageMinutes: 5,
+        );
+
+        $board = resolve(EspionageIntelService::class)->getTargetIntelBoard($playerService);
+
+        $this->assertSame(75, $board['summary']['loot_percentage']);
+        $this->assertSame(300000, $board['targets'][0]['loot_total']); // 75% of 400k
+        $this->assertSame(
+            (int)ceil(300000 / $board['summary']['large_cargo_cap']),
+            $board['targets'][0]['large_cargos_needed']
+        );
+    }
+
+    public function testDiplomacyOverlaysSortingAndFilteringWorkEndToEnd(): void
+    {
+        $allianceService = resolve(AllianceService::class);
+        $diplomacyService = resolve(AllianceDiplomacyService::class);
+
+        $viewer = User::findOrFail($this->currentUserId);
+        $viewerAlliance = $allianceService->createAlliance($viewer->id, 'IRON', 'Iron Armada');
+
+        // Target A: WAR alliance, modest loot (100k), hot (<15m), older scan (180m), defended
+        $warPlanet = $this->createForeignPlanet();
+        $warUser = $this->planetUser($warPlanet);
+        $warAlliance = $allianceService->createAlliance($warUser->id, 'WRX', 'Crimson Syndicate');
+        $diplomacyService->declareWar($viewerAlliance->id, $viewer->id, $warAlliance->id, 'Raid war');
+        $warCoords = $warPlanet->getPlanetCoordinates();
+        $warReport = $this->createOwnedEspionageReport(
+            ownerUserId: $viewer->id,
+            targetUserId: $warUser->id,
+            galaxy: $warCoords->galaxy,
+            system: $warCoords->system,
+            position: $warCoords->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 200000, 'crystal' => 0, 'deuterium' => 0],
+            ships: ['cruiser' => 5],
+            defense: ['rocket_launcher' => 20],
+            activityMinutes: 8,
+            ageMinutes: 180,
+        );
+
+        // Target B: ALLIED alliance, huge loot (1M -> 500k loot), cold (>60m), freshest scan (5m), undefended
+        $allyPlanet = $this->createForeignPlanet();
+        $allyUser = $this->planetUser($allyPlanet);
+        $allyAlliance = $allianceService->createAlliance($allyUser->id, 'ALY', 'Solar Pact');
+        $allyRel = $diplomacyService->proposePact($viewerAlliance->id, $viewer->id, $allyAlliance->id, AllianceRelation::TYPE_ALLIED);
+        $diplomacyService->acceptPact($allyAlliance->id, $allyUser->id, $allyRel->id);
+        $allyCoords = $allyPlanet->getPlanetCoordinates();
+        $allyReport = $this->createOwnedEspionageReport(
+            ownerUserId: $viewer->id,
+            targetUserId: $allyUser->id,
+            galaxy: $allyCoords->galaxy,
+            system: $allyCoords->system,
+            position: $allyCoords->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 1000000, 'crystal' => 0, 'deuterium' => 0],
+            ships: [],
+            defense: [],
+            activityMinutes: 90,
+            ageMinutes: 5,
+        );
+
+        // Target C: Neutral, medium loot (600k -> 300k loot), warm (30m), mid age (40m), undefended
+        $neutralPlanet = $this->createForeignPlanet();
+        $neutralUser = $this->planetUser($neutralPlanet);
+        $neutralCoords = $neutralPlanet->getPlanetCoordinates();
+        $neutralReport = $this->createOwnedEspionageReport(
+            ownerUserId: $viewer->id,
+            targetUserId: $neutralUser->id,
+            galaxy: $neutralCoords->galaxy,
+            system: $neutralCoords->system,
+            position: $neutralCoords->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 600000, 'crystal' => 0, 'deuterium' => 0],
+            ships: [],
+            defense: [],
+            activityMinutes: 30,
+            ageMinutes: 40,
+        );
+
+        app()->forgetInstance(PlayerService::class);
+        app()->forgetInstance(PlayerServiceFactory::class);
+        $freshViewer = User::findOrFail($viewer->id);
+        $this->actingAs($freshViewer);
+        $playerService = resolve(PlayerServiceFactory::class)->make($freshViewer->id);
+        $intelService = resolve(EspionageIntelService::class);
+
+        // 1. Default sort (loot desc): Ally (500k) -> Neutral (300k) -> War (100k)
+        $byLoot = $intelService->getTargetIntelBoard($playerService, 'loot', 'desc');
+        $this->assertSame([$allyReport->id, $neutralReport->id, $warReport->id], array_column($byLoot['targets'], 'report_id'));
+        $this->assertSame(1, $byLoot['summary']['war_targets']);
+        $this->assertSame(2, $byLoot['summary']['undefended_targets']);
+
+        // 2. Sort by diplomacy asc (WAR first -> Neutral -> Allied)
+        $byDip = $intelService->getTargetIntelBoard($playerService, 'diplomacy', 'asc');
+        $this->assertSame([$warReport->id, $neutralReport->id, $allyReport->id], array_column($byDip['targets'], 'report_id'));
+
+        // 3. Sort by age asc (freshest first: Ally 5m -> Neutral 40m -> War 180m)
+        $byAge = $intelService->getTargetIntelBoard($playerService, 'age', 'asc');
+        $this->assertSame([$allyReport->id, $neutralReport->id, $warReport->id], array_column($byAge['targets'], 'report_id'));
+
+        // 4. Sort by activity desc (coldest first: Ally 90m -> Neutral 30m -> War 8m)
+        $byAct = $intelService->getTargetIntelBoard($playerService, 'activity', 'desc');
+        $this->assertSame([$allyReport->id, $neutralReport->id, $warReport->id], array_column($byAct['targets'], 'report_id'));
+
+        // 5. Filter: diplomacy=war
+        $warOnly = $intelService->getTargetIntelBoard($playerService, 'loot', 'desc', ['diplomacy' => 'war']);
+        $this->assertSame([$warReport->id], array_column($warOnly['targets'], 'report_id'));
+
+        // 6. Filter: diplomacy=hostile_or_neutral (hides Allied!)
+        $hostileOrNeutral = $intelService->getTargetIntelBoard($playerService, 'loot', 'desc', ['diplomacy' => 'hostile_or_neutral']);
+        $this->assertSame([$neutralReport->id, $warReport->id], array_column($hostileOrNeutral['targets'], 'report_id'));
+
+        // 7. Filter: undefended_only + min_loot=200000 + search neutral player
+        $filtered = $intelService->getTargetIntelBoard($playerService, 'loot', 'desc', [
+            'undefended_only' => true,
+            'min_loot' => 200000,
+            'search' => $neutralUser->username,
+        ]);
+        $this->assertSame([$neutralReport->id], array_column($filtered['targets'], 'report_id'));
+
+        // 8. HTTP page renders WAR row highlight, badges, commander profile links, and Re-spy button
+        $response = $this->get(route('intel.index', ['sort' => 'diplomacy', 'dir' => 'asc']));
+        $response->assertStatus(200);
+        $response->assertSee('ia-intel-row-war', false);
+        $response->assertSee('[' . $warAlliance->alliance_tag . ']', false);
+        $response->assertSee(route('profile.show', ['userId' => $warUser->id]), false);
+        $response->assertSee('js-intel-respy', false);
+        $response->assertSee(route('simulator.index', ['espionage_report' => $warReport->id]), false);
+    }
+
+    private function planetUser(PlanetService $planet): User
+    {
+        $player = $planet->getPlayer();
+        $this->assertNotNull($player);
+
+        return User::findOrFail($player->getId());
+    }
+
+    /**
+     * @param array<string, int> $resources
+     * @param array<string, int> $ships
+     * @param array<string, int> $defense
+     */
+    private function createOwnedEspionageReport(
+        int $ownerUserId,
+        int $targetUserId,
+        int $galaxy,
+        int $system,
+        int $position,
+        int $planetType,
+        array $resources,
+        array $ships,
+        array $defense,
+        int $activityMinutes,
+        int $ageMinutes
+    ): EspionageReport {
+        $targetUser = User::find($targetUserId);
+
+        $report = new EspionageReport();
+        $report->planet_galaxy = $galaxy;
+        $report->planet_system = $system;
+        $report->planet_position = $position;
+        $report->planet_type = $planetType;
+        $report->planet_user_id = $targetUserId;
+        $report->resources = $resources;
+        $report->debris = [];
+        $report->buildings = [];
+        $report->research = [];
+        $report->ships = $ships;
+        $report->defense = $defense;
+        $report->counter_espionage_chance = 0;
+        $report->player_info = [
+            'player_id' => (string)$targetUserId,
+            'player_name' => $targetUser !== null ? (string)$targetUser->username : 'Commander',
+            'activity_minutes' => (string)$activityMinutes,
+        ];
+        $timestamp = Date::now()->subMinutes($ageMinutes);
+        $report->created_at = $timestamp;
+        $report->updated_at = $timestamp;
+        $report->save();
+
+        $message = new Message();
+        $message->user_id = $ownerUserId;
+        $message->key = 'espionage_report';
+        $message->espionage_report_id = $report->id;
+        $message->save();
+
+        return $report;
+    }
+}

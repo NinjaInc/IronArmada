@@ -1,0 +1,688 @@
+<?php
+
+namespace OGame\Services;
+
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\URL;
+use OGame\Models\Alliance;
+use OGame\Models\AllianceRelation;
+use OGame\Models\Enums\PlanetType;
+use OGame\Models\EspionageReport;
+use OGame\Models\Planet;
+use OGame\Models\User;
+use Throwable;
+
+/**
+ * Aggregates and deduplicates a commander's owned espionage reports into a
+ * sortable farming & raid Target Intel Board with live diplomacy overlays,
+ * exact cargo counts, and 1-click tactical links.
+ */
+class EspionageIntelService
+{
+    public const MAX_SCAN_ROWS = 400;
+
+    /** @var array<int, string> */
+    public const VALID_SORTS = ['loot', 'activity', 'age', 'diplomacy', 'fleet', 'defense', 'coords'];
+
+    /** @var array<int, string> */
+    public const VALID_DIPLOMACY_FILTERS = ['all', 'war', 'neutral', 'hostile_or_neutral', 'nap', 'allied'];
+
+    /** @var array<int, string> */
+    public const VALID_ACTIVITY_FILTERS = ['all', 'cold', 'warm', 'hot', 'inactive'];
+
+    /** @var array<string, int> */
+    private array $unitValueCache = [];
+
+    public function __construct(
+        private AllianceDiplomacyService $diplomacyService,
+        private CharacterClassService $characterClassService,
+    ) {
+    }
+
+    /**
+     * Build the full Target Intel Board payload for the viewing commander.
+     *
+     * @param array{
+     *     search?: string,
+     *     diplomacy?: string,
+     *     activity?: string,
+     *     undefended_only?: bool,
+     *     min_loot?: int,
+     *     max_age_hours?: int
+     * } $filters
+     * @return array{
+     *     targets: array<int, array<string, mixed>>,
+     *     summary: array<string, mixed>,
+     *     sort: string,
+     *     dir: string,
+     *     filters: array{
+     *         search: string,
+     *         diplomacy: string,
+     *         activity: string,
+     *         undefended_only: bool,
+     *         min_loot: int,
+     *         max_age_hours: int
+     *     }
+     * }
+     */
+    public function getTargetIntelBoard(
+        PlayerService $player,
+        string $sort = 'loot',
+        string|null $dir = null,
+        array $filters = []
+    ): array {
+        $normalizedSort = in_array($sort, self::VALID_SORTS, true) ? $sort : 'loot';
+        $normalizedDir = $this->normalizeDirection($normalizedSort, $dir);
+        $normalizedFilters = $this->normalizeFilters($filters);
+
+        $currentPlanet = $player->planets->current();
+        $viewerUser = $player->getUser();
+        $viewerAllianceId = (int)($viewerUser->alliance_id ?? 0);
+
+        $lootPercentage = (int)round($this->characterClassService->getInactiveLootPercentage($viewerUser) * 100);
+        $lootFactor = $lootPercentage / 100;
+
+        $smallCargoCap = max(
+            1,
+            (int)ObjectService::getUnitObjectByMachineName('small_cargo')->properties->capacity->calculate($player)->totalValue
+        );
+        $largeCargoCap = max(
+            1,
+            (int)ObjectService::getUnitObjectByMachineName('large_cargo')->properties->capacity->calculate($player)->totalValue
+        );
+
+        // Fetch only espionage reports owned by the viewing commander (via messages.user_id).
+        $rawReports = EspionageReport::query()
+            ->join('messages', 'messages.espionage_report_id', '=', 'espionage_reports.id')
+            ->where('messages.user_id', $player->getId())
+            ->select('espionage_reports.*')
+            ->orderByDesc('espionage_reports.id')
+            ->limit(self::MAX_SCAN_ROWS)
+            ->get();
+
+        // Deduplicate to the newest report per (galaxy, system, position, planet_type).
+        /** @var array<string, EspionageReport> $latestByKey */
+        $latestByKey = [];
+        /** @var array<string, int> $scanCounts */
+        $scanCounts = [];
+
+        foreach ($rawReports as $report) {
+            $key = $this->coordKey(
+                (int)$report->planet_galaxy,
+                (int)$report->planet_system,
+                (int)$report->planet_position,
+                (int)$report->planet_type
+            );
+            $scanCounts[$key] = ($scanCounts[$key] ?? 0) + 1;
+            if (!isset($latestByKey[$key])) {
+                $latestByKey[$key] = $report;
+            }
+        }
+
+        // Batch-load referenced users, alliances, planets, and diplomacy relations (zero N+1).
+        $targetUserIds = [];
+        $galaxies = [];
+        $systems = [];
+        foreach ($latestByKey as $report) {
+            $uid = (int)$report->planet_user_id;
+            if ($uid > 0) {
+                $targetUserIds[$uid] = $uid;
+            }
+            $galaxies[(int)$report->planet_galaxy] = (int)$report->planet_galaxy;
+            $systems[(int)$report->planet_system] = (int)$report->planet_system;
+        }
+
+        /** @var Collection<int, User> $usersById */
+        $usersById = $targetUserIds !== []
+            ? User::whereIn('id', array_values($targetUserIds))->get()->keyBy('id')
+            : collect();
+
+        $allianceIds = [];
+        foreach ($usersById as $user) {
+            if ($user->alliance_id !== null && (int)$user->alliance_id > 0) {
+                $allianceIds[(int)$user->alliance_id] = (int)$user->alliance_id;
+            }
+        }
+
+        /** @var Collection<int, Alliance> $alliancesById */
+        $alliancesById = $allianceIds !== []
+            ? Alliance::whereIn('id', array_values($allianceIds))->get()->keyBy('id')
+            : collect();
+
+        /** @var array<string, Planet> $planetsByKey */
+        $planetsByKey = [];
+        if ($galaxies !== [] && $systems !== []) {
+            $planets = Planet::query()
+                ->whereIn('galaxy', array_values($galaxies))
+                ->whereIn('system', array_values($systems))
+                ->where('destroyed', 0)
+                ->get(['id', 'user_id', 'name', 'galaxy', 'system', 'planet', 'planet_type', 'time_last_update']);
+
+            foreach ($planets as $planet) {
+                $pKey = $this->coordKey(
+                    (int)$planet->galaxy,
+                    (int)$planet->system,
+                    (int)$planet->planet,
+                    (int)$planet->planet_type
+                );
+                $planetsByKey[$pKey] = $planet;
+            }
+        }
+
+        $relationMap = $viewerAllianceId > 0
+            ? $this->diplomacyService->getAllianceRelationMap($viewerAllianceId)
+            : [];
+
+        $now = Date::now();
+        $nowTs = (int)$now->timestamp;
+
+        $allTargets = [];
+        $warCount = 0;
+        $undefendedCount = 0;
+        $coldCount = 0;
+
+        foreach ($latestByKey as $key => $report) {
+            $galaxy = (int)$report->planet_galaxy;
+            $system = (int)$report->planet_system;
+            $position = (int)$report->planet_position;
+            $planetType = (int)$report->planet_type;
+            $isMoon = $planetType === PlanetType::Moon->value;
+            $coords = $galaxy . ':' . $system . ':' . $position;
+
+            $targetUserId = (int)$report->planet_user_id;
+            /** @var User|null $targetUser */
+            $targetUser = $targetUserId > 0 ? $usersById->get($targetUserId) : null;
+            /** @var Planet|null $livePlanet */
+            $livePlanet = $planetsByKey[$key] ?? null;
+
+            $playerInfo = is_array($report->player_info) ? $report->player_info : [];
+            $playerName = $targetUser !== null
+                ? (string)$targetUser->username
+                : (string)($playerInfo['player_name'] ?? __('t_ingame.intel.unknown_commander'));
+
+            $planetName = $livePlanet !== null
+                ? (string)$livePlanet->name
+                : ($isMoon ? __('t_ingame.intel.moon_label') : __('t_ingame.intel.planet_label')) . ' [' . $coords . ']';
+
+            $targetAllianceId = $targetUser !== null && $targetUser->alliance_id !== null
+                ? (int)$targetUser->alliance_id
+                : null;
+            /** @var Alliance|null $targetAlliance */
+            $targetAlliance = $targetAllianceId !== null && $targetAllianceId > 0
+                ? $alliancesById->get($targetAllianceId)
+                : null;
+            $allianceTag = $targetAlliance !== null ? (string)$targetAlliance->alliance_tag : null;
+
+            [$diplomacyStatus, $diplomacyBadge, $diplomacyRank] = $this->resolveDiplomacy(
+                $viewerAllianceId,
+                $targetAllianceId,
+                $relationMap
+            );
+
+            $playerStatus = $this->resolvePlayerStatus($targetUser, $nowTs);
+
+            $resources = is_array($report->resources) ? $report->resources : [];
+            $metal = max(0, (int)floor((float)($resources['metal'] ?? 0)));
+            $crystal = max(0, (int)floor((float)($resources['crystal'] ?? 0)));
+            $deuterium = max(0, (int)floor((float)($resources['deuterium'] ?? 0)));
+            $resourcesTotal = $metal + $crystal + $deuterium;
+
+            $lootTotal = (int)(
+                floor($metal * $lootFactor)
+                + floor($crystal * $lootFactor)
+                + floor($deuterium * $lootFactor)
+            );
+
+            $smallCargosNeeded = $lootTotal > 0 ? (int)ceil($lootTotal / $smallCargoCap) : 0;
+            $largeCargosNeeded = $lootTotal > 0 ? (int)ceil($lootTotal / $largeCargoCap) : 0;
+
+            $fleetValue = $this->computeUnitResourceValue($report->ships);
+            $defenseValue = $this->computeUnitResourceValue($report->defense);
+            $isUndefended = $fleetValue === 0 && $defenseValue === 0;
+
+            $activityMinutes = isset($playerInfo['activity_minutes'])
+                ? max(0, (int)$playerInfo['activity_minutes'])
+                : ($livePlanet !== null
+                    ? max(0, (int)floor(($nowTs - (int)$livePlanet->time_last_update) / 60))
+                    : 61);
+
+            if ($activityMinutes < 15) {
+                $activityBucket = 'hot';
+                $activityLabel = '<15m';
+            } elseif ($activityMinutes <= 60) {
+                $activityBucket = 'warm';
+                $activityLabel = $activityMinutes . 'm';
+            } else {
+                $activityBucket = 'cold';
+                $activityLabel = '>60m';
+            }
+
+            $createdAt = $report->created_at ?? $now;
+            $scannedAtTs = (int)$createdAt->timestamp;
+            $ageSeconds = max(0, $nowTs - $scannedAtTs);
+            $ageFormatted = $this->formatAge($ageSeconds);
+            $scannedAtUtc = Date::createFromTimestamp($scannedAtTs)->utc()->format('Y-m-d H:i') . ' UTC';
+
+            if ($diplomacyStatus === AllianceRelation::TYPE_WAR) {
+                $warCount++;
+            }
+            if ($isUndefended) {
+                $undefendedCount++;
+            }
+            if ($activityBucket === 'cold') {
+                $coldCount++;
+            }
+
+            $allTargets[] = [
+                'report_id' => (int)$report->id,
+                'scans_count' => $scanCounts[$key] ?? 1,
+                'coords' => $coords,
+                'galaxy' => $galaxy,
+                'system' => $system,
+                'position' => $position,
+                'planet_type' => $planetType,
+                'is_moon' => $isMoon,
+                'planet_name' => $planetName,
+                'target_user_id' => $targetUserId,
+                'player_name' => $playerName,
+                'player_status' => $playerStatus,
+                'alliance_id' => $targetAllianceId,
+                'alliance_tag' => $allianceTag,
+                'diplomacy_status' => $diplomacyStatus,
+                'diplomacy_badge' => $diplomacyBadge,
+                'diplomacy_rank' => $diplomacyRank,
+                'metal' => $metal,
+                'crystal' => $crystal,
+                'deuterium' => $deuterium,
+                'resources_total' => $resourcesTotal,
+                'loot_percentage' => $lootPercentage,
+                'loot_total' => $lootTotal,
+                'small_cargos_needed' => $smallCargosNeeded,
+                'large_cargos_needed' => $largeCargosNeeded,
+                'fleet_value' => $fleetValue,
+                'defense_value' => $defenseValue,
+                'is_undefended' => $isUndefended,
+                'activity_minutes' => $activityMinutes,
+                'activity_bucket' => $activityBucket,
+                'activity_label' => $activityLabel,
+                'scanned_at_ts' => $scannedAtTs,
+                'scanned_at_utc' => $scannedAtUtc,
+                'age_seconds' => $ageSeconds,
+                'age_formatted' => $ageFormatted,
+                'counter_espionage_chance' => $report->counter_espionage_chance !== null
+                    ? (int)$report->counter_espionage_chance
+                    : null,
+                'galaxy_url' => route('galaxy.index', [
+                    'galaxy' => $galaxy,
+                    'system' => $system,
+                ]),
+                'profile_url' => $targetUserId > 0
+                    ? route('profile.show', ['userId' => $targetUserId])
+                    : null,
+                'simulate_url' => route('simulator.index', [
+                    'espionage_report' => (int)$report->id,
+                ]),
+                'flight_calc_url' => route('fleet.calculator.index', [
+                    'galaxy' => $galaxy,
+                    'system' => $system,
+                    'position' => $position,
+                    'type' => $planetType,
+                    'mission' => 1,
+                ]),
+                'raid_sc_url' => route('fleet.index', [
+                    'galaxy' => $galaxy,
+                    'system' => $system,
+                    'position' => $position,
+                    'type' => $planetType,
+                    'mission' => 1,
+                    'am202' => max(1, $smallCargosNeeded),
+                ]),
+                'raid_lc_url' => route('fleet.index', [
+                    'galaxy' => $galaxy,
+                    'system' => $system,
+                    'position' => $position,
+                    'type' => $planetType,
+                    'mission' => 1,
+                    'am203' => max(1, $largeCargosNeeded),
+                ]),
+                'share_url' => URL::signedRoute('reports.shared.espionage', [
+                    'espionageReport' => (int)$report->id,
+                ]),
+            ];
+        }
+
+        $filtered = array_values(array_filter(
+            $allTargets,
+            fn (array $row): bool => $this->matchesFilters($row, $normalizedFilters)
+        ));
+
+        usort(
+            $filtered,
+            fn (array $a, array $b): int => $this->compareRows($a, $b, $normalizedSort, $normalizedDir)
+        );
+
+        $filteredLootTotal = 0;
+        foreach ($filtered as $row) {
+            $filteredLootTotal += (int)$row['loot_total'];
+        }
+
+        $probesAvailable = $currentPlanet->getObjectAmount('espionage_probe');
+        $probesPerMission = max(1, $player->getEspionageProbesAmount() ?? 1);
+        $currentCoords = $currentPlanet->getPlanetCoordinates();
+
+        return [
+            'targets' => $filtered,
+            'summary' => [
+                'total_targets' => count($allTargets),
+                'filtered_targets' => count($filtered),
+                'total_lootable' => $filteredLootTotal,
+                'war_targets' => $warCount,
+                'undefended_targets' => $undefendedCount,
+                'cold_targets' => $coldCount,
+                'probes_available' => $probesAvailable,
+                'probes_per_mission' => $probesPerMission,
+                'used_slots' => $player->getFleetSlotsInUse(),
+                'max_slots' => $player->getFleetSlotsMax(),
+                'loot_percentage' => $lootPercentage,
+                'small_cargo_cap' => $smallCargoCap,
+                'large_cargo_cap' => $largeCargoCap,
+                'current_planet_name' => $currentPlanet->getPlanetName(),
+                'current_planet_coords' => $currentCoords->asString(),
+                'current_planet_is_moon' => $currentPlanet->isMoon(),
+            ],
+            'sort' => $normalizedSort,
+            'dir' => $normalizedDir,
+            'filters' => $normalizedFilters,
+        ];
+    }
+
+    private function coordKey(int $galaxy, int $system, int $position, int $planetType): string
+    {
+        return $galaxy . ':' . $system . ':' . $position . ':' . $planetType;
+    }
+
+    private function normalizeDirection(string $sort, string|null $dir): string
+    {
+        if ($dir === 'asc' || $dir === 'desc') {
+            return $dir;
+        }
+
+        return match ($sort) {
+            'age', 'diplomacy', 'fleet', 'defense', 'coords' => 'asc',
+            default => 'desc',
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $filters
+     * @return array{
+     *     search: string,
+     *     diplomacy: string,
+     *     activity: string,
+     *     undefended_only: bool,
+     *     min_loot: int,
+     *     max_age_hours: int
+     * }
+     */
+    private function normalizeFilters(array $filters): array
+    {
+        $search = trim((string)($filters['search'] ?? ''));
+        $diplomacy = (string)($filters['diplomacy'] ?? 'all');
+        if (!in_array($diplomacy, self::VALID_DIPLOMACY_FILTERS, true)) {
+            $diplomacy = 'all';
+        }
+
+        $activity = (string)($filters['activity'] ?? 'all');
+        if (!in_array($activity, self::VALID_ACTIVITY_FILTERS, true)) {
+            $activity = 'all';
+        }
+
+        $undefendedOnly = filter_var($filters['undefended_only'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $minLoot = max(0, (int)($filters['min_loot'] ?? 0));
+        $maxAgeHours = max(0, (int)($filters['max_age_hours'] ?? 0));
+
+        return [
+            'search' => $search,
+            'diplomacy' => $diplomacy,
+            'activity' => $activity,
+            'undefended_only' => $undefendedOnly,
+            'min_loot' => $minLoot,
+            'max_age_hours' => $maxAgeHours,
+        ];
+    }
+
+    /**
+     * @param array<int, string> $relationMap
+     * @return array{0: string|null, 1: string|null, 2: int}
+     */
+    private function resolveDiplomacy(int $viewerAllianceId, int|null $targetAllianceId, array $relationMap): array
+    {
+        if ($viewerAllianceId <= 0 || $targetAllianceId === null || $targetAllianceId <= 0) {
+            return [null, null, 2];
+        }
+
+        if ($targetAllianceId === $viewerAllianceId) {
+            return ['own_alliance', (string)__('t_ingame.galaxy.diplomacy_badge_allied'), 5];
+        }
+
+        $relation = $relationMap[$targetAllianceId] ?? null;
+
+        return match ($relation) {
+            AllianceRelation::TYPE_WAR => [AllianceRelation::TYPE_WAR, (string)__('t_ingame.galaxy.diplomacy_badge_war'), 1],
+            AllianceRelation::TYPE_NAP => [AllianceRelation::TYPE_NAP, (string)__('t_ingame.galaxy.diplomacy_badge_nap'), 3],
+            AllianceRelation::TYPE_ALLIED => [AllianceRelation::TYPE_ALLIED, (string)__('t_ingame.galaxy.diplomacy_badge_allied'), 4],
+            default => [null, null, 2],
+        };
+    }
+
+    private function resolvePlayerStatus(User|null $user, int $nowTs): string
+    {
+        if ($user === null) {
+            return 'active';
+        }
+
+        if ((bool)$user->vacation_mode) {
+            return 'vacation';
+        }
+
+        $lastTime = (int)$user->time;
+        if ($lastTime > 0) {
+            $daysOffline = ($nowTs - $lastTime) / 86400;
+            if ($daysOffline >= 28) {
+                return 'longinactive';
+            }
+            if ($daysOffline >= 7) {
+                return 'inactive';
+            }
+        }
+
+        return 'active';
+    }
+
+    /**
+     * Sum total resource value (metal + crystal + deuterium) of scanned units.
+     * Returns null if the espionage report did not reveal that section.
+     *
+     * @param array<string, int>|null $units
+     */
+    private function computeUnitResourceValue(array|null $units): int|null
+    {
+        if ($units === null) {
+            return null;
+        }
+
+        $total = 0;
+        foreach ($units as $machineName => $amount) {
+            $qty = max(0, (int)$amount);
+            if ($qty === 0) {
+                continue;
+            }
+            $total += $qty * $this->getUnitCostValue((string)$machineName);
+        }
+
+        return $total;
+    }
+
+    private function getUnitCostValue(string $machineName): int
+    {
+        if (isset($this->unitValueCache[$machineName])) {
+            return $this->unitValueCache[$machineName];
+        }
+
+        try {
+            $unit = ObjectService::getUnitObjectByMachineName($machineName);
+            $cost = (int)$unit->price->resources->metal->get()
+                + (int)$unit->price->resources->crystal->get()
+                + (int)$unit->price->resources->deuterium->get();
+        } catch (Throwable) {
+            $cost = 0;
+        }
+
+        $this->unitValueCache[$machineName] = $cost;
+
+        return $cost;
+    }
+
+    private function formatAge(int $ageSeconds): string
+    {
+        if ($ageSeconds < 60) {
+            return '<1m';
+        }
+
+        $minutes = (int)floor($ageSeconds / 60);
+        if ($minutes < 60) {
+            return $minutes . 'm';
+        }
+
+        $hours = (int)floor($minutes / 60);
+        $remMinutes = $minutes % 60;
+        if ($hours < 24) {
+            return $remMinutes > 0 ? $hours . 'h ' . $remMinutes . 'm' : $hours . 'h';
+        }
+
+        $days = (int)floor($hours / 24);
+        $remHours = $hours % 24;
+
+        return $remHours > 0 ? $days . 'd ' . $remHours . 'h' : $days . 'd';
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @param array{
+     *     search: string,
+     *     diplomacy: string,
+     *     activity: string,
+     *     undefended_only: bool,
+     *     min_loot: int,
+     *     max_age_hours: int
+     * } $filters
+     */
+    private function matchesFilters(array $row, array $filters): bool
+    {
+        if ($filters['search'] !== '') {
+            $needle = mb_strtolower($filters['search']);
+            $haystack = mb_strtolower(implode(' ', [
+                (string)$row['player_name'],
+                (string)$row['planet_name'],
+                (string)($row['alliance_tag'] ?? ''),
+                (string)$row['coords'],
+            ]));
+            if (!str_contains($haystack, $needle)) {
+                return false;
+            }
+        }
+
+        $dip = $row['diplomacy_status'];
+        if ($filters['diplomacy'] !== 'all') {
+            $matchesDip = match ($filters['diplomacy']) {
+                'war' => $dip === AllianceRelation::TYPE_WAR,
+                'neutral' => $dip === null,
+                'hostile_or_neutral' => $dip === AllianceRelation::TYPE_WAR || $dip === null,
+                'nap' => $dip === AllianceRelation::TYPE_NAP,
+                'allied' => $dip === AllianceRelation::TYPE_ALLIED || $dip === 'own_alliance',
+                default => true,
+            };
+            if (!$matchesDip) {
+                return false;
+            }
+        }
+
+        if ($filters['activity'] !== 'all') {
+            $matchesAct = match ($filters['activity']) {
+                'cold' => $row['activity_bucket'] === 'cold',
+                'warm' => $row['activity_bucket'] === 'warm',
+                'hot' => $row['activity_bucket'] === 'hot',
+                'inactive' => $row['player_status'] === 'inactive' || $row['player_status'] === 'longinactive',
+                default => true,
+            };
+            if (!$matchesAct) {
+                return false;
+            }
+        }
+
+        if ($filters['undefended_only'] && !$row['is_undefended']) {
+            return false;
+        }
+
+        if ($filters['min_loot'] > 0 && (int)$row['loot_total'] < $filters['min_loot']) {
+            return false;
+        }
+
+        if ($filters['max_age_hours'] > 0 && (int)$row['age_seconds'] > ($filters['max_age_hours'] * 3600)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * @param array<string, mixed> $a
+     * @param array<string, mixed> $b
+     */
+    private function compareRows(array $a, array $b, string $sort, string $dir): int
+    {
+        $mult = $dir === 'asc' ? 1 : -1;
+
+        if ($sort === 'fleet' || $sort === 'defense') {
+            $key = $sort === 'fleet' ? 'fleet_value' : 'defense_value';
+            $av = $a[$key];
+            $bv = $b[$key];
+            // Unscanned targets always sink to the bottom regardless of sort direction.
+            if ($av === null && $bv === null) {
+                return (int)$b['loot_total'] <=> (int)$a['loot_total'];
+            }
+            if ($av === null) {
+                return 1;
+            }
+            if ($bv === null) {
+                return -1;
+            }
+
+            $cmp = ((int)$av <=> (int)$bv) * $mult;
+
+            return $cmp !== 0 ? $cmp : ((int)$b['loot_total'] <=> (int)$a['loot_total']);
+        }
+
+        $cmp = match ($sort) {
+            'activity' => ((int)$a['activity_minutes'] <=> (int)$b['activity_minutes']) * $mult,
+            'age' => ((int)$a['age_seconds'] <=> (int)$b['age_seconds']) * $mult,
+            'diplomacy' => ((int)$a['diplomacy_rank'] <=> (int)$b['diplomacy_rank']) * $mult,
+            'coords' => (
+                ((int)$a['galaxy'] * 1000000 + (int)$a['system'] * 1000 + (int)$a['position'] * 10 + (int)$a['planet_type'])
+                <=>
+                ((int)$b['galaxy'] * 1000000 + (int)$b['system'] * 1000 + (int)$b['position'] * 10 + (int)$b['planet_type'])
+            ) * $mult,
+            default => ((int)$a['loot_total'] <=> (int)$b['loot_total']) * $mult,
+        };
+
+        if ($cmp !== 0) {
+            return $cmp;
+        }
+
+        // Secondary tiebreaker: richest loot first, then freshest scan.
+        $lootCmp = (int)$b['loot_total'] <=> (int)$a['loot_total'];
+
+        return $lootCmp !== 0 ? $lootCmp : ((int)$a['age_seconds'] <=> (int)$b['age_seconds']);
+    }
+}
