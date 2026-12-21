@@ -2,9 +2,11 @@
 
 namespace OGame\GameMessages;
 
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\URL;
 use OGame\GameMessages\Abstracts\GameMessage;
 use OGame\Models\Alliance;
+use OGame\Models\AllianceSharedIntel;
 use OGame\Models\Enums\PlanetType;
 use OGame\Models\EspionageReport as EspionageReportModel;
 use OGame\Models\Planet\Coordinate;
@@ -291,6 +293,15 @@ class EspionageReport extends GameMessage
             $playerStatusClass = 'status_abbr_active';
         }
 
+        $viewerAllianceId = $viewer !== null ? (int)($viewer->getUser()->alliance_id ?? 0) : 0;
+        $canShareAlliance = $viewerAllianceId > 0 && $espionageReportModel->id > 0;
+        $isSharedAlliance = $canShareAlliance
+            && AllianceSharedIntel::query()
+                ->where('alliance_id', $viewerAllianceId)
+                ->where('espionage_report_id', $espionageReportModel->id)
+                ->where('expires_at', '>', Date::now())
+                ->exists();
+
         return [
             'subject' => $this->getSubject(),
             'from' => $this->getFrom(),
@@ -320,6 +331,9 @@ class EspionageReport extends GameMessage
             'system' => $espionageReportModel->planet_system,
             'position' => $espionageReportModel->planet_position,
             'planet_type' => $espionageReportModel->planet_type,
+            'report_id' => $espionageReportModel->id,
+            'can_share_alliance' => $canShareAlliance,
+            'is_shared_alliance' => $isSharedAlliance,
             'share_url' => $espionageReportModel->id ? URL::signedRoute('reports.shared.espionage', ['espionageReport' => $espionageReportModel->id]) : null,
             'simulate_url' => $espionageReportModel->id ? route('simulator.index', ['espionage_report' => $espionageReportModel->id]) : null,
         ];

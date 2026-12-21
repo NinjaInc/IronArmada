@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use Illuminate\Support\Facades\Date;
 use OGame\Enums\CharacterClass;
 use OGame\Factories\PlayerServiceFactory;
+use OGame\Models\AllianceMember;
 use OGame\Models\AllianceRelation;
+use OGame\Models\AllianceSharedIntel;
 use OGame\Models\Enums\PlanetType;
 use OGame\Models\EspionageReport;
 use OGame\Models\Message;
@@ -305,6 +307,234 @@ class TargetIntelBoardTest extends IsolatedAccountTestCase
         $response->assertSee(route('profile.show', ['userId' => $warUser->id]), false);
         $response->assertSee('js-intel-respy', false);
         $response->assertSee(route('simulator.index', ['espionage_report' => $warReport->id]), false);
+    }
+
+    public function testUnalliedCommanderSeesAllianceNoticeAndCannotShare(): void
+    {
+        $viewer = User::findOrFail($this->currentUserId);
+        $targetPlanet = $this->createForeignPlanet();
+        $coords = $targetPlanet->getPlanetCoordinates();
+
+        $report = $this->createOwnedEspionageReport(
+            ownerUserId: $viewer->id,
+            targetUserId: $this->planetUser($targetPlanet)->id,
+            galaxy: $coords->galaxy,
+            system: $coords->system,
+            position: $coords->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 100000, 'crystal' => 50000, 'deuterium' => 0],
+            ships: [],
+            defense: [],
+            activityMinutes: 70,
+            ageMinutes: 10,
+        );
+
+        $res = $this->get(route('intel.index', ['scope' => 'alliance']));
+        $res->assertStatus(200);
+        $res->assertSee(__('t_ingame.intel.no_alliance_title'), false);
+
+        $shareRes = $this->postJson(route('intel.share'), [
+            'espionage_report_id' => $report->id,
+            'ttl_hours' => 48,
+        ]);
+        $shareRes->assertStatus(422);
+        $shareRes->assertJsonPath('success', false);
+        $shareRes->assertJsonPath('message', __('t_ingame.intel.error_no_alliance'));
+    }
+
+    public function testAllianceSharedIntelDeduplicationVisibilityExpirySimulatorAndPermissions(): void
+    {
+        $allianceService = resolve(AllianceService::class);
+        $intelService = resolve(EspionageIntelService::class);
+
+        // Founder (viewer) + Teammate in [IRON]
+        $founder = User::findOrFail($this->currentUserId);
+        $alliance = $allianceService->createAlliance($founder->id, 'IRON', 'Iron Armada');
+
+        $teammatePlanet = $this->createForeignPlanet();
+        $teammate = $this->planetUser($teammatePlanet);
+        $teammate->alliance_id = $alliance->id;
+        $teammate->save();
+        AllianceMember::create([
+            'alliance_id' => $alliance->id,
+            'user_id' => $teammate->id,
+            'joined_at' => Date::now(),
+        ]);
+
+        // Outsider in rival alliance [OUT]
+        $outsiderPlanet = $this->createForeignPlanet();
+        $outsider = $this->planetUser($outsiderPlanet);
+        $allianceService->createAlliance($outsider->id, 'OUT', 'Rival Syndicate');
+
+        // Target planet scanned twice by Teammate (older & newer)
+        $targetPlanet = $this->createForeignPlanet();
+        $targetUser = $this->planetUser($targetPlanet);
+        $coords = $targetPlanet->getPlanetCoordinates();
+
+        $olderReport = $this->createOwnedEspionageReport(
+            ownerUserId: $teammate->id,
+            targetUserId: $targetUser->id,
+            galaxy: $coords->galaxy,
+            system: $coords->system,
+            position: $coords->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 100000, 'crystal' => 0, 'deuterium' => 0],
+            ships: ['light_fighter' => 5],
+            defense: [],
+            activityMinutes: 10,
+            ageMinutes: 90,
+        );
+
+        $newerReport = $this->createOwnedEspionageReport(
+            ownerUserId: $teammate->id,
+            targetUserId: $targetUser->id,
+            galaxy: $coords->galaxy,
+            system: $coords->system,
+            position: $coords->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 800000, 'crystal' => 400000, 'deuterium' => 0],
+            ships: ['cruiser' => 12],
+            defense: [],
+            activityMinutes: 75,
+            ageMinutes: 10,
+        );
+
+        // 1. Founder cannot share Teammate's unowned report
+        $this->switchActingUser($founder->id);
+        $unownedShare = $this->postJson(route('intel.share'), [
+            'espionage_report_id' => $newerReport->id,
+            'ttl_hours' => 48,
+        ]);
+        $unownedShare->assertStatus(422);
+        $unownedShare->assertJsonPath('message', __('t_ingame.intel.error_report_not_owned'));
+
+        // 2. Teammate shares both older & newer scans (with tactical note & 24h TTL on newer)
+        $this->switchActingUser($teammate->id);
+        $this->postJson(route('intel.share'), [
+            'espionage_report_id' => $olderReport->id,
+            'ttl_hours' => 48,
+            'note' => 'Old scan',
+        ])->assertStatus(200)->assertJsonPath('success', true);
+
+        $shareNewRes = $this->postJson(route('intel.share'), [
+            'espionage_report_id' => $newerReport->id,
+            'ttl_hours' => 24,
+            'note' => 'Fleet sitting, coordinate ACS!',
+        ]);
+        $shareNewRes->assertStatus(200);
+        $shareNewRes->assertJsonPath('success', true);
+        $shareNewRes->assertJsonPath('share.report_id', $newerReport->id);
+        $shareNewRes->assertJsonPath('share.note', 'Fleet sitting, coordinate ACS!');
+
+        // 3. Founder views Alliance Intel tab -> deduplicated to newest report, shows sharer & note!
+        $this->switchActingUser($founder->id);
+        $founderService = resolve(PlayerServiceFactory::class)->make($founder->id);
+        $allianceBoard = $intelService->getTargetIntelBoard(
+            $founderService,
+            'loot',
+            'desc',
+            [],
+            EspionageIntelService::SCOPE_ALLIANCE
+        );
+
+        $this->assertSame(EspionageIntelService::SCOPE_ALLIANCE, $allianceBoard['scope']);
+        $this->assertSame(1, $allianceBoard['tab_counts']['alliance']);
+        $this->assertCount(1, $allianceBoard['targets']);
+
+        $row = $allianceBoard['targets'][0];
+        $this->assertSame($newerReport->id, $row['report_id']);
+        $this->assertSame(2, $row['scans_count']);
+        $this->assertSame($teammate->username, $row['shared_by_name']);
+        $this->assertSame('Fleet sitting, coordinate ACS!', $row['shared_note']);
+        $this->assertTrue($row['can_unshare']); // Founder has alliance management permissions
+
+        // HTTP render of /intel?scope=alliance shows sharer, note, and expiry
+        $alliancePage = $this->get(route('intel.index', ['scope' => 'alliance']));
+        $alliancePage->assertStatus(200);
+        $alliancePage->assertSee($teammate->username, false);
+        $alliancePage->assertSee('Fleet sitting, coordinate ACS!', false);
+        $alliancePage->assertSee('[IRON]', false);
+
+        // 4. Founder can pre-fill Combat Simulator from Teammate's active shared alliance report!
+        $this->assertTrue($intelService->canAccessEspionageReport($founderService, $newerReport->id));
+        $simFounder = $this->get(route('simulator.index', ['espionage_report' => $newerReport->id]));
+        $simFounder->assertStatus(200);
+        $simFounder->assertSee((string)$targetUser->username, false);
+
+        // 5. Outsider (different alliance) sees ZERO rows on Alliance Intel & CANNOT simulate shared report!
+        $this->switchActingUser($outsider->id);
+        $outsiderService = resolve(PlayerServiceFactory::class)->make($outsider->id);
+        $outsiderBoard = $intelService->getTargetIntelBoard(
+            $outsiderService,
+            'loot',
+            'desc',
+            [],
+            EspionageIntelService::SCOPE_ALLIANCE
+        );
+        $this->assertCount(0, $outsiderBoard['targets']);
+        $this->assertSame(0, $outsiderBoard['tab_counts']['alliance']);
+        $this->assertFalse($intelService->canAccessEspionageReport($outsiderService, $newerReport->id));
+
+        // 6. Another regular teammate (non-sharer, non-officer) CANNOT unshare Teammate's share
+        $otherMatePlanet = $this->createForeignPlanet();
+        $otherMate = $this->planetUser($otherMatePlanet);
+        $otherMate->alliance_id = $alliance->id;
+        $otherMate->save();
+        AllianceMember::create([
+            'alliance_id' => $alliance->id,
+            'user_id' => $otherMate->id,
+            'joined_at' => Date::now(),
+        ]);
+
+        $this->switchActingUser($otherMate->id);
+        $unauthUnshare = $this->postJson(route('intel.unshare'), [
+            'espionage_report_id' => $newerReport->id,
+        ]);
+        $unauthUnshare->assertStatus(422);
+        $unauthUnshare->assertJsonPath('message', __('t_ingame.intel.error_cannot_unshare'));
+
+        // 7. Expiry: once expires_at passes, report disappears from Alliance Intel & Simulator access ends!
+        AllianceSharedIntel::where('espionage_report_id', $newerReport->id)
+            ->update(['expires_at' => Date::now()->subMinute()]);
+
+        $this->switchActingUser($founder->id);
+        $founderServiceFresh = resolve(PlayerServiceFactory::class)->make($founder->id);
+        $this->assertFalse($intelService->canAccessEspionageReport($founderServiceFresh, $newerReport->id));
+
+        $afterExpiryBoard = $intelService->getTargetIntelBoard(
+            $founderServiceFresh,
+            'loot',
+            'desc',
+            [],
+            EspionageIntelService::SCOPE_ALLIANCE
+        );
+        // Only the still-active olderReport (48h TTL) remains!
+        $this->assertCount(1, $afterExpiryBoard['targets']);
+        $this->assertSame($olderReport->id, $afterExpiryBoard['targets'][0]['report_id']);
+
+        // 8. Founder (alliance officer) CAN unshare the remaining report
+        $unshareRes = $this->postJson(route('intel.unshare'), [
+            'espionage_report_id' => $olderReport->id,
+        ]);
+        $unshareRes->assertStatus(200);
+        $unshareRes->assertJsonPath('success', true);
+
+        $emptyBoard = $intelService->getTargetIntelBoard(
+            $founderServiceFresh,
+            'loot',
+            'desc',
+            [],
+            EspionageIntelService::SCOPE_ALLIANCE
+        );
+        $this->assertCount(0, $emptyBoard['targets']);
+        $this->assertSame(0, $emptyBoard['tab_counts']['alliance']);
+    }
+
+    private function switchActingUser(int $userId): void
+    {
+        app()->forgetInstance(PlayerService::class);
+        app()->forgetInstance(PlayerServiceFactory::class);
+        $this->actingAs(User::findOrFail($userId));
     }
 
     private function planetUser(PlanetService $planet): User

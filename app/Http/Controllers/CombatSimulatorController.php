@@ -8,10 +8,10 @@ use Illuminate\View\View;
 use OGame\Enums\CharacterClass;
 use OGame\Models\Enums\PlanetType;
 use OGame\Models\EspionageReport;
-use OGame\Models\Message;
 use OGame\Models\User;
 use OGame\Services\CharacterClassService;
 use OGame\Services\CombatSimulatorService;
+use OGame\Services\EspionageIntelService;
 use OGame\Services\PlayerService;
 
 class CombatSimulatorController extends OGameController
@@ -21,6 +21,7 @@ class CombatSimulatorController extends OGameController
         PlayerService $player,
         CombatSimulatorService $simulator,
         CharacterClassService $characterClassService,
+        EspionageIntelService $intelService,
     ): View {
         $this->setBodyId('simulator');
 
@@ -55,36 +56,30 @@ class CombatSimulatorController extends OGameController
         ];
 
         $reportId = (int)$request->query('espionage_report', 0);
-        if ($reportId > 0) {
-            $ownedMessageExists = Message::where('user_id', $player->getId())
-                ->where('espionage_report_id', $reportId)
-                ->exists();
+        if ($reportId > 0 && $intelService->canAccessEspionageReport($player, $reportId)) {
+            $report = EspionageReport::find($reportId);
+            if ($report !== null) {
+                $targetUser = User::find($report->planet_user_id);
+                $targetClass = $targetUser !== null ? $characterClassService->getCharacterClass($targetUser) : null;
+                $isMoon = (int)$report->planet_type === PlanetType::Moon->value;
 
-            if ($ownedMessageExists) {
-                $report = EspionageReport::find($reportId);
-                if ($report !== null) {
-                    $targetUser = User::find($report->planet_user_id);
-                    $targetClass = $targetUser !== null ? $characterClassService->getCharacterClass($targetUser) : null;
-                    $isMoon = (int)$report->planet_type === PlanetType::Moon->value;
-
-                    $prefill['report_id'] = $report->id;
-                    $prefill['target_label'] = ($targetUser !== null ? $targetUser->username : 'Target')
-                        . ' [' . $report->planet_galaxy . ':' . $report->planet_system . ':' . $report->planet_position . ']';
-                    $prefill['galaxy'] = $report->planet_galaxy;
-                    $prefill['system'] = $report->planet_system;
-                    $prefill['position'] = $report->planet_position;
-                    $prefill['planet_type'] = $report->planet_type;
-                    $prefill['defender_is_moon'] = $isMoon;
-                    $prefill['defender_metal'] = (int)($report->resources['metal'] ?? 0);
-                    $prefill['defender_crystal'] = (int)($report->resources['crystal'] ?? 0);
-                    $prefill['defender_deuterium'] = (int)($report->resources['deuterium'] ?? 0);
-                    $prefill['defender_ships'] = is_array($report->ships) ? $report->ships : [];
-                    $prefill['defender_defenses'] = is_array($report->defense) ? $report->defense : [];
-                    $prefill['defender_weapon'] = (int)($report->research['weapon_technology'] ?? 0);
-                    $prefill['defender_shield'] = (int)($report->research['shielding_technology'] ?? 0);
-                    $prefill['defender_armor'] = (int)($report->research['armor_technology'] ?? 0);
-                    $prefill['defender_class'] = $targetClass?->value;
-                }
+                $prefill['report_id'] = $report->id;
+                $prefill['target_label'] = ($targetUser !== null ? $targetUser->username : 'Target')
+                    . ' [' . $report->planet_galaxy . ':' . $report->planet_system . ':' . $report->planet_position . ']';
+                $prefill['galaxy'] = $report->planet_galaxy;
+                $prefill['system'] = $report->planet_system;
+                $prefill['position'] = $report->planet_position;
+                $prefill['planet_type'] = $report->planet_type;
+                $prefill['defender_is_moon'] = $isMoon;
+                $prefill['defender_metal'] = (int)($report->resources['metal'] ?? 0);
+                $prefill['defender_crystal'] = (int)($report->resources['crystal'] ?? 0);
+                $prefill['defender_deuterium'] = (int)($report->resources['deuterium'] ?? 0);
+                $prefill['defender_ships'] = is_array($report->ships) ? $report->ships : [];
+                $prefill['defender_defenses'] = is_array($report->defense) ? $report->defense : [];
+                $prefill['defender_weapon'] = (int)($report->research['weapon_technology'] ?? 0);
+                $prefill['defender_shield'] = (int)($report->research['shielding_technology'] ?? 0);
+                $prefill['defender_armor'] = (int)($report->research['armor_technology'] ?? 0);
+                $prefill['defender_class'] = $targetClass?->value;
             }
         }
 

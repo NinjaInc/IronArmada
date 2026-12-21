@@ -2,25 +2,35 @@
 
 namespace OGame\Services;
 
+use Exception;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\URL;
 use OGame\Models\Alliance;
 use OGame\Models\AllianceRelation;
+use OGame\Models\AllianceSharedIntel;
 use OGame\Models\Enums\PlanetType;
 use OGame\Models\EspionageReport;
+use OGame\Models\Message;
 use OGame\Models\Planet;
 use OGame\Models\User;
 use Throwable;
 
 /**
- * Aggregates and deduplicates a commander's owned espionage reports into a
- * sortable farming & raid Target Intel Board with live diplomacy overlays,
- * exact cargo counts, and 1-click tactical links.
+ * Aggregates and deduplicates a commander's owned espionage reports (and
+ * opt-in Alliance Shared Intel) into a sortable farming & raid Target Intel
+ * Board with live diplomacy overlays, exact cargo counts, and 1-click actions.
  */
 class EspionageIntelService
 {
     public const MAX_SCAN_ROWS = 400;
+
+    public const SCOPE_PERSONAL = 'personal';
+    public const SCOPE_ALLIANCE = 'alliance';
+
+    /** @var array<int, string> */
+    public const VALID_SCOPES = [self::SCOPE_PERSONAL, self::SCOPE_ALLIANCE];
 
     /** @var array<int, string> */
     public const VALID_SORTS = ['loot', 'activity', 'age', 'diplomacy', 'fleet', 'defense', 'coords'];
@@ -41,6 +51,119 @@ class EspionageIntelService
     }
 
     /**
+     * Opt-in share an owned espionage report with the player's current alliance.
+     *
+     * @throws Exception
+     */
+    public function shareReportWithAlliance(
+        PlayerService $player,
+        int $espionageReportId,
+        int $ttlHours = AllianceSharedIntel::DEFAULT_TTL_HOURS,
+        string|null $note = null
+    ): AllianceSharedIntel {
+        $allianceId = (int)($player->getUser()->alliance_id ?? 0);
+        if ($allianceId <= 0) {
+            throw new Exception((string)__('t_ingame.intel.error_no_alliance'));
+        }
+
+        if ($espionageReportId <= 0) {
+            throw new Exception((string)__('t_ingame.intel.error_report_not_owned'));
+        }
+
+        $owned = Message::query()
+            ->where('user_id', $player->getId())
+            ->where('espionage_report_id', $espionageReportId)
+            ->exists();
+
+        if (!$owned || !EspionageReport::where('id', $espionageReportId)->exists()) {
+            throw new Exception((string)__('t_ingame.intel.error_report_not_owned'));
+        }
+
+        $validatedTtl = in_array($ttlHours, AllianceSharedIntel::ALLOWED_TTL_HOURS, true)
+            ? $ttlHours
+            : AllianceSharedIntel::DEFAULT_TTL_HOURS;
+
+        $cleanNote = $this->sanitizeNote($note);
+        $expiresAt = Date::now()->addHours($validatedTtl);
+
+        return AllianceSharedIntel::updateOrCreate(
+            [
+                'alliance_id' => $allianceId,
+                'espionage_report_id' => $espionageReportId,
+            ],
+            [
+                'shared_by_user_id' => $player->getId(),
+                'note' => $cleanNote,
+                'expires_at' => $expiresAt,
+            ]
+        );
+    }
+
+    /**
+     * Revoke an alliance-shared espionage report (allowed for original sharer or alliance manager).
+     *
+     * @throws Exception
+     */
+    public function unshareReportFromAlliance(PlayerService $player, int $espionageReportId): bool
+    {
+        $allianceId = (int)($player->getUser()->alliance_id ?? 0);
+        if ($allianceId <= 0) {
+            throw new Exception((string)__('t_ingame.intel.error_no_alliance'));
+        }
+
+        $share = AllianceSharedIntel::query()
+            ->where('alliance_id', $allianceId)
+            ->where('espionage_report_id', $espionageReportId)
+            ->first();
+
+        if ($share === null) {
+            throw new Exception((string)__('t_ingame.intel.error_share_not_found'));
+        }
+
+        $isSharer = (int)$share->shared_by_user_id === $player->getId();
+        $isAllianceManager = $this->diplomacyService->canManageDiplomacy($allianceId, $player->getId());
+
+        if (!$isSharer && !$isAllianceManager) {
+            throw new Exception((string)__('t_ingame.intel.error_cannot_unshare'));
+        }
+
+        $share->delete();
+
+        return true;
+    }
+
+    /**
+     * Check whether a commander is authorized to inspect or simulate an espionage report
+     * (either directly owned via Messages or actively shared within their current alliance).
+     */
+    public function canAccessEspionageReport(PlayerService $player, int $espionageReportId): bool
+    {
+        if ($espionageReportId <= 0) {
+            return false;
+        }
+
+        $ownsReport = Message::query()
+            ->where('user_id', $player->getId())
+            ->where('espionage_report_id', $espionageReportId)
+            ->exists();
+
+        if ($ownsReport) {
+            return true;
+        }
+
+        $allianceId = (int)($player->getUser()->alliance_id ?? 0);
+        if ($allianceId <= 0) {
+            return false;
+        }
+
+        return AllianceSharedIntel::query()
+            ->where('alliance_id', $allianceId)
+            ->where('espionage_report_id', $espionageReportId)
+            ->where('expires_at', '>', Date::now())
+            ->exists();
+    }
+
+    /**
      * Build the full Target Intel Board payload for the viewing commander.
      *
      * @param array{
@@ -52,6 +175,9 @@ class EspionageIntelService
      *     max_age_hours?: int
      * } $filters
      * @return array{
+     *     scope: string,
+     *     viewer_alliance: array{id: int, tag: string, name: string, can_manage: bool}|null,
+     *     tab_counts: array{personal: int, alliance: int},
      *     targets: array<int, array<string, mixed>>,
      *     summary: array<string, mixed>,
      *     sort: string,
@@ -70,8 +196,10 @@ class EspionageIntelService
         PlayerService $player,
         string $sort = 'loot',
         string|null $dir = null,
-        array $filters = []
+        array $filters = [],
+        string $scope = self::SCOPE_PERSONAL
     ): array {
+        $normalizedScope = in_array($scope, self::VALID_SCOPES, true) ? $scope : self::SCOPE_PERSONAL;
         $normalizedSort = in_array($sort, self::VALID_SORTS, true) ? $sort : 'loot';
         $normalizedDir = $this->normalizeDirection($normalizedSort, $dir);
         $normalizedFilters = $this->normalizeFilters($filters);
@@ -79,6 +207,18 @@ class EspionageIntelService
         $currentPlanet = $player->planets->current();
         $viewerUser = $player->getUser();
         $viewerAllianceId = (int)($viewerUser->alliance_id ?? 0);
+        $viewerAllianceModel = $viewerAllianceId > 0 ? Alliance::find($viewerAllianceId) : null;
+        $canManageAlliance = $viewerAllianceModel !== null
+            && $this->diplomacyService->canManageDiplomacy($viewerAllianceId, $player->getId());
+
+        $viewerAllianceInfo = $viewerAllianceModel !== null
+            ? [
+                'id' => (int)$viewerAllianceModel->id,
+                'tag' => (string)$viewerAllianceModel->alliance_tag,
+                'name' => (string)$viewerAllianceModel->alliance_name,
+                'can_manage' => $canManageAlliance,
+            ]
+            : null;
 
         $lootPercentage = (int)round($this->characterClassService->getInactiveLootPercentage($viewerUser) * 100);
         $lootFactor = $lootPercentage / 100;
@@ -92,50 +232,70 @@ class EspionageIntelService
             (int)ObjectService::getUnitObjectByMachineName('large_cargo')->properties->capacity->calculate($player)->totalValue
         );
 
-        // Fetch only espionage reports owned by the viewing commander (via messages.user_id).
-        $rawReports = EspionageReport::query()
-            ->join('messages', 'messages.espionage_report_id', '=', 'espionage_reports.id')
-            ->where('messages.user_id', $player->getId())
-            ->select('espionage_reports.*')
-            ->orderByDesc('espionage_reports.id')
-            ->limit(self::MAX_SCAN_ROWS)
-            ->get();
+        $now = Date::now();
+        $nowTs = (int)$now->timestamp;
 
-        // Deduplicate to the newest report per (galaxy, system, position, planet_type).
-        /** @var array<string, EspionageReport> $latestByKey */
-        $latestByKey = [];
-        /** @var array<string, int> $scanCounts */
-        $scanCounts = [];
+        // Gather both personal & alliance deduplicated sets so tab counts stay accurate.
+        [$personalLatestByKey, $personalScanCounts] = $this->fetchPersonalDeduplicatedReports($player->getId());
+        [$allianceLatestByKey, $allianceScanCounts, $allianceShareByReportId] = $viewerAllianceId > 0
+            ? $this->fetchAllianceDeduplicatedReports($viewerAllianceId, $now)
+            : [[], [], []];
 
-        foreach ($rawReports as $report) {
-            $key = $this->coordKey(
-                (int)$report->planet_galaxy,
-                (int)$report->planet_system,
-                (int)$report->planet_position,
-                (int)$report->planet_type
-            );
-            $scanCounts[$key] = ($scanCounts[$key] ?? 0) + 1;
-            if (!isset($latestByKey[$key])) {
-                $latestByKey[$key] = $report;
+        $tabCounts = [
+            'personal' => count($personalLatestByKey),
+            'alliance' => count($allianceLatestByKey),
+        ];
+
+        // Select the active dataset based on scope.
+        if ($normalizedScope === self::SCOPE_ALLIANCE) {
+            $latestByKey = $allianceLatestByKey;
+            $scanCounts = $allianceScanCounts;
+            $shareMetaByReportId = $allianceShareByReportId;
+        } else {
+            $latestByKey = $personalLatestByKey;
+            $scanCounts = $personalScanCounts;
+
+            // For personal tab, map active alliance shares matching displayed personal report IDs.
+            $shareMetaByReportId = [];
+            if ($viewerAllianceId > 0 && $latestByKey !== []) {
+                $displayedReportIds = array_map(
+                    static fn (EspionageReport $r): int => (int)$r->id,
+                    array_values($latestByKey)
+                );
+                $activePersonalShares = AllianceSharedIntel::query()
+                    ->where('alliance_id', $viewerAllianceId)
+                    ->whereIn('espionage_report_id', $displayedReportIds)
+                    ->where('expires_at', '>', $now)
+                    ->get();
+
+                foreach ($activePersonalShares as $share) {
+                    $shareMetaByReportId[(int)$share->espionage_report_id] = $share;
+                }
             }
         }
 
-        // Batch-load referenced users, alliances, planets, and diplomacy relations (zero N+1).
-        $targetUserIds = [];
+        // Batch-load referenced users (targets + sharers), alliances, planets, and diplomacy relations (zero N+1).
+        $userIds = [];
         $galaxies = [];
         $systems = [];
         foreach ($latestByKey as $report) {
             $uid = (int)$report->planet_user_id;
             if ($uid > 0) {
-                $targetUserIds[$uid] = $uid;
+                $userIds[$uid] = $uid;
             }
             $galaxies[(int)$report->planet_galaxy] = (int)$report->planet_galaxy;
             $systems[(int)$report->planet_system] = (int)$report->planet_system;
         }
+        foreach ($shareMetaByReportId as $share) {
+            $sharerId = (int)$share->shared_by_user_id;
+            if ($sharerId > 0) {
+                $userIds[$sharerId] = $sharerId;
+            }
+        }
 
         /** @var Collection<int, User> $usersById */
-        $usersById = $targetUserIds !== []
-            ? User::whereIn('id', array_values($targetUserIds))->get()->keyBy('id')
+        $usersById = $userIds !== []
+            ? User::whereIn('id', array_values($userIds))->get()->keyBy('id')
             : collect();
 
         $allianceIds = [];
@@ -173,9 +333,6 @@ class EspionageIntelService
         $relationMap = $viewerAllianceId > 0
             ? $this->diplomacyService->getAllianceRelationMap($viewerAllianceId)
             : [];
-
-        $now = Date::now();
-        $nowTs = (int)$now->timestamp;
 
         $allTargets = [];
         $warCount = 0;
@@ -264,6 +421,27 @@ class EspionageIntelService
             $ageFormatted = $this->formatAge($ageSeconds);
             $scannedAtUtc = Date::createFromTimestamp($scannedAtTs)->utc()->format('Y-m-d H:i') . ' UTC';
 
+            /** @var AllianceSharedIntel|null $shareRecord */
+            $shareRecord = $shareMetaByReportId[(int)$report->id] ?? null;
+            $isSharedWithAlliance = $shareRecord !== null;
+            $sharedByUserId = $shareRecord !== null ? (int)$shareRecord->shared_by_user_id : null;
+            /** @var User|null $sharerUser */
+            $sharerUser = $sharedByUserId !== null ? $usersById->get($sharedByUserId) : null;
+            $sharedByName = $sharerUser !== null ? (string)$sharerUser->username : null;
+            $sharedByProfileUrl = $sharedByUserId !== null && $sharedByUserId > 0
+                ? route('profile.show', ['userId' => $sharedByUserId])
+                : null;
+            $sharedNote = $shareRecord?->note;
+            $sharedExpiresTs = $shareRecord !== null ? (int)$shareRecord->expires_at->timestamp : null;
+            $sharedExpiresIn = $sharedExpiresTs !== null
+                ? $this->formatAge(max(0, $sharedExpiresTs - $nowTs))
+                : null;
+            $sharedExpiresAtUtc = $sharedExpiresTs !== null
+                ? Date::createFromTimestamp($sharedExpiresTs)->utc()->format('Y-m-d H:i') . ' UTC'
+                : null;
+            $canUnshare = $shareRecord !== null
+                && ((int)$shareRecord->shared_by_user_id === $player->getId() || $canManageAlliance);
+
             if ($diplomacyStatus === AllianceRelation::TYPE_WAR) {
                 $warCount++;
             }
@@ -313,6 +491,14 @@ class EspionageIntelService
                 'counter_espionage_chance' => $report->counter_espionage_chance !== null
                     ? (int)$report->counter_espionage_chance
                     : null,
+                'is_shared_with_alliance' => $isSharedWithAlliance,
+                'shared_by_user_id' => $sharedByUserId,
+                'shared_by_name' => $sharedByName,
+                'shared_by_profile_url' => $sharedByProfileUrl,
+                'shared_note' => $sharedNote,
+                'shared_expires_in' => $sharedExpiresIn,
+                'shared_expires_at_utc' => $sharedExpiresAtUtc,
+                'can_unshare' => $canUnshare,
                 'galaxy_url' => route('galaxy.index', [
                     'galaxy' => $galaxy,
                     'system' => $system,
@@ -372,6 +558,9 @@ class EspionageIntelService
         $currentCoords = $currentPlanet->getPlanetCoordinates();
 
         return [
+            'scope' => $normalizedScope,
+            'viewer_alliance' => $viewerAllianceInfo,
+            'tab_counts' => $tabCounts,
             'targets' => $filtered,
             'summary' => [
                 'total_targets' => count($allTargets),
@@ -395,6 +584,104 @@ class EspionageIntelService
             'dir' => $normalizedDir,
             'filters' => $normalizedFilters,
         ];
+    }
+
+    /**
+     * Fetch and deduplicate the viewing commander's own espionage reports.
+     *
+     * @return array{0: array<string, EspionageReport>, 1: array<string, int>}
+     */
+    private function fetchPersonalDeduplicatedReports(int $userId): array
+    {
+        $rawReports = EspionageReport::query()
+            ->join('messages', 'messages.espionage_report_id', '=', 'espionage_reports.id')
+            ->where('messages.user_id', $userId)
+            ->select('espionage_reports.*')
+            ->orderByDesc('espionage_reports.id')
+            ->limit(self::MAX_SCAN_ROWS)
+            ->get();
+
+        /** @var array<string, EspionageReport> $latestByKey */
+        $latestByKey = [];
+        /** @var array<string, int> $scanCounts */
+        $scanCounts = [];
+
+        foreach ($rawReports as $report) {
+            $key = $this->coordKey(
+                (int)$report->planet_galaxy,
+                (int)$report->planet_system,
+                (int)$report->planet_position,
+                (int)$report->planet_type
+            );
+            $scanCounts[$key] = ($scanCounts[$key] ?? 0) + 1;
+            if (!isset($latestByKey[$key])) {
+                $latestByKey[$key] = $report;
+            }
+        }
+
+        return [$latestByKey, $scanCounts];
+    }
+
+    /**
+     * Fetch and deduplicate active (non-expired) espionage reports shared with an alliance.
+     *
+     * @return array{
+     *     0: array<string, EspionageReport>,
+     *     1: array<string, int>,
+     *     2: array<int, AllianceSharedIntel>
+     * }
+     */
+    private function fetchAllianceDeduplicatedReports(int $allianceId, Carbon $now): array
+    {
+        $shares = AllianceSharedIntel::query()
+            ->with('espionageReport')
+            ->where('alliance_id', $allianceId)
+            ->where('expires_at', '>', $now)
+            ->orderByDesc('espionage_report_id')
+            ->orderByDesc('id')
+            ->limit(self::MAX_SCAN_ROWS)
+            ->get();
+
+        /** @var array<string, EspionageReport> $latestByKey */
+        $latestByKey = [];
+        /** @var array<string, int> $scanCounts */
+        $scanCounts = [];
+        /** @var array<int, AllianceSharedIntel> $shareByReportId */
+        $shareByReportId = [];
+
+        foreach ($shares as $share) {
+            $report = $share->espionageReport;
+            if ($report === null) {
+                continue;
+            }
+
+            $key = $this->coordKey(
+                (int)$report->planet_galaxy,
+                (int)$report->planet_system,
+                (int)$report->planet_position,
+                (int)$report->planet_type
+            );
+            $scanCounts[$key] = ($scanCounts[$key] ?? 0) + 1;
+            if (!isset($latestByKey[$key])) {
+                $latestByKey[$key] = $report;
+                $shareByReportId[(int)$report->id] = $share;
+            }
+        }
+
+        return [$latestByKey, $scanCounts, $shareByReportId];
+    }
+
+    private function sanitizeNote(string|null $note): string|null
+    {
+        if ($note === null) {
+            return null;
+        }
+        $trimmed = trim(preg_replace('/\s+/', ' ', $note) ?? '');
+        if ($trimmed === '') {
+            return null;
+        }
+
+        return mb_substr($trimmed, 0, AllianceSharedIntel::MAX_NOTE_LENGTH);
     }
 
     private function coordKey(int $galaxy, int $system, int $position, int $planetType): string
@@ -587,6 +874,8 @@ class EspionageIntelService
                 (string)$row['planet_name'],
                 (string)($row['alliance_tag'] ?? ''),
                 (string)$row['coords'],
+                (string)($row['shared_by_name'] ?? ''),
+                (string)($row['shared_note'] ?? ''),
             ]));
             if (!str_contains($haystack, $needle)) {
                 return false;

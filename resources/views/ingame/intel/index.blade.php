@@ -2,6 +2,10 @@
 
 @section('content')
     @php
+        $scope = $board['scope'];
+        $isAllianceScope = $scope === \OGame\Services\EspionageIntelService::SCOPE_ALLIANCE;
+        $viewerAlliance = $board['viewer_alliance'];
+        $tabCounts = $board['tab_counts'];
         $summary = $board['summary'];
         $targets = $board['targets'];
         $sort = $board['sort'];
@@ -22,11 +26,12 @@
             return number_format($value);
         };
 
-        $sortUrl = static function (string $column) use ($sort, $dir, $filters): string {
+        $sortUrl = static function (string $column) use ($scope, $sort, $dir, $filters): string {
             $defaultDir = in_array($column, ['age', 'diplomacy', 'fleet', 'defense', 'coords'], true) ? 'asc' : 'desc';
             $nextDir = ($sort === $column) ? ($dir === 'asc' ? 'desc' : 'asc') : $defaultDir;
 
             $params = array_filter([
+                'scope' => $scope !== 'personal' ? $scope : null,
                 'sort' => $column,
                 'dir' => $nextDir,
                 'search' => $filters['search'] !== '' ? $filters['search'] : null,
@@ -47,6 +52,10 @@
 
             return $dir === 'asc' ? ' ▲' : ' ▼';
         };
+
+        $resetUrl = $isAllianceScope
+            ? route('intel.index', ['scope' => 'alliance'])
+            : route('intel.index');
 
         $hasActiveFilters = $filters['search'] !== ''
             || $filters['diplomacy'] !== 'all'
@@ -70,6 +79,23 @@
                         <h2>{{ __('t_ingame.intel.title') }}</h2>
                     </div>
                     <div class="content ia-intel-wrap">
+                        {{-- Board Scope Tabs: Personal vs Alliance Shared Intel --}}
+                        <div class="ia-intel-tabs">
+                            <a href="{{ route('intel.index') }}"
+                               class="ia-intel-tab {{ !$isAllianceScope ? 'is-active' : '' }}">
+                                {{ __('t_ingame.intel.tab_personal') }}
+                                <span class="ia-intel-tab-count">{{ number_format($tabCounts['personal']) }}</span>
+                            </a>
+                            <a href="{{ route('intel.index', ['scope' => 'alliance']) }}"
+                               class="ia-intel-tab {{ $isAllianceScope ? 'is-active' : '' }}">
+                                {{ __('t_ingame.intel.tab_alliance') }}
+                                @if ($viewerAlliance !== null)
+                                    <span class="ia-intel-tab-tag">[{{ $viewerAlliance['tag'] }}]</span>
+                                @endif
+                                <span id="iaIntelAllianceCount" class="ia-intel-tab-count">{{ number_format($tabCounts['alliance']) }}</span>
+                            </a>
+                        </div>
+
                         {{-- Meta & Launch Context Bar --}}
                         <div class="ia-intel-meta-bar">
                             <span>
@@ -93,289 +119,384 @@
                             </span>
                         </div>
 
-                        {{-- Summary KPI Strip --}}
-                        <div class="ia-intel-kpi-grid">
-                            <div class="ia-intel-kpi">
-                                <div class="ia-intel-kpi-label">{{ __('t_ingame.intel.kpi_targets') }}</div>
-                                <div class="ia-intel-kpi-val">
-                                    {{ number_format($summary['filtered_targets']) }}
-                                    @if ($hasActiveFilters)
-                                        <span class="ia-intel-kpi-sub">/ {{ number_format($summary['total_targets']) }}</span>
-                                    @endif
-                                </div>
-                            </div>
-                            <div class="ia-intel-kpi">
-                                <div class="ia-intel-kpi-label">{{ __('t_ingame.intel.kpi_lootable') }}</div>
-                                <div class="ia-intel-kpi-val is-amber" title="{{ number_format($summary['total_lootable']) }}">
-                                    {{ $formatShort($summary['total_lootable']) }}
-                                </div>
-                            </div>
-                            <div class="ia-intel-kpi">
-                                <div class="ia-intel-kpi-label">{{ __('t_ingame.intel.kpi_war_targets') }}</div>
-                                <div class="ia-intel-kpi-val {{ $summary['war_targets'] > 0 ? 'is-war' : '' }}">
-                                    {{ number_format($summary['war_targets']) }}
-                                </div>
-                            </div>
-                            <div class="ia-intel-kpi">
-                                <div class="ia-intel-kpi-label">{{ __('t_ingame.intel.kpi_soft_targets') }}</div>
-                                <div class="ia-intel-kpi-val is-safe">
-                                    {{ number_format($summary['undefended_targets']) }}
-                                    <span class="ia-intel-kpi-sub">&middot; {{ number_format($summary['cold_targets']) }} {{ __('t_ingame.intel.cold_short') }}</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        {{-- Filter & Sort Toolbar --}}
-                        <form method="GET" action="{{ route('intel.index') }}" class="ia-admin-card ia-intel-filter-form">
-                            <div class="ia-intel-filter-grid">
-                                <label>
-                                    <span>{{ __('t_ingame.intel.filter_search') }}</span>
-                                    <input type="text" name="search" value="{{ $filters['search'] }}" placeholder="{{ __('t_ingame.intel.filter_search_placeholder') }}">
-                                </label>
-                                <label>
-                                    <span>{{ __('t_ingame.intel.filter_diplomacy') }}</span>
-                                    <select name="diplomacy">
-                                        <option value="all" {{ $filters['diplomacy'] === 'all' ? 'selected' : '' }}>{{ __('t_ingame.intel.dip_all') }}</option>
-                                        <option value="war" {{ $filters['diplomacy'] === 'war' ? 'selected' : '' }}>{{ __('t_ingame.intel.dip_war') }}</option>
-                                        <option value="hostile_or_neutral" {{ $filters['diplomacy'] === 'hostile_or_neutral' ? 'selected' : '' }}>{{ __('t_ingame.intel.dip_hostile_neutral') }}</option>
-                                        <option value="neutral" {{ $filters['diplomacy'] === 'neutral' ? 'selected' : '' }}>{{ __('t_ingame.intel.dip_neutral') }}</option>
-                                        <option value="nap" {{ $filters['diplomacy'] === 'nap' ? 'selected' : '' }}>{{ __('t_ingame.intel.dip_nap') }}</option>
-                                        <option value="allied" {{ $filters['diplomacy'] === 'allied' ? 'selected' : '' }}>{{ __('t_ingame.intel.dip_allied') }}</option>
-                                    </select>
-                                </label>
-                                <label>
-                                    <span>{{ __('t_ingame.intel.filter_activity') }}</span>
-                                    <select name="activity">
-                                        <option value="all" {{ $filters['activity'] === 'all' ? 'selected' : '' }}>{{ __('t_ingame.intel.act_all') }}</option>
-                                        <option value="cold" {{ $filters['activity'] === 'cold' ? 'selected' : '' }}>{{ __('t_ingame.intel.act_cold') }}</option>
-                                        <option value="warm" {{ $filters['activity'] === 'warm' ? 'selected' : '' }}>{{ __('t_ingame.intel.act_warm') }}</option>
-                                        <option value="hot" {{ $filters['activity'] === 'hot' ? 'selected' : '' }}>{{ __('t_ingame.intel.act_hot') }}</option>
-                                        <option value="inactive" {{ $filters['activity'] === 'inactive' ? 'selected' : '' }}>{{ __('t_ingame.intel.act_inactive') }}</option>
-                                    </select>
-                                </label>
-                                <label>
-                                    <span>{{ __('t_ingame.intel.filter_max_age') }}</span>
-                                    <select name="max_age_hours">
-                                        <option value="0" {{ $filters['max_age_hours'] === 0 ? 'selected' : '' }}>{{ __('t_ingame.intel.age_any') }}</option>
-                                        <option value="6" {{ $filters['max_age_hours'] === 6 ? 'selected' : '' }}>{{ __('t_ingame.intel.age_6h') }}</option>
-                                        <option value="24" {{ $filters['max_age_hours'] === 24 ? 'selected' : '' }}>{{ __('t_ingame.intel.age_24h') }}</option>
-                                        <option value="72" {{ $filters['max_age_hours'] === 72 ? 'selected' : '' }}>{{ __('t_ingame.intel.age_72h') }}</option>
-                                        <option value="168" {{ $filters['max_age_hours'] === 168 ? 'selected' : '' }}>{{ __('t_ingame.intel.age_7d') }}</option>
-                                    </select>
-                                </label>
-                                <label>
-                                    <span>{{ __('t_ingame.intel.filter_min_loot') }}</span>
-                                    <input type="number" name="min_loot" min="0" step="1000" value="{{ $filters['min_loot'] > 0 ? $filters['min_loot'] : '' }}" placeholder="0">
-                                </label>
-                                <label>
-                                    <span>{{ __('t_ingame.intel.filter_sort') }}</span>
-                                    <select name="sort">
-                                        <option value="loot" {{ $sort === 'loot' ? 'selected' : '' }}>{{ __('t_ingame.intel.sort_loot') }}</option>
-                                        <option value="activity" {{ $sort === 'activity' ? 'selected' : '' }}>{{ __('t_ingame.intel.sort_activity') }}</option>
-                                        <option value="age" {{ $sort === 'age' ? 'selected' : '' }}>{{ __('t_ingame.intel.sort_age') }}</option>
-                                        <option value="diplomacy" {{ $sort === 'diplomacy' ? 'selected' : '' }}>{{ __('t_ingame.intel.sort_diplomacy') }}</option>
-                                        <option value="fleet" {{ $sort === 'fleet' ? 'selected' : '' }}>{{ __('t_ingame.intel.sort_fleet') }}</option>
-                                        <option value="defense" {{ $sort === 'defense' ? 'selected' : '' }}>{{ __('t_ingame.intel.sort_defense') }}</option>
-                                        <option value="coords" {{ $sort === 'coords' ? 'selected' : '' }}>{{ __('t_ingame.intel.sort_coords') }}</option>
-                                    </select>
-                                </label>
-                            </div>
-                            <div class="ia-intel-filter-footer">
-                                <label class="ia-intel-checkbox">
-                                    <input type="checkbox" name="undefended_only" value="1" {{ $filters['undefended_only'] ? 'checked' : '' }}>
-                                    <span>{{ __('t_ingame.intel.filter_undefended') }}</span>
-                                </label>
-                                <div class="ia-intel-filter-actions">
-                                    <input type="hidden" name="dir" value="{{ $dir }}">
-                                    <button type="submit" class="btn_blue">{{ __('t_ingame.intel.apply_filters') }}</button>
-                                    @if ($hasActiveFilters || $sort !== 'loot')
-                                        <a href="{{ route('intel.index') }}" class="ia-intel-reset-link">{{ __('t_ingame.intel.reset_filters') }}</a>
-                                    @endif
-                                </div>
-                            </div>
-                        </form>
-
-                        {{-- Live Re-spy Toast Banner --}}
-                        <div id="iaIntelToast" class="ia-intel-toast" style="display:none;" role="status" aria-live="polite"></div>
-
-                        {{-- Board Table or Empty State --}}
-                        @if ($summary['total_targets'] === 0)
+                        @if ($isAllianceScope && $viewerAlliance === null)
                             <div class="ia-admin-card ia-intel-empty">
-                                <h3>{{ __('t_ingame.intel.empty_title') }}</h3>
-                                <p>{{ __('t_ingame.intel.empty_desc') }}</p>
-                                <a href="{{ route('galaxy.index') }}" class="btn_blue">{{ __('t_ingame.intel.open_galaxy') }}</a>
-                            </div>
-                        @elseif (count($targets) === 0)
-                            <div class="ia-admin-card ia-intel-empty">
-                                <h3>{{ __('t_ingame.intel.no_match_title') }}</h3>
-                                <p>{{ __('t_ingame.intel.no_match_desc') }}</p>
-                                <a href="{{ route('intel.index') }}" class="btn_blue">{{ __('t_ingame.intel.reset_filters') }}</a>
+                                <h3>{{ __('t_ingame.intel.no_alliance_title') }}</h3>
+                                <p>{{ __('t_ingame.intel.no_alliance_desc') }}</p>
+                                <a href="{{ route('alliance.index') }}" class="btn_blue">{{ __('t_ingame.intel.open_alliance') }}</a>
                             </div>
                         @else
-                            <div class="ia-intel-table-wrap">
-                                <table class="ia-admin-table ia-intel-table">
-                                    <thead>
-                                        <tr>
-                                            <th>
-                                                <a href="{{ $sortUrl('coords') }}">{{ __('t_ingame.intel.col_target') }}{{ $sortArrow('coords') }}</a>
-                                            </th>
-                                            <th>
-                                                <a href="{{ $sortUrl('diplomacy') }}">{{ __('t_ingame.intel.col_commander') }}{{ $sortArrow('diplomacy') }}</a>
-                                            </th>
-                                            <th>
-                                                <a href="{{ $sortUrl('activity') }}">{{ __('t_ingame.intel.col_activity') }}{{ $sortArrow('activity') }}</a>
-                                                /
-                                                <a href="{{ $sortUrl('age') }}">{{ __('t_ingame.intel.col_age') }}{{ $sortArrow('age') }}</a>
-                                            </th>
-                                            <th class="ia-intel-num">
-                                                <a href="{{ $sortUrl('loot') }}">{{ __('t_ingame.intel.col_loot') }} ({{ $summary['loot_percentage'] }}%){{ $sortArrow('loot') }}</a>
-                                            </th>
-                                            <th class="ia-intel-num">
-                                                <a href="{{ $sortUrl('fleet') }}">{{ __('t_ingame.intel.col_fleet') }}{{ $sortArrow('fleet') }}</a>
-                                                /
-                                                <a href="{{ $sortUrl('defense') }}">{{ __('t_ingame.intel.col_defense') }}{{ $sortArrow('defense') }}</a>
-                                            </th>
-                                            <th>{{ __('t_ingame.intel.col_actions') }}</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach ($targets as $row)
-                                            @php
-                                                $rowDipClass = match ($row['diplomacy_status']) {
-                                                    'war' => 'ia-intel-row-war',
-                                                    'allied', 'own_alliance' => 'ia-intel-row-allied',
-                                                    'nap' => 'ia-intel-row-nap',
-                                                    default => '',
-                                                };
-                                                $badgeCss = match ($row['diplomacy_status']) {
-                                                    'war' => 'is-war',
-                                                    'allied', 'own_alliance' => 'is-allied',
-                                                    'nap' => 'is-nap',
-                                                    default => '',
-                                                };
-                                                $statusAbbr = match ($row['player_status']) {
-                                                    'vacation' => 'v',
-                                                    'longinactive' => 'I',
-                                                    'inactive' => 'i',
-                                                    default => null,
-                                                };
-                                            @endphp
-                                            <tr class="{{ $rowDipClass }}">
-                                                <td>
-                                                    <div class="ia-intel-target-name">
-                                                        <strong>{{ $row['planet_name'] }}</strong>
-                                                        @if ($row['is_moon'])
-                                                            <span class="ia-intel-moon-pill">{{ __('t_ingame.intel.moon_short') }}</span>
-                                                        @endif
-                                                    </div>
-                                                    <div class="ia-intel-subline">
-                                                        <a href="{{ $row['galaxy_url'] }}" class="ia-intel-coords">[{{ $row['coords'] }}]</a>
-                                                        @if ($row['scans_count'] > 1)
-                                                            <span class="ia-intel-scans-pill" title="{{ __('t_ingame.intel.scans_tracked_hint') }}">{{ $row['scans_count'] }}x</span>
-                                                        @endif
-                                                    </div>
-                                                </td>
-                                                <td>
-                                                    <div class="ia-intel-commander">
-                                                        @if ($row['profile_url'])
-                                                            <a href="{{ $row['profile_url'] }}" class="ia-intel-player-link">{{ $row['player_name'] }}</a>
-                                                        @else
-                                                            <span>{{ $row['player_name'] }}</span>
-                                                        @endif
-                                                        @if ($statusAbbr !== null)
-                                                            <span class="ia-intel-status-pill is-{{ $row['player_status'] }}">({{ $statusAbbr }})</span>
-                                                        @endif
-                                                    </div>
-                                                    <div class="ia-intel-subline">
-                                                        @if ($row['alliance_tag'])
-                                                            <span class="ia-intel-ally-tag">[{{ $row['alliance_tag'] }}]</span>
-                                                        @endif
-                                                        @if ($row['diplomacy_badge'])
-                                                            <span class="ia-dip-badge {{ $badgeCss }}">{{ $row['diplomacy_badge'] }}</span>
-                                                        @endif
-                                                    </div>
-                                                </td>
-                                                <td>
-                                                    <div>
-                                                        <span class="ia-intel-act-pill is-{{ $row['activity_bucket'] }}">
-                                                            {{ $row['activity_label'] }}
-                                                        </span>
-                                                    </div>
-                                                    <div class="ia-intel-subline ia-intel-age" title="{{ $row['scanned_at_utc'] }}">
-                                                        {{ $row['age_formatted'] }} {{ __('t_ingame.intel.ago') }}
-                                                    </div>
-                                                </td>
-                                                <td class="ia-intel-num">
-                                                    <div class="ia-intel-loot-total" title="{{ number_format($row['loot_total']) }}">
-                                                        {{ $formatShort($row['loot_total']) }}
-                                                    </div>
-                                                    <div class="ia-intel-res-split" title="{{ __('t_ingame.intel.res_breakdown_title', ['m' => number_format($row['metal']), 'c' => number_format($row['crystal']), 'd' => number_format($row['deuterium'])]) }}">
-                                                        <span class="ia-res-m">{{ $formatShort($row['metal']) }}</span>
-                                                        /
-                                                        <span class="ia-res-c">{{ $formatShort($row['crystal']) }}</span>
-                                                        /
-                                                        <span class="ia-res-d">{{ $formatShort($row['deuterium']) }}</span>
-                                                    </div>
-                                                </td>
-                                                <td class="ia-intel-num">
-                                                    @if ($row['is_undefended'])
-                                                        <span class="ia-intel-clear-pill">{{ __('t_ingame.intel.undefended_badge') }}</span>
-                                                    @else
-                                                        <div class="ia-intel-mil-line">
-                                                            <span class="ia-intel-muted">{{ __('t_ingame.intel.fleet_abbr') }}:</span>
-                                                            @if ($row['fleet_value'] === null)
-                                                                <span class="ia-intel-unscanned">?</span>
-                                                            @else
-                                                                <span class="{{ $row['fleet_value'] === 0 ? 'ia-intel-zero' : 'ia-intel-threat' }}" title="{{ number_format($row['fleet_value']) }}">{{ $formatShort($row['fleet_value']) }}</span>
-                                                            @endif
-                                                        </div>
-                                                        <div class="ia-intel-mil-line">
-                                                            <span class="ia-intel-muted">{{ __('t_ingame.intel.defense_abbr') }}:</span>
-                                                            @if ($row['defense_value'] === null)
-                                                                <span class="ia-intel-unscanned">?</span>
-                                                            @else
-                                                                <span class="{{ $row['defense_value'] === 0 ? 'ia-intel-zero' : 'ia-intel-threat' }}" title="{{ number_format($row['defense_value']) }}">{{ $formatShort($row['defense_value']) }}</span>
-                                                            @endif
-                                                        </div>
-                                                    @endif
-                                                </td>
-                                                <td>
-                                                    <div class="ia-intel-actions">
-                                                        <button type="button"
-                                                                class="ia-intel-act-btn is-spy js-intel-respy"
-                                                                data-galaxy="{{ $row['galaxy'] }}"
-                                                                data-system="{{ $row['system'] }}"
-                                                                data-position="{{ $row['position'] }}"
-                                                                data-type="{{ $row['planet_type'] }}"
-                                                                data-coords="{{ $row['coords'] }}">
-                                                            {{ __('t_ingame.intel.btn_respy') }}
-                                                        </button>
-                                                        <a href="{{ $row['raid_lc_url'] }}"
-                                                           class="ia-intel-act-btn is-raid"
-                                                           title="{{ __('t_ingame.intel.btn_raid_lc_title', ['count' => max(1, $row['large_cargos_needed'])]) }}">
-                                                            {{ max(1, $row['large_cargos_needed']) }} {{ __('t_ingame.intel.lc_short') }}
-                                                        </a>
-                                                        <a href="{{ $row['raid_sc_url'] }}"
-                                                           class="ia-intel-act-btn is-raid"
-                                                           title="{{ __('t_ingame.intel.btn_raid_sc_title', ['count' => max(1, $row['small_cargos_needed'])]) }}">
-                                                            {{ max(1, $row['small_cargos_needed']) }} {{ __('t_ingame.intel.sc_short') }}
-                                                        </a>
-                                                        <a href="{{ $row['simulate_url'] }}" class="ia-intel-act-btn">
-                                                            {{ __('t_ingame.intel.btn_simulate') }}
-                                                        </a>
-                                                        <a href="{{ $row['flight_calc_url'] }}" class="ia-intel-act-btn">
-                                                            {{ __('t_ingame.intel.btn_calc') }}
-                                                        </a>
-                                                        <a href="{{ $row['share_url'] }}" target="_blank" rel="noopener noreferrer" class="ia-intel-act-btn is-muted" title="{{ __('t_ingame.intel.btn_report_title') }}">
-                                                            {{ __('t_ingame.intel.btn_report') }}
-                                                        </a>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
+                            @if ($isAllianceScope && $viewerAlliance !== null)
+                                <div class="ia-intel-alliance-banner">
+                                    <strong>[{{ $viewerAlliance['tag'] }}] {{ $viewerAlliance['name'] }}</strong>
+                                    &mdash; {{ __('t_ingame.intel.alliance_banner_desc') }}
+                                </div>
+                            @endif
+
+                            {{-- Summary KPI Strip --}}
+                            <div class="ia-intel-kpi-grid">
+                                <div class="ia-intel-kpi">
+                                    <div class="ia-intel-kpi-label">{{ $isAllianceScope ? __('t_ingame.intel.kpi_alliance_targets') : __('t_ingame.intel.kpi_targets') }}</div>
+                                    <div class="ia-intel-kpi-val">
+                                        {{ number_format($summary['filtered_targets']) }}
+                                        @if ($hasActiveFilters)
+                                            <span class="ia-intel-kpi-sub">/ {{ number_format($summary['total_targets']) }}</span>
+                                        @endif
+                                    </div>
+                                </div>
+                                <div class="ia-intel-kpi">
+                                    <div class="ia-intel-kpi-label">{{ __('t_ingame.intel.kpi_lootable') }}</div>
+                                    <div class="ia-intel-kpi-val is-amber" title="{{ number_format($summary['total_lootable']) }}">
+                                        {{ $formatShort($summary['total_lootable']) }}
+                                    </div>
+                                </div>
+                                <div class="ia-intel-kpi">
+                                    <div class="ia-intel-kpi-label">{{ __('t_ingame.intel.kpi_war_targets') }}</div>
+                                    <div class="ia-intel-kpi-val {{ $summary['war_targets'] > 0 ? 'is-war' : '' }}">
+                                        {{ number_format($summary['war_targets']) }}
+                                    </div>
+                                </div>
+                                <div class="ia-intel-kpi">
+                                    <div class="ia-intel-kpi-label">{{ __('t_ingame.intel.kpi_soft_targets') }}</div>
+                                    <div class="ia-intel-kpi-val is-safe">
+                                        {{ number_format($summary['undefended_targets']) }}
+                                        <span class="ia-intel-kpi-sub">&middot; {{ number_format($summary['cold_targets']) }} {{ __('t_ingame.intel.cold_short') }}</span>
+                                    </div>
+                                </div>
                             </div>
+
+                            {{-- Filter & Sort Toolbar --}}
+                            <form method="GET" action="{{ route('intel.index') }}" class="ia-admin-card ia-intel-filter-form">
+                                @if ($isAllianceScope)
+                                    <input type="hidden" name="scope" value="alliance">
+                                @endif
+                                <div class="ia-intel-filter-grid">
+                                    <label>
+                                        <span>{{ __('t_ingame.intel.filter_search') }}</span>
+                                        <input type="text" name="search" value="{{ $filters['search'] }}" placeholder="{{ __('t_ingame.intel.filter_search_placeholder') }}">
+                                    </label>
+                                    <label>
+                                        <span>{{ __('t_ingame.intel.filter_diplomacy') }}</span>
+                                        <select name="diplomacy">
+                                            <option value="all" {{ $filters['diplomacy'] === 'all' ? 'selected' : '' }}>{{ __('t_ingame.intel.dip_all') }}</option>
+                                            <option value="war" {{ $filters['diplomacy'] === 'war' ? 'selected' : '' }}>{{ __('t_ingame.intel.dip_war') }}</option>
+                                            <option value="hostile_or_neutral" {{ $filters['diplomacy'] === 'hostile_or_neutral' ? 'selected' : '' }}>{{ __('t_ingame.intel.dip_hostile_neutral') }}</option>
+                                            <option value="neutral" {{ $filters['diplomacy'] === 'neutral' ? 'selected' : '' }}>{{ __('t_ingame.intel.dip_neutral') }}</option>
+                                            <option value="nap" {{ $filters['diplomacy'] === 'nap' ? 'selected' : '' }}>{{ __('t_ingame.intel.dip_nap') }}</option>
+                                            <option value="allied" {{ $filters['diplomacy'] === 'allied' ? 'selected' : '' }}>{{ __('t_ingame.intel.dip_allied') }}</option>
+                                        </select>
+                                    </label>
+                                    <label>
+                                        <span>{{ __('t_ingame.intel.filter_activity') }}</span>
+                                        <select name="activity">
+                                            <option value="all" {{ $filters['activity'] === 'all' ? 'selected' : '' }}>{{ __('t_ingame.intel.act_all') }}</option>
+                                            <option value="cold" {{ $filters['activity'] === 'cold' ? 'selected' : '' }}>{{ __('t_ingame.intel.act_cold') }}</option>
+                                            <option value="warm" {{ $filters['activity'] === 'warm' ? 'selected' : '' }}>{{ __('t_ingame.intel.act_warm') }}</option>
+                                            <option value="hot" {{ $filters['activity'] === 'hot' ? 'selected' : '' }}>{{ __('t_ingame.intel.act_hot') }}</option>
+                                            <option value="inactive" {{ $filters['activity'] === 'inactive' ? 'selected' : '' }}>{{ __('t_ingame.intel.act_inactive') }}</option>
+                                        </select>
+                                    </label>
+                                    <label>
+                                        <span>{{ __('t_ingame.intel.filter_max_age') }}</span>
+                                        <select name="max_age_hours">
+                                            <option value="0" {{ $filters['max_age_hours'] === 0 ? 'selected' : '' }}>{{ __('t_ingame.intel.age_any') }}</option>
+                                            <option value="6" {{ $filters['max_age_hours'] === 6 ? 'selected' : '' }}>{{ __('t_ingame.intel.age_6h') }}</option>
+                                            <option value="24" {{ $filters['max_age_hours'] === 24 ? 'selected' : '' }}>{{ __('t_ingame.intel.age_24h') }}</option>
+                                            <option value="72" {{ $filters['max_age_hours'] === 72 ? 'selected' : '' }}>{{ __('t_ingame.intel.age_72h') }}</option>
+                                            <option value="168" {{ $filters['max_age_hours'] === 168 ? 'selected' : '' }}>{{ __('t_ingame.intel.age_7d') }}</option>
+                                        </select>
+                                    </label>
+                                    <label>
+                                        <span>{{ __('t_ingame.intel.filter_min_loot') }}</span>
+                                        <input type="number" name="min_loot" min="0" step="1000" value="{{ $filters['min_loot'] > 0 ? $filters['min_loot'] : '' }}" placeholder="0">
+                                    </label>
+                                    <label>
+                                        <span>{{ __('t_ingame.intel.filter_sort') }}</span>
+                                        <select name="sort">
+                                            <option value="loot" {{ $sort === 'loot' ? 'selected' : '' }}>{{ __('t_ingame.intel.sort_loot') }}</option>
+                                            <option value="activity" {{ $sort === 'activity' ? 'selected' : '' }}>{{ __('t_ingame.intel.sort_activity') }}</option>
+                                            <option value="age" {{ $sort === 'age' ? 'selected' : '' }}>{{ __('t_ingame.intel.sort_age') }}</option>
+                                            <option value="diplomacy" {{ $sort === 'diplomacy' ? 'selected' : '' }}>{{ __('t_ingame.intel.sort_diplomacy') }}</option>
+                                            <option value="fleet" {{ $sort === 'fleet' ? 'selected' : '' }}>{{ __('t_ingame.intel.sort_fleet') }}</option>
+                                            <option value="defense" {{ $sort === 'defense' ? 'selected' : '' }}>{{ __('t_ingame.intel.sort_defense') }}</option>
+                                            <option value="coords" {{ $sort === 'coords' ? 'selected' : '' }}>{{ __('t_ingame.intel.sort_coords') }}</option>
+                                        </select>
+                                    </label>
+                                </div>
+                                <div class="ia-intel-filter-footer">
+                                    <label class="ia-intel-checkbox">
+                                        <input type="checkbox" name="undefended_only" value="1" {{ $filters['undefended_only'] ? 'checked' : '' }}>
+                                        <span>{{ __('t_ingame.intel.filter_undefended') }}</span>
+                                    </label>
+                                    <div class="ia-intel-filter-actions">
+                                        <input type="hidden" name="dir" value="{{ $dir }}">
+                                        <button type="submit" class="btn_blue">{{ __('t_ingame.intel.apply_filters') }}</button>
+                                        @if ($hasActiveFilters || $sort !== 'loot')
+                                            <a href="{{ $resetUrl }}" class="ia-intel-reset-link">{{ __('t_ingame.intel.reset_filters') }}</a>
+                                        @endif
+                                    </div>
+                                </div>
+                            </form>
+
+                            {{-- Inline Share-to-Alliance Drawer (shown when clicking Share on My Intel) --}}
+                            @if (!$isAllianceScope && $viewerAlliance !== null)
+                                <div id="iaIntelShareDrawer" class="ia-admin-card ia-intel-share-drawer" style="display:none;">
+                                    <div class="ia-intel-share-head">
+                                        <strong>
+                                            {{ __('t_ingame.intel.share_drawer_title', ['tag' => $viewerAlliance['tag']]) }}:
+                                            <span id="iaShareTargetLabel"></span>
+                                        </strong>
+                                        <button type="button" id="iaShareCloseBtn" class="ia-intel-act-btn is-muted">{{ __('t_ingame.intel.cancel') }}</button>
+                                    </div>
+                                    <div class="ia-intel-share-grid">
+                                        <label>
+                                            <span>{{ __('t_ingame.intel.share_ttl_label') }}</span>
+                                            <select id="iaShareTtl">
+                                                <option value="24">{{ __('t_ingame.intel.ttl_24h') }}</option>
+                                                <option value="48" selected>{{ __('t_ingame.intel.ttl_48h') }}</option>
+                                                <option value="72">{{ __('t_ingame.intel.ttl_72h') }}</option>
+                                                <option value="168">{{ __('t_ingame.intel.ttl_7d') }}</option>
+                                            </select>
+                                        </label>
+                                        <label class="ia-intel-share-note-field">
+                                            <span>{{ __('t_ingame.intel.share_note_label') }}</span>
+                                            <input type="text" id="iaShareNote" maxlength="160" placeholder="{{ __('t_ingame.intel.share_note_placeholder') }}">
+                                        </label>
+                                        <div class="ia-intel-share-submit">
+                                            <input type="hidden" id="iaShareReportId" value="">
+                                            <button type="button" id="iaShareConfirmBtn" class="btn_blue">{{ __('t_ingame.intel.share_confirm_btn') }}</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            @endif
+
+                            {{-- Live AJAX Toast Banner (Re-spy & Alliance Share/Unshare) --}}
+                            <div id="iaIntelToast" class="ia-intel-toast" style="display:none;" role="status" aria-live="polite"></div>
+
+                            {{-- Board Table or Empty State --}}
+                            @if ($summary['total_targets'] === 0)
+                                <div class="ia-admin-card ia-intel-empty">
+                                    <h3>{{ $isAllianceScope ? __('t_ingame.intel.alliance_empty_title') : __('t_ingame.intel.empty_title') }}</h3>
+                                    <p>{{ $isAllianceScope ? __('t_ingame.intel.alliance_empty_desc') : __('t_ingame.intel.empty_desc') }}</p>
+                                    @if ($isAllianceScope)
+                                        <a href="{{ route('intel.index') }}" class="btn_blue">{{ __('t_ingame.intel.go_to_personal') }}</a>
+                                    @else
+                                        <a href="{{ route('galaxy.index') }}" class="btn_blue">{{ __('t_ingame.intel.open_galaxy') }}</a>
+                                    @endif
+                                </div>
+                            @elseif (count($targets) === 0)
+                                <div class="ia-admin-card ia-intel-empty">
+                                    <h3>{{ __('t_ingame.intel.no_match_title') }}</h3>
+                                    <p>{{ __('t_ingame.intel.no_match_desc') }}</p>
+                                    <a href="{{ $resetUrl }}" class="btn_blue">{{ __('t_ingame.intel.reset_filters') }}</a>
+                                </div>
+                            @else
+                                <div class="ia-intel-table-wrap">
+                                    <table class="ia-admin-table ia-intel-table">
+                                        <thead>
+                                            <tr>
+                                                <th>
+                                                    <a href="{{ $sortUrl('coords') }}">{{ __('t_ingame.intel.col_target') }}{{ $sortArrow('coords') }}</a>
+                                                </th>
+                                                <th>
+                                                    <a href="{{ $sortUrl('diplomacy') }}">{{ __('t_ingame.intel.col_commander') }}{{ $sortArrow('diplomacy') }}</a>
+                                                </th>
+                                                <th>
+                                                    <a href="{{ $sortUrl('activity') }}">{{ __('t_ingame.intel.col_activity') }}{{ $sortArrow('activity') }}</a>
+                                                    /
+                                                    <a href="{{ $sortUrl('age') }}">{{ __('t_ingame.intel.col_age') }}{{ $sortArrow('age') }}</a>
+                                                </th>
+                                                <th class="ia-intel-num">
+                                                    <a href="{{ $sortUrl('loot') }}">{{ __('t_ingame.intel.col_loot') }} ({{ $summary['loot_percentage'] }}%){{ $sortArrow('loot') }}</a>
+                                                </th>
+                                                <th class="ia-intel-num">
+                                                    <a href="{{ $sortUrl('fleet') }}">{{ __('t_ingame.intel.col_fleet') }}{{ $sortArrow('fleet') }}</a>
+                                                    /
+                                                    <a href="{{ $sortUrl('defense') }}">{{ __('t_ingame.intel.col_defense') }}{{ $sortArrow('defense') }}</a>
+                                                </th>
+                                                <th>{{ __('t_ingame.intel.col_actions') }}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach ($targets as $row)
+                                                @php
+                                                    $rowDipClass = match ($row['diplomacy_status']) {
+                                                        'war' => 'ia-intel-row-war',
+                                                        'allied', 'own_alliance' => 'ia-intel-row-allied',
+                                                        'nap' => 'ia-intel-row-nap',
+                                                        default => '',
+                                                    };
+                                                    $badgeCss = match ($row['diplomacy_status']) {
+                                                        'war' => 'is-war',
+                                                        'allied', 'own_alliance' => 'is-allied',
+                                                        'nap' => 'is-nap',
+                                                        default => '',
+                                                    };
+                                                    $statusAbbr = match ($row['player_status']) {
+                                                        'vacation' => 'v',
+                                                        'longinactive' => 'I',
+                                                        'inactive' => 'i',
+                                                        default => null,
+                                                    };
+                                                @endphp
+                                                <tr class="{{ $rowDipClass }}" data-report-row="{{ $row['report_id'] }}">
+                                                    <td>
+                                                        <div class="ia-intel-target-name">
+                                                            <strong>{{ $row['planet_name'] }}</strong>
+                                                            @if ($row['is_moon'])
+                                                                <span class="ia-intel-moon-pill">{{ __('t_ingame.intel.moon_short') }}</span>
+                                                            @endif
+                                                        </div>
+                                                        <div class="ia-intel-subline">
+                                                            <a href="{{ $row['galaxy_url'] }}" class="ia-intel-coords">[{{ $row['coords'] }}]</a>
+                                                            @if ($row['scans_count'] > 1)
+                                                                <span class="ia-intel-scans-pill" title="{{ __('t_ingame.intel.scans_tracked_hint') }}">{{ $row['scans_count'] }}x</span>
+                                                            @endif
+                                                        </div>
+                                                        @if ($isAllianceScope && $row['shared_by_name'])
+                                                            <div class="ia-intel-shared-meta">
+                                                                <span>{{ __('t_ingame.intel.shared_by') }}</span>
+                                                                @if ($row['shared_by_profile_url'])
+                                                                    <a href="{{ $row['shared_by_profile_url'] }}" class="ia-intel-sharer-link">{{ $row['shared_by_name'] }}</a>
+                                                                @else
+                                                                    <strong>{{ $row['shared_by_name'] }}</strong>
+                                                                @endif
+                                                                @if ($row['shared_expires_in'])
+                                                                    <span class="ia-intel-exp-pill" title="{{ __('t_ingame.intel.expires_utc_hint', ['utc' => $row['shared_expires_at_utc']]) }}">
+                                                                        {{ __('t_ingame.intel.expires_in', ['time' => $row['shared_expires_in']]) }}
+                                                                    </span>
+                                                                @endif
+                                                            </div>
+                                                        @elseif (!$isAllianceScope && $row['is_shared_with_alliance'])
+                                                            <div class="ia-intel-shared-meta js-row-shared-badge">
+                                                                <span class="ia-intel-shared-pill" title="{{ __('t_ingame.intel.expires_utc_hint', ['utc' => $row['shared_expires_at_utc']]) }}">
+                                                                    {{ __('t_ingame.intel.shared_badge') }} ({{ $row['shared_expires_in'] }})
+                                                                </span>
+                                                            </div>
+                                                        @endif
+                                                        @if (!empty($row['shared_note']))
+                                                            <div class="ia-intel-note-callout">&ldquo;{{ $row['shared_note'] }}&rdquo;</div>
+                                                        @endif
+                                                    </td>
+                                                    <td>
+                                                        <div class="ia-intel-commander">
+                                                            @if ($row['profile_url'])
+                                                                <a href="{{ $row['profile_url'] }}" class="ia-intel-player-link">{{ $row['player_name'] }}</a>
+                                                            @else
+                                                                <span>{{ $row['player_name'] }}</span>
+                                                            @endif
+                                                            @if ($statusAbbr !== null)
+                                                                <span class="ia-intel-status-pill is-{{ $row['player_status'] }}">({{ $statusAbbr }})</span>
+                                                            @endif
+                                                        </div>
+                                                        <div class="ia-intel-subline">
+                                                            @if ($row['alliance_tag'])
+                                                                <span class="ia-intel-ally-tag">[{{ $row['alliance_tag'] }}]</span>
+                                                            @endif
+                                                            @if ($row['diplomacy_badge'])
+                                                                <span class="ia-dip-badge {{ $badgeCss }}">{{ $row['diplomacy_badge'] }}</span>
+                                                            @endif
+                                                        </div>
+                                                    </td>
+                                                    <td>
+                                                        <div>
+                                                            <span class="ia-intel-act-pill is-{{ $row['activity_bucket'] }}">
+                                                                {{ $row['activity_label'] }}
+                                                            </span>
+                                                        </div>
+                                                        <div class="ia-intel-subline ia-intel-age" title="{{ $row['scanned_at_utc'] }}">
+                                                            {{ $row['age_formatted'] }} {{ __('t_ingame.intel.ago') }}
+                                                        </div>
+                                                    </td>
+                                                    <td class="ia-intel-num">
+                                                        <div class="ia-intel-loot-total" title="{{ number_format($row['loot_total']) }}">
+                                                            {{ $formatShort($row['loot_total']) }}
+                                                        </div>
+                                                        <div class="ia-intel-res-split" title="{{ __('t_ingame.intel.res_breakdown_title', ['m' => number_format($row['metal']), 'c' => number_format($row['crystal']), 'd' => number_format($row['deuterium'])]) }}">
+                                                            <span class="ia-res-m">{{ $formatShort($row['metal']) }}</span>
+                                                            /
+                                                            <span class="ia-res-c">{{ $formatShort($row['crystal']) }}</span>
+                                                            /
+                                                            <span class="ia-res-d">{{ $formatShort($row['deuterium']) }}</span>
+                                                        </div>
+                                                    </td>
+                                                    <td class="ia-intel-num">
+                                                        @if ($row['is_undefended'])
+                                                            <span class="ia-intel-clear-pill">{{ __('t_ingame.intel.undefended_badge') }}</span>
+                                                        @else
+                                                            <div class="ia-intel-mil-line">
+                                                                <span class="ia-intel-muted">{{ __('t_ingame.intel.fleet_abbr') }}:</span>
+                                                                @if ($row['fleet_value'] === null)
+                                                                    <span class="ia-intel-unscanned">?</span>
+                                                                @else
+                                                                    <span class="{{ $row['fleet_value'] === 0 ? 'ia-intel-zero' : 'ia-intel-threat' }}" title="{{ number_format($row['fleet_value']) }}">{{ $formatShort($row['fleet_value']) }}</span>
+                                                                @endif
+                                                            </div>
+                                                            <div class="ia-intel-mil-line">
+                                                                <span class="ia-intel-muted">{{ __('t_ingame.intel.defense_abbr') }}:</span>
+                                                                @if ($row['defense_value'] === null)
+                                                                    <span class="ia-intel-unscanned">?</span>
+                                                                @else
+                                                                    <span class="{{ $row['defense_value'] === 0 ? 'ia-intel-zero' : 'ia-intel-threat' }}" title="{{ number_format($row['defense_value']) }}">{{ $formatShort($row['defense_value']) }}</span>
+                                                                @endif
+                                                            </div>
+                                                        @endif
+                                                    </td>
+                                                    <td>
+                                                        <div class="ia-intel-actions">
+                                                            <button type="button"
+                                                                    class="ia-intel-act-btn is-spy js-intel-respy"
+                                                                    data-galaxy="{{ $row['galaxy'] }}"
+                                                                    data-system="{{ $row['system'] }}"
+                                                                    data-position="{{ $row['position'] }}"
+                                                                    data-type="{{ $row['planet_type'] }}"
+                                                                    data-coords="{{ $row['coords'] }}">
+                                                                {{ __('t_ingame.intel.btn_respy') }}
+                                                            </button>
+                                                            <a href="{{ $row['raid_lc_url'] }}"
+                                                               class="ia-intel-act-btn is-raid"
+                                                               title="{{ __('t_ingame.intel.btn_raid_lc_title', ['count' => max(1, $row['large_cargos_needed'])]) }}">
+                                                                {{ max(1, $row['large_cargos_needed']) }} {{ __('t_ingame.intel.lc_short') }}
+                                                            </a>
+                                                            <a href="{{ $row['raid_sc_url'] }}"
+                                                               class="ia-intel-act-btn is-raid"
+                                                               title="{{ __('t_ingame.intel.btn_raid_sc_title', ['count' => max(1, $row['small_cargos_needed'])]) }}">
+                                                                {{ max(1, $row['small_cargos_needed']) }} {{ __('t_ingame.intel.sc_short') }}
+                                                            </a>
+                                                            <a href="{{ $row['simulate_url'] }}" class="ia-intel-act-btn">
+                                                                {{ __('t_ingame.intel.btn_simulate') }}
+                                                            </a>
+                                                            <a href="{{ $row['flight_calc_url'] }}" class="ia-intel-act-btn">
+                                                                {{ __('t_ingame.intel.btn_calc') }}
+                                                            </a>
+                                                            <a href="{{ $row['share_url'] }}" target="_blank" rel="noopener noreferrer" class="ia-intel-act-btn is-muted" title="{{ __('t_ingame.intel.btn_report_title') }}">
+                                                                {{ __('t_ingame.intel.btn_report') }}
+                                                            </a>
+                                                            @if (!$isAllianceScope && $viewerAlliance !== null)
+                                                                <button type="button"
+                                                                        class="ia-intel-act-btn is-ally-share js-intel-open-share"
+                                                                        data-report-id="{{ $row['report_id'] }}"
+                                                                        data-target-label="{{ $row['planet_name'] }} [{{ $row['coords'] }}]"
+                                                                        data-current-note="{{ $row['shared_note'] ?? '' }}">
+                                                                    {{ $row['is_shared_with_alliance'] ? __('t_ingame.intel.btn_update_share') : __('t_ingame.intel.btn_share_ally') }}
+                                                                </button>
+                                                            @endif
+                                                            @if ($row['can_unshare'])
+                                                                <button type="button"
+                                                                        class="ia-intel-act-btn is-unshare js-intel-unshare"
+                                                                        data-report-id="{{ $row['report_id'] }}"
+                                                                        data-coords="{{ $row['coords'] }}">
+                                                                    {{ __('t_ingame.intel.btn_unshare') }}
+                                                                </button>
+                                                            @endif
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
+                            @endif
                         @endif
                     </div>
                     <div class="footer"></div>
@@ -387,11 +508,15 @@
     <script type="text/javascript">
         (function () {
             const spyUrl = @json(route('fleet.dispatch.sendminifleet'));
+            const shareUrl = @json(route('intel.share'));
+            const unshareUrl = @json(route('intel.unshare'));
+            const isAllianceScope = @json($isAllianceScope);
             let csrfToken = @json(csrf_token());
             let probesAvailable = {{ (int)$summary['probes_available'] }};
             const probesPerMission = {{ (int)$summary['probes_per_mission'] }};
             let usedSlots = {{ (int)$summary['used_slots'] }};
             const maxSlots = {{ (int)$summary['max_slots'] }};
+            let allianceCount = {{ (int)$tabCounts['alliance'] }};
 
             const labels = {
                 sending: @json(__('t_ingame.intel.respy_sending')),
@@ -399,11 +524,17 @@
                 retry: @json(__('t_ingame.intel.btn_respy')),
                 networkError: @json(__('t_ingame.intel.respy_error')),
                 sentPrefix: @json(__('t_ingame.intel.respy_toast_sent')),
+                sharing: @json(__('t_ingame.intel.sharing_btn')),
+                shareConfirm: @json(__('t_ingame.intel.share_confirm_btn')),
+                shareError: @json(__('t_ingame.intel.share_error')),
+                unshareBtn: @json(__('t_ingame.intel.btn_unshare')),
+                updateShareBtn: @json(__('t_ingame.intel.btn_update_share')),
             };
 
             const toastEl = document.getElementById('iaIntelToast');
             const probesEl = document.getElementById('iaIntelProbes');
             const slotsEl = document.getElementById('iaIntelSlots');
+            const allianceCountEl = document.getElementById('iaIntelAllianceCount');
 
             function showToast(msg, ok) {
                 if (!toastEl) return;
@@ -412,6 +543,7 @@
                 toastEl.style.display = 'block';
             }
 
+            // 1-click Re-spy AJAX
             document.querySelectorAll('.js-intel-respy').forEach(function (btn) {
                 btn.addEventListener('click', function () {
                     if (btn.disabled) return;
@@ -463,6 +595,142 @@
                             btn.disabled = false;
                             btn.textContent = labels.retry;
                             showToast('[' + coords + '] ' + labels.networkError, false);
+                        });
+                });
+            });
+
+            // Share-to-Alliance Drawer (Personal tab)
+            const drawer = document.getElementById('iaIntelShareDrawer');
+            const targetLabelEl = document.getElementById('iaShareTargetLabel');
+            const reportIdInput = document.getElementById('iaShareReportId');
+            const ttlSelect = document.getElementById('iaShareTtl');
+            const noteInput = document.getElementById('iaShareNote');
+            const confirmBtn = document.getElementById('iaShareConfirmBtn');
+            const closeBtn = document.getElementById('iaShareCloseBtn');
+            let activeShareButton = null;
+
+            document.querySelectorAll('.js-intel-open-share').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    if (!drawer || !reportIdInput) return;
+                    activeShareButton = btn;
+                    reportIdInput.value = btn.dataset.reportId || '';
+                    if (targetLabelEl) targetLabelEl.textContent = btn.dataset.targetLabel || '';
+                    if (noteInput) noteInput.value = btn.dataset.currentNote || '';
+                    drawer.style.display = 'block';
+                    drawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    if (noteInput) noteInput.focus();
+                });
+            });
+
+            if (closeBtn && drawer) {
+                closeBtn.addEventListener('click', function () {
+                    drawer.style.display = 'none';
+                });
+            }
+
+            if (confirmBtn && reportIdInput) {
+                confirmBtn.addEventListener('click', function () {
+                    const reportId = reportIdInput.value;
+                    if (!reportId || confirmBtn.disabled) return;
+                    confirmBtn.disabled = true;
+                    confirmBtn.textContent = labels.sharing;
+
+                    const body = new URLSearchParams({
+                        _token: csrfToken,
+                        espionage_report_id: reportId,
+                        ttl_hours: ttlSelect ? ttlSelect.value : '48',
+                        note: noteInput ? noteInput.value : '',
+                    });
+
+                    fetch(shareUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'Accept': 'application/json',
+                        },
+                        body: body.toString(),
+                    })
+                        .then(function (res) { return res.json(); })
+                        .then(function (data) {
+                            if (data && data.newAjaxToken) {
+                                csrfToken = data.newAjaxToken;
+                            }
+                            if (data && data.success) {
+                                if (drawer) drawer.style.display = 'none';
+                                if (activeShareButton) {
+                                    const wasAlreadyShared = activeShareButton.textContent.trim() === labels.updateShareBtn;
+                                    activeShareButton.textContent = labels.updateShareBtn;
+                                    activeShareButton.dataset.currentNote = (data.share && data.share.note) ? data.share.note : '';
+                                    if (!wasAlreadyShared) {
+                                        allianceCount += 1;
+                                        if (allianceCountEl) allianceCountEl.textContent = allianceCount.toLocaleString();
+                                    }
+                                }
+                                showToast(data.message || labels.shareConfirm, true);
+                            } else {
+                                showToast((data && data.message) ? data.message : labels.shareError, false);
+                            }
+                        })
+                        .catch(function () {
+                            showToast(labels.shareError, false);
+                        })
+                        .finally(function () {
+                            confirmBtn.disabled = false;
+                            confirmBtn.textContent = labels.shareConfirm;
+                        });
+                });
+            }
+
+            // Unshare from Alliance
+            document.querySelectorAll('.js-intel-unshare').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    if (btn.disabled) return;
+                    const reportId = btn.dataset.reportId || '';
+                    if (!reportId) return;
+                    btn.disabled = true;
+
+                    const body = new URLSearchParams({
+                        _token: csrfToken,
+                        espionage_report_id: reportId,
+                    });
+
+                    fetch(unshareUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'Accept': 'application/json',
+                        },
+                        body: body.toString(),
+                    })
+                        .then(function (res) { return res.json(); })
+                        .then(function (data) {
+                            if (data && data.newAjaxToken) {
+                                csrfToken = data.newAjaxToken;
+                            }
+                            if (data && data.success) {
+                                allianceCount = Math.max(0, allianceCount - 1);
+                                if (allianceCountEl) allianceCountEl.textContent = allianceCount.toLocaleString();
+                                const rowEl = btn.closest('tr');
+                                if (isAllianceScope && rowEl) {
+                                    rowEl.remove();
+                                } else {
+                                    btn.remove();
+                                    if (rowEl) {
+                                        const badge = rowEl.querySelector('.js-row-shared-badge');
+                                        if (badge) badge.remove();
+                                    }
+                                }
+                                showToast(data.message || labels.unshareBtn, true);
+                            } else {
+                                btn.disabled = false;
+                                showToast((data && data.message) ? data.message : labels.shareError, false);
+                            }
+                        })
+                        .catch(function () {
+                            btn.disabled = false;
+                            showToast(labels.shareError, false);
                         });
                 });
             });

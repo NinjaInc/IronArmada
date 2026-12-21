@@ -465,6 +465,50 @@
             (function ($) {
                 ogame.messages.initMessages('d99f68937305e0b2c3ff3f059259fcec');
                 requestsReady();
+
+                var intelShareUrl = @json(route('intel.share'));
+                var intelCsrf = @json(csrf_token());
+                var intelLabelShared = @json(__('t_ingame.intel.msg_shared_alliance'));
+                var intelLabelSharing = @json(__('t_ingame.intel.sharing_btn'));
+
+                $(document).on('click', '.js-msg-share-alliance-intel', function (e) {
+                    e.preventDefault();
+                    var $link = $(this);
+                    if ($link.data('busy')) {
+                        return;
+                    }
+                    var reportId = $link.data('report-id');
+                    if (!reportId) {
+                        return;
+                    }
+                    $link.data('busy', true);
+                    var originalText = $link.text();
+                    $link.text(intelLabelSharing);
+
+                    $.ajax({
+                        url: intelShareUrl,
+                        method: 'POST',
+                        dataType: 'json',
+                        data: {
+                            _token: intelCsrf,
+                            espionage_report_id: reportId,
+                            ttl_hours: 48
+                        }
+                    }).done(function (data) {
+                        if (data && data.newAjaxToken) {
+                            intelCsrf = data.newAjaxToken;
+                        }
+                        if (data && data.success) {
+                            $link.addClass('is-shared').text(intelLabelShared);
+                        } else {
+                            $link.text(originalText);
+                        }
+                    }).fail(function () {
+                        $link.text(originalText);
+                    }).always(function () {
+                        $link.data('busy', false);
+                    });
+                });
             })(jQuery);
         </script>
     </div>
