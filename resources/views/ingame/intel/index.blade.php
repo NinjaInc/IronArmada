@@ -5,6 +5,7 @@
         $scope = $board['scope'];
         $isAllianceScope = $scope === \OGame\Services\EspionageIntelService::SCOPE_ALLIANCE;
         $viewerAlliance = $board['viewer_alliance'];
+        $filteredTargetAlliance = $board['filtered_target_alliance'] ?? null;
         $tabCounts = $board['tab_counts'];
         $summary = $board['summary'];
         $targets = $board['targets'];
@@ -40,6 +41,17 @@
                 'undefended_only' => $filters['undefended_only'] ? '1' : null,
                 'min_loot' => $filters['min_loot'] > 0 ? $filters['min_loot'] : null,
                 'max_age_hours' => $filters['max_age_hours'] > 0 ? $filters['max_age_hours'] : null,
+                'target_alliance' => ($filters['target_alliance'] ?? 0) > 0 ? $filters['target_alliance'] : null,
+            ], static fn ($v): bool => $v !== null);
+
+            return route('intel.index', $params);
+        };
+
+        $tabUrl = static function (string $targetScope) use ($filters): string {
+            $params = array_filter([
+                'scope' => $targetScope !== 'personal' ? $targetScope : null,
+                'diplomacy' => $filters['diplomacy'] === 'war' ? 'war' : null,
+                'target_alliance' => ($filters['target_alliance'] ?? 0) > 0 ? $filters['target_alliance'] : null,
             ], static fn ($v): bool => $v !== null);
 
             return route('intel.index', $params);
@@ -57,12 +69,18 @@
             ? route('intel.index', ['scope' => 'alliance'])
             : route('intel.index');
 
+        $clearTargetAllianceUrl = route('intel.index', array_filter([
+            'scope' => $isAllianceScope ? 'alliance' : null,
+            'diplomacy' => $filters['diplomacy'] !== 'all' ? $filters['diplomacy'] : null,
+        ], static fn ($v): bool => $v !== null));
+
         $hasActiveFilters = $filters['search'] !== ''
             || $filters['diplomacy'] !== 'all'
             || $filters['activity'] !== 'all'
             || $filters['undefended_only']
             || $filters['min_loot'] > 0
-            || $filters['max_age_hours'] > 0;
+            || $filters['max_age_hours'] > 0
+            || ($filters['target_alliance'] ?? 0) > 0;
     @endphp
 
     <div id="intelcomponent" class="maincontent">
@@ -81,12 +99,12 @@
                     <div class="content ia-intel-wrap">
                         {{-- Board Scope Tabs: Personal vs Alliance Shared Intel --}}
                         <div class="ia-intel-tabs">
-                            <a href="{{ route('intel.index') }}"
+                            <a href="{{ $tabUrl('personal') }}"
                                class="ia-intel-tab {{ !$isAllianceScope ? 'is-active' : '' }}">
                                 {{ __('t_ingame.intel.tab_personal') }}
                                 <span class="ia-intel-tab-count">{{ number_format($tabCounts['personal']) }}</span>
                             </a>
-                            <a href="{{ route('intel.index', ['scope' => 'alliance']) }}"
+                            <a href="{{ $tabUrl('alliance') }}"
                                class="ia-intel-tab {{ $isAllianceScope ? 'is-active' : '' }}">
                                 {{ __('t_ingame.intel.tab_alliance') }}
                                 @if ($viewerAlliance !== null)
@@ -114,6 +132,7 @@
                                 <strong>{{ $summary['loot_percentage'] }}%</strong>
                             </span>
                             <span class="ia-intel-meta-links">
+                                <a href="{{ route('wars.index') }}" class="btn_blue ia-intel-nav-btn {{ $summary['war_targets'] > 0 || $filters['diplomacy'] === 'war' ? 'ia-war-intel-header-btn' : '' }}">{{ __('t_ingame.intel.open_war_room') }}</a>
                                 <a href="{{ route('messages.index') }}" class="btn_blue ia-intel-nav-btn">{{ __('t_ingame.intel.back_to_messages') }}</a>
                                 <a href="{{ route('galaxy.index') }}" class="btn_blue ia-intel-nav-btn">{{ __('t_ingame.intel.open_galaxy') }}</a>
                             </span>
@@ -130,6 +149,19 @@
                                 <div class="ia-intel-alliance-banner">
                                     <strong>[{{ $viewerAlliance['tag'] }}] {{ $viewerAlliance['name'] }}</strong>
                                     &mdash; {{ __('t_ingame.intel.alliance_banner_desc') }}
+                                </div>
+                            @endif
+
+                            @if ($filteredTargetAlliance !== null)
+                                <div class="ia-intel-war-opponent-banner">
+                                    <span>
+                                        {{ __('t_ingame.intel.filtering_opponent') }}:
+                                        <strong>[{{ $filteredTargetAlliance['tag'] }}] {{ $filteredTargetAlliance['name'] }}</strong>
+                                    </span>
+                                    <span class="ia-intel-meta-links">
+                                        <a href="{{ $clearTargetAllianceUrl }}" class="ia-intel-act-btn is-muted">{{ __('t_ingame.intel.clear_opponent_filter') }}</a>
+                                        <a href="{{ route('wars.index') }}" class="ia-intel-act-btn is-raid">&larr; {{ __('t_ingame.intel.open_war_room') }}</a>
+                                    </span>
                                 </div>
                             @endif
 
@@ -169,6 +201,9 @@
                             <form method="GET" action="{{ route('intel.index') }}" class="ia-admin-card ia-intel-filter-form">
                                 @if ($isAllianceScope)
                                     <input type="hidden" name="scope" value="alliance">
+                                @endif
+                                @if (($filters['target_alliance'] ?? 0) > 0)
+                                    <input type="hidden" name="target_alliance" value="{{ $filters['target_alliance'] }}">
                                 @endif
                                 <div class="ia-intel-filter-grid">
                                     <label>

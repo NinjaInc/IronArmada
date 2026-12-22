@@ -29,6 +29,7 @@ class TargetIntelController extends OGameController
             'undefended_only' => $request->boolean('undefended_only'),
             'min_loot' => max(0, (int)$request->query('min_loot', 0)),
             'max_age_hours' => max(0, (int)$request->query('max_age_hours', 0)),
+            'target_alliance' => max(0, (int)$request->query('target_alliance', 0)),
         ], $scope);
 
         return view('ingame.intel.index', [

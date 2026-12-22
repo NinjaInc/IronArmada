@@ -165,6 +165,145 @@ class EspionageIntelService
     }
 
     /**
+     * Compute live deduplicated enemy target scan counts & loot totals for each
+     * opposing alliance in the viewing commander's active wars (both Alliance Shared
+     * Intel and Personal Intel), with zero N+1 queries.
+     *
+     * @param array<int, int> $enemyAllianceIds
+     * @return array<int, array{
+     *     alliance_targets: int,
+     *     personal_targets: int,
+     *     alliance_loot: int,
+     *     personal_loot: int,
+     *     alliance_intel_url: string,
+     *     personal_intel_url: string
+     * }>
+     */
+    public function getWarTargetIntelCounts(PlayerService $player, array $enemyAllianceIds): array
+    {
+        $cleanIds = array_values(array_unique(array_filter(
+            array_map(static fn (int $id): int => $id, $enemyAllianceIds),
+            static fn (int $id): bool => $id > 0
+        )));
+
+        if ($cleanIds === []) {
+            return [];
+        }
+
+        $result = [];
+        foreach ($cleanIds as $enemyId) {
+            $result[$enemyId] = [
+                'alliance_targets' => 0,
+                'personal_targets' => 0,
+                'alliance_loot' => 0,
+                'personal_loot' => 0,
+                'alliance_intel_url' => route('intel.index', [
+                    'scope' => self::SCOPE_ALLIANCE,
+                    'diplomacy' => 'war',
+                    'target_alliance' => $enemyId,
+                ]),
+                'personal_intel_url' => route('intel.index', [
+                    'diplomacy' => 'war',
+                    'target_alliance' => $enemyId,
+                ]),
+            ];
+        }
+
+        $enemyUsers = User::query()
+            ->whereIn('alliance_id', $cleanIds)
+            ->get(['id', 'alliance_id']);
+
+        if ($enemyUsers->isEmpty()) {
+            return $result;
+        }
+
+        /** @var array<int, int> $userToAlliance */
+        $userToAlliance = [];
+        foreach ($enemyUsers as $u) {
+            if ($u->alliance_id !== null) {
+                $userToAlliance[(int)$u->id] = (int)$u->alliance_id;
+            }
+        }
+        $enemyUserIds = array_keys($userToAlliance);
+        if ($enemyUserIds === []) {
+            return $result;
+        }
+
+        $viewerUser = $player->getUser();
+        $viewerAllianceId = (int)($viewerUser->alliance_id ?? 0);
+        $lootFactor = $this->characterClassService->getInactiveLootPercentage($viewerUser);
+
+        // 1. Active non-expired Alliance Shared Intel targeting these enemy alliances
+        if ($viewerAllianceId > 0) {
+            $sharedReports = EspionageReport::query()
+                ->join('alliance_shared_intels', 'alliance_shared_intels.espionage_report_id', '=', 'espionage_reports.id')
+                ->where('alliance_shared_intels.alliance_id', $viewerAllianceId)
+                ->where('alliance_shared_intels.expires_at', '>', Date::now())
+                ->whereIn('espionage_reports.planet_user_id', $enemyUserIds)
+                ->select('espionage_reports.*')
+                ->orderByDesc('espionage_reports.id')
+                ->limit(self::MAX_SCAN_ROWS)
+                ->get();
+
+            $seenAllyCoords = [];
+            foreach ($sharedReports as $report) {
+                $key = $this->coordKey(
+                    (int)$report->planet_galaxy,
+                    (int)$report->planet_system,
+                    (int)$report->planet_position,
+                    (int)$report->planet_type
+                );
+                if (isset($seenAllyCoords[$key])) {
+                    continue;
+                }
+                $seenAllyCoords[$key] = true;
+
+                $enemyAllianceId = $userToAlliance[(int)$report->planet_user_id] ?? 0;
+                if (!isset($result[$enemyAllianceId])) {
+                    continue;
+                }
+
+                $result[$enemyAllianceId]['alliance_targets']++;
+                $result[$enemyAllianceId]['alliance_loot'] += $this->computeReportLootTotal($report, $lootFactor);
+            }
+        }
+
+        // 2. Viewer's own Personal Intel targeting these enemy alliances
+        $personalReports = EspionageReport::query()
+            ->join('messages', 'messages.espionage_report_id', '=', 'espionage_reports.id')
+            ->where('messages.user_id', $player->getId())
+            ->whereIn('espionage_reports.planet_user_id', $enemyUserIds)
+            ->select('espionage_reports.*')
+            ->orderByDesc('espionage_reports.id')
+            ->limit(self::MAX_SCAN_ROWS)
+            ->get();
+
+        $seenPersonalCoords = [];
+        foreach ($personalReports as $report) {
+            $key = $this->coordKey(
+                (int)$report->planet_galaxy,
+                (int)$report->planet_system,
+                (int)$report->planet_position,
+                (int)$report->planet_type
+            );
+            if (isset($seenPersonalCoords[$key])) {
+                continue;
+            }
+            $seenPersonalCoords[$key] = true;
+
+            $enemyAllianceId = $userToAlliance[(int)$report->planet_user_id] ?? 0;
+            if (!isset($result[$enemyAllianceId])) {
+                continue;
+            }
+
+            $result[$enemyAllianceId]['personal_targets']++;
+            $result[$enemyAllianceId]['personal_loot'] += $this->computeReportLootTotal($report, $lootFactor);
+        }
+
+        return $result;
+    }
+
+    /**
      * Build the full Target Intel Board payload for the viewing commander.
      *
      * @param array{
@@ -173,11 +312,13 @@ class EspionageIntelService
      *     activity?: string,
      *     undefended_only?: bool,
      *     min_loot?: int,
-     *     max_age_hours?: int
+     *     max_age_hours?: int,
+     *     target_alliance?: int
      * } $filters
      * @return array{
      *     scope: string,
      *     viewer_alliance: array{id: int, tag: string, name: string, can_manage: bool}|null,
+     *     filtered_target_alliance: array{id: int, tag: string, name: string}|null,
      *     tab_counts: array{personal: int, alliance: int},
      *     targets: array<int, array<string, mixed>>,
      *     summary: array<string, mixed>,
@@ -189,7 +330,8 @@ class EspionageIntelService
      *         activity: string,
      *         undefended_only: bool,
      *         min_loot: int,
-     *         max_age_hours: int
+     *         max_age_hours: int,
+     *         target_alliance: int
      *     }
      * }
      */
@@ -573,9 +715,24 @@ class EspionageIntelService
         $probesPerMission = max(1, $player->getEspionageProbesAmount() ?? 1);
         $currentCoords = $currentPlanet->getPlanetCoordinates();
 
+        $filteredTargetAlliance = null;
+        if ($normalizedFilters['target_alliance'] > 0) {
+            /** @var Alliance|null $targetAllianceModel */
+            $targetAllianceModel = $alliancesById->get($normalizedFilters['target_alliance'])
+                ?? Alliance::find($normalizedFilters['target_alliance']);
+            if ($targetAllianceModel !== null) {
+                $filteredTargetAlliance = [
+                    'id' => (int)$targetAllianceModel->id,
+                    'tag' => (string)$targetAllianceModel->alliance_tag,
+                    'name' => (string)$targetAllianceModel->alliance_name,
+                ];
+            }
+        }
+
         return [
             'scope' => $normalizedScope,
             'viewer_alliance' => $viewerAllianceInfo,
+            'filtered_target_alliance' => $filteredTargetAlliance,
             'tab_counts' => $tabCounts,
             'targets' => $filtered,
             'summary' => [
@@ -725,7 +882,8 @@ class EspionageIntelService
      *     activity: string,
      *     undefended_only: bool,
      *     min_loot: int,
-     *     max_age_hours: int
+     *     max_age_hours: int,
+     *     target_alliance: int
      * }
      */
     private function normalizeFilters(array $filters): array
@@ -744,6 +902,7 @@ class EspionageIntelService
         $undefendedOnly = filter_var($filters['undefended_only'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $minLoot = max(0, (int)($filters['min_loot'] ?? 0));
         $maxAgeHours = max(0, (int)($filters['max_age_hours'] ?? 0));
+        $targetAlliance = max(0, (int)($filters['target_alliance'] ?? 0));
 
         return [
             'search' => $search,
@@ -752,7 +911,22 @@ class EspionageIntelService
             'undefended_only' => $undefendedOnly,
             'min_loot' => $minLoot,
             'max_age_hours' => $maxAgeHours,
+            'target_alliance' => $targetAlliance,
         ];
+    }
+
+    private function computeReportLootTotal(EspionageReport $report, float $lootFactor): int
+    {
+        $resources = is_array($report->resources) ? $report->resources : [];
+        $metal = max(0, (int)floor((float)($resources['metal'] ?? 0)));
+        $crystal = max(0, (int)floor((float)($resources['crystal'] ?? 0)));
+        $deuterium = max(0, (int)floor((float)($resources['deuterium'] ?? 0)));
+
+        return (int)(
+            floor($metal * $lootFactor)
+            + floor($crystal * $lootFactor)
+            + floor($deuterium * $lootFactor)
+        );
     }
 
     /**
@@ -878,11 +1052,16 @@ class EspionageIntelService
      *     activity: string,
      *     undefended_only: bool,
      *     min_loot: int,
-     *     max_age_hours: int
+     *     max_age_hours: int,
+     *     target_alliance: int
      * } $filters
      */
     private function matchesFilters(array $row, array $filters): bool
     {
+        if ($filters['target_alliance'] > 0 && (int)($row['alliance_id'] ?? 0) !== $filters['target_alliance']) {
+            return false;
+        }
+
         if ($filters['search'] !== '') {
             $needle = mb_strtolower($filters['search']);
             $haystack = mb_strtolower(implode(' ', [

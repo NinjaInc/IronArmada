@@ -15,9 +15,36 @@
                         <h2>{{ __('t_ingame.diplomacy.universe_wars_title') }}</h2>
                     </div>
                     <div class="content" style="padding:14px;">
+                        @php
+                            $formatShort = static function (int $value): string {
+                                if ($value >= 1000000000) {
+                                    return number_format($value / 1000000000, 2) . 'B';
+                                }
+                                if ($value >= 1000000) {
+                                    return number_format($value / 1000000, 2) . 'M';
+                                }
+                                if ($value >= 1000) {
+                                    return number_format($value / 1000, 1) . 'K';
+                                }
+
+                                return number_format($value);
+                            };
+                        @endphp
                         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
-                            <a href="{{ route('halloffame.index') }}" class="btn_blue">&larr; {{ __('t_ingame.hall_of_fame.title') }}</a>
-                            <a href="{{ route('alliance.index') }}" class="btn_blue">{{ __('t_ingame.alliance.page_title') }}</a>
+                            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                                <a href="{{ route('halloffame.index') }}" class="btn_blue">&larr; {{ __('t_ingame.hall_of_fame.title') }}</a>
+                                <a href="{{ route('alliance.index') }}" class="btn_blue">{{ __('t_ingame.alliance.page_title') }}</a>
+                            </div>
+                            @if (!empty($has_viewer_active_war))
+                                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                                    <a href="{{ route('intel.index', ['scope' => 'alliance', 'diplomacy' => 'war']) }}" class="btn_blue ia-war-intel-header-btn">
+                                        {{ __('t_ingame.diplomacy.all_alliance_war_intel_btn') }}
+                                    </a>
+                                    <a href="{{ route('intel.index', ['diplomacy' => 'war']) }}" class="btn_blue">
+                                        {{ __('t_ingame.diplomacy.my_war_intel_btn') }}
+                                    </a>
+                                </div>
+                            @endif
                         </div>
 
                         <div class="ia-admin-card" style="margin-bottom:14px;">
@@ -30,6 +57,18 @@
                                         $totalDestr = max(1, $war->attacker_destruction + $war->defender_destruction);
                                         $atkPct = (int)round(($war->attacker_destruction / $totalDestr) * 100);
                                         $defPct = 100 - $atkPct;
+
+                                        $enemyAlliance = null;
+                                        if (!empty($viewer_alliance_id)) {
+                                            if ((int)$war->attacker_alliance_id === (int)$viewer_alliance_id) {
+                                                $enemyAlliance = $war->defenderAlliance;
+                                            } elseif ((int)$war->defender_alliance_id === (int)$viewer_alliance_id) {
+                                                $enemyAlliance = $war->attackerAlliance;
+                                            }
+                                        }
+                                        $enemyIntel = ($enemyAlliance !== null && isset($war_intel_by_enemy[$enemyAlliance->id]))
+                                            ? $war_intel_by_enemy[$enemyAlliance->id]
+                                            : null;
                                     @endphp
                                     <div style="padding:10px;margin-bottom:10px;background:rgba(224,96,63,.08);border:1px solid rgba(224,96,63,.45);border-radius:2px;">
                                         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
@@ -54,6 +93,34 @@
                                             <div style="width:{{ $atkPct }}%;background:#f5b942;"></div>
                                             <div style="width:{{ $defPct }}%;background:#56a8e8;"></div>
                                         </div>
+
+                                        @if ($enemyAlliance !== null && $enemyIntel !== null)
+                                            <div class="ia-war-intel-strip">
+                                                <div class="ia-war-intel-counts">
+                                                    <span class="ia-war-intel-label">{{ __('t_ingame.diplomacy.war_intel_label', ['tag' => $enemyAlliance->alliance_tag]) }}:</span>
+                                                    <span class="ia-war-intel-pill is-alliance">
+                                                        {{ __('t_ingame.diplomacy.war_intel_alliance_scans', ['count' => $enemyIntel['alliance_targets']]) }}
+                                                        @if ($enemyIntel['alliance_loot'] > 0)
+                                                            <span class="ia-war-intel-loot">({{ $formatShort($enemyIntel['alliance_loot']) }})</span>
+                                                        @endif
+                                                    </span>
+                                                    <span class="ia-war-intel-pill is-personal">
+                                                        {{ __('t_ingame.diplomacy.war_intel_personal_scans', ['count' => $enemyIntel['personal_targets']]) }}
+                                                        @if ($enemyIntel['personal_loot'] > 0)
+                                                            <span class="ia-war-intel-loot">({{ $formatShort($enemyIntel['personal_loot']) }})</span>
+                                                        @endif
+                                                    </span>
+                                                </div>
+                                                <div class="ia-war-intel-links">
+                                                    <a href="{{ $enemyIntel['alliance_intel_url'] }}" class="ia-intel-act-btn is-ally-share">
+                                                        {{ __('t_ingame.diplomacy.open_alliance_war_intel', ['count' => $enemyIntel['alliance_targets']]) }}
+                                                    </a>
+                                                    <a href="{{ $enemyIntel['personal_intel_url'] }}" class="ia-intel-act-btn is-raid">
+                                                        {{ __('t_ingame.diplomacy.open_personal_war_intel', ['count' => $enemyIntel['personal_targets']]) }}
+                                                    </a>
+                                                </div>
+                                            </div>
+                                        @endif
                                     </div>
                                 @endforeach
                             @endif

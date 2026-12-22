@@ -18,6 +18,12 @@
                     $defPct = 100 - $atkPct;
                     $peaceByUs = $war->peace_proposed_by_alliance_id === $alliance->id;
                     $peaceByEnemy = $war->peace_proposed_by_alliance_id !== null && !$peaceByUs;
+                    $enemyAlliance = (int)$war->attacker_alliance_id === (int)$alliance->id
+                        ? $war->defenderAlliance
+                        : $war->attackerAlliance;
+                    $enemyIntel = isset($war_intel_by_enemy[$enemyAlliance->id])
+                        ? $war_intel_by_enemy[$enemyAlliance->id]
+                        : null;
                 @endphp
                 <div style="padding:10px;margin-bottom:8px;background:rgba(224,96,63,.08);border:1px solid rgba(224,96,63,.45);border-radius:2px;">
                     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
@@ -44,6 +50,28 @@
                         <div style="width:{{ $atkPct }}%;background:#f5b942;"></div>
                         <div style="width:{{ $defPct }}%;background:#56a8e8;"></div>
                     </div>
+
+                    @if ($enemyIntel !== null)
+                        <div class="ia-war-intel-strip" style="margin-bottom:8px;">
+                            <div class="ia-war-intel-counts">
+                                <span class="ia-war-intel-label">{{ __('t_ingame.diplomacy.war_intel_label', ['tag' => $enemyAlliance->alliance_tag]) }}:</span>
+                                <span class="ia-war-intel-pill is-alliance">
+                                    {{ __('t_ingame.diplomacy.war_intel_alliance_scans', ['count' => $enemyIntel['alliance_targets']]) }}
+                                </span>
+                                <span class="ia-war-intel-pill is-personal">
+                                    {{ __('t_ingame.diplomacy.war_intel_personal_scans', ['count' => $enemyIntel['personal_targets']]) }}
+                                </span>
+                            </div>
+                            <div class="ia-war-intel-links">
+                                <a href="{{ $enemyIntel['alliance_intel_url'] }}" class="ia-intel-act-btn is-ally-share">
+                                    {{ __('t_ingame.diplomacy.open_alliance_war_intel', ['count' => $enemyIntel['alliance_targets']]) }}
+                                </a>
+                                <a href="{{ $enemyIntel['personal_intel_url'] }}" class="ia-intel-act-btn is-raid">
+                                    {{ __('t_ingame.diplomacy.open_personal_war_intel', ['count' => $enemyIntel['personal_targets']]) }}
+                                </a>
+                            </div>
+                        </div>
+                    @endif
 
                     @if ($canManage)
                         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">

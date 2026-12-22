@@ -9,20 +9,48 @@ use Illuminate\View\View;
 use OGame\Models\AllianceWar;
 use OGame\Services\AllianceDiplomacyService;
 use OGame\Services\AllianceService;
+use OGame\Services\EspionageIntelService;
 use OGame\Services\PlayerService;
 
 class AllianceDiplomacyController extends OGameController
 {
-    public function warsIndex(AllianceDiplomacyService $diplomacyService): View
-    {
+    public function warsIndex(
+        AllianceDiplomacyService $diplomacyService,
+        EspionageIntelService $intelService,
+        PlayerService $player,
+    ): View {
         $this->setBodyId('halloffame');
 
-        return view('ingame.wars.index', $diplomacyService->getUniverseWars());
+        $warsData = $diplomacyService->getUniverseWars();
+        $viewerAllianceId = (int)($player->getUser()->alliance_id ?? 0);
+
+        $enemyAllianceIds = [];
+        if ($viewerAllianceId > 0) {
+            foreach ($warsData['active_wars'] as $war) {
+                if ((int)$war->attacker_alliance_id === $viewerAllianceId) {
+                    $enemyAllianceIds[] = (int)$war->defender_alliance_id;
+                } elseif ((int)$war->defender_alliance_id === $viewerAllianceId) {
+                    $enemyAllianceIds[] = (int)$war->attacker_alliance_id;
+                }
+            }
+        }
+
+        $warIntelByEnemy = $enemyAllianceIds !== []
+            ? $intelService->getWarTargetIntelCounts($player, $enemyAllianceIds)
+            : [];
+
+        return view('ingame.wars.index', [
+            ...$warsData,
+            'viewer_alliance_id' => $viewerAllianceId,
+            'war_intel_by_enemy' => $warIntelByEnemy,
+            'has_viewer_active_war' => $enemyAllianceIds !== [],
+        ]);
     }
 
     public function ajaxTab(
         AllianceService $allianceService,
         AllianceDiplomacyService $diplomacyService,
+        EspionageIntelService $intelService,
         PlayerService $player,
     ): JsonResponse {
         $userAllianceId = $player->getUser()->alliance_id;
@@ -38,11 +66,22 @@ class AllianceDiplomacyController extends OGameController
         $canManage = $diplomacyService->canManageDiplomacy($userAllianceId, $player->getId());
         $overview = $diplomacyService->getDiplomacyOverview($userAllianceId);
 
+        $enemyAllianceIds = [];
+        foreach ($overview['active_wars'] as $war) {
+            $enemyAllianceIds[] = (int)$war->attacker_alliance_id === (int)$userAllianceId
+                ? (int)$war->defender_alliance_id
+                : (int)$war->attacker_alliance_id;
+        }
+        $warIntelByEnemy = $enemyAllianceIds !== []
+            ? $intelService->getWarTargetIntelCounts($player, $enemyAllianceIds)
+            : [];
+
         return response()->json([
             'content' => [
                 'alliance/alliance_diplomacy' => view('ingame.alliance.diplomacy', [
                     'alliance' => $alliance,
                     'canManage' => $canManage,
+                    'war_intel_by_enemy' => $warIntelByEnemy,
                     ...$overview,
                 ])->render(),
             ],
