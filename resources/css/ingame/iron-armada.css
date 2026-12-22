@@ -2676,5 +2676,35 @@ body#ingamepage #buttonz div.move-box:hover { background-color: var(--ia-amber-h
     color: #ffd5d5;
 }
 
+/* ===== Combat Simulator Recycler Dispatch Shortcut ===== */
+.ia-sim-recycle-wrap {
+    margin-top: 6px;
+}
+.ia-sim-recycle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    text-decoration: none !important;
+    background: rgba(44, 132, 186, .24);
+    border: 1px solid rgba(102, 188, 240, .68);
+    color: #9cd6ff !important;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+.ia-sim-recycle-btn:hover {
+    background: rgba(44, 132, 186, .42);
+    border-color: #bce4ff;
+    color: #fff !important;
+}
+.ia-sim-recycle-hint {
+    font-size: 10px;
+    color: var(--ia-ink2);
+    font-style: italic;
+}
+
 
 

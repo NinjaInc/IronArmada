@@ -420,6 +420,17 @@ class CombatSimulatorService
             $wave1ActualLoot
         );
 
+        $recycleDispatchUrl = ($avgDebrisTotal > 0 && $recyclersNeeded > 0 && $targetCoords !== null)
+            ? route('fleet.index', [
+                'galaxy' => $targetCoords['galaxy'],
+                'system' => $targetCoords['system'],
+                'position' => $targetCoords['position'],
+                'type' => PlanetType::DebrisField->value,
+                'mission' => 8,
+                'am209' => $recyclersNeeded,
+            ])
+            : null;
+
         return [
             'iterations' => $iterations,
             'engine' => $usePhpEngine ? 'php' : 'rust',
@@ -459,6 +470,7 @@ class CombatSimulatorService
                 'deuterium' => $avgDebrisD,
                 'total' => $avgDebrisTotal,
                 'recyclers_needed' => $recyclersNeeded,
+                'recycle_dispatch_url' => $recycleDispatchUrl,
             ],
             'moon_chance' => (int)round($moonChanceSum / $iterations),
             'profit' => [

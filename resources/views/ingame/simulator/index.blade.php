@@ -248,6 +248,9 @@
             'losses' => __('t_ingame.simulator.losses'),
             'netProfit' => __('t_ingame.simulator.net_profit'),
             'recyclers' => __('t_ingame.simulator.recyclers_needed'),
+            'dispatchRecyclers' => __('t_ingame.simulator.dispatch_recyclers'),
+            'dispatchRecyclersOne' => __('t_ingame.simulator.dispatch_recyclers_one'),
+            'recyclersEnterCoords' => __('t_ingame.simulator.recyclers_enter_coords'),
             'moonChance' => __('t_ingame.simulator.moon_chance'),
             'lootOnly' => __('t_ingame.simulator.profit_loot_only'),
             'withDebris' => __('t_ingame.simulator.profit_with_debris'),
@@ -278,6 +281,7 @@
             const loca = @json($simLoca);
             let currentWavePlan = @json($prefill_wave_plan);
             let currentWaveCount = 3;
+            let lastSimResult = null;
 
             function fmt(n) {
                 return Number(n || 0).toLocaleString();
@@ -416,12 +420,53 @@
                 });
             });
 
+            function buildRecycleDispatchUrl(coords, recyclersNeeded) {
+                const params = new URLSearchParams({
+                    galaxy: String(coords.galaxy),
+                    system: String(coords.system),
+                    position: String(coords.position),
+                    type: '2',
+                    mission: '8',
+                    am209: String(Math.max(1, recyclersNeeded)),
+                });
+                return fleetBaseUrl + '?' + params.toString();
+            }
+
+            function renderRecycleActionHtml(debris) {
+                if (!debris || Number(debris.total || 0) <= 0 || Number(debris.recyclers_needed || 0) <= 0) {
+                    return '';
+                }
+                const count = Number(debris.recyclers_needed);
+                const coords = getManualTargetCoords();
+                const recycleUrl = coords
+                    ? buildRecycleDispatchUrl(coords, count)
+                    : (debris.recycle_dispatch_url || null);
+
+                if (!recycleUrl) {
+                    return '<div class="ia-sim-recycle-wrap"><span class="ia-sim-recycle-hint">' + esc(loca.recyclersEnterCoords) + '</span></div>';
+                }
+
+                const btnText = count === 1
+                    ? loca.dispatchRecyclersOne
+                    : loca.dispatchRecyclers.replace(':count', fmt(count));
+
+                return '<div class="ia-sim-recycle-wrap">' +
+                    '<a href="' + esc(recycleUrl) + '" target="_blank" rel="noopener noreferrer" class="ia-sim-recycle-btn">' +
+                        esc(btnText) + ' &rarr;' +
+                    '</a>' +
+                '</div>';
+            }
+
             ['sim_def_galaxy', 'sim_def_system', 'sim_def_position', 'sim_def_moon'].forEach(function (id) {
                 const el = document.getElementById(id);
                 if (el) {
                     el.addEventListener('change', function () {
                         if (currentWavePlan) {
                             renderWavePlan(currentWavePlan);
+                        }
+                        const recycleSlot = document.getElementById('iaSimDebrisRecycleSlot');
+                        if (recycleSlot && lastSimResult && lastSimResult.debris) {
+                            recycleSlot.innerHTML = renderRecycleActionHtml(lastSimResult.debris);
                         }
                     });
                 }
@@ -447,6 +492,7 @@
                 document.getElementById('sim_def_deuterium').value = 0;
                 document.getElementById('iaSimResults').style.display = 'none';
                 document.getElementById('iaSimError').style.display = 'none';
+                lastSimResult = null;
                 renderWavePlan(null);
             });
 
@@ -529,6 +575,7 @@
             });
 
             function renderResults(r) {
+                lastSimResult = r;
                 const wrap = document.getElementById('iaSimResults');
                 wrap.style.display = 'block';
 
@@ -554,6 +601,7 @@
                         '<div class="ia-sim-card-val">' + fmt(r.debris.total) + '</div>' +
                         '<div class="ia-sim-card-sub">M: ' + fmt(r.debris.metal) + ' / C: ' + fmt(r.debris.crystal) + (r.debris.deuterium > 0 ? ' / D: ' + fmt(r.debris.deuterium) : '') + '</div>' +
                         '<div class="ia-sim-card-sub">' + esc(loca.recyclers) + ': <strong>' + fmt(r.debris.recyclers_needed) + '</strong> &middot; ' + esc(loca.moonChance) + ': <strong>' + r.moon_chance + '%</strong></div>' +
+                        '<div id="iaSimDebrisRecycleSlot">' + renderRecycleActionHtml(r.debris) + '</div>' +
                     '</div>' +
                     '<div class="ia-sim-card">' +
                         '<div class="ia-sim-card-label">' + esc(loca.losses) + '</div>' +

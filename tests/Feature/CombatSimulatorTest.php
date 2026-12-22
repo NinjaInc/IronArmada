@@ -143,4 +143,74 @@ class CombatSimulatorTest extends IsolatedAccountTestCase
         $response->assertDontSee('SecretTarget');
         $response->assertDontSee('value="987654"', false);
     }
+
+    public function testSimulatorReturnsRecyclerDispatchShortcutForDebrisAndPrefillsFleetDispatch(): void
+    {
+        // 1. Battle with debris > 0 and target coordinates (even on a Moon -> debris target type is ALWAYS 2!)
+        $withCoords = $this->postJson('/simulator/run', [
+            'iterations' => 1,
+            'attacker_weapon' => 10,
+            'attacker_shield' => 10,
+            'attacker_armor' => 10,
+            'attacker_hyperspace' => 0,
+            'attacker_units' => ['battle_ship' => 30],
+            'defender_weapon' => 0,
+            'defender_shield' => 0,
+            'defender_armor' => 0,
+            'defender_is_moon' => true,
+            'defender_metal' => 50000,
+            'defender_crystal' => 50000,
+            'defender_deuterium' => 0,
+            'defender_ships' => ['light_fighter' => 40],
+            'defender_defenses' => [],
+            'target_galaxy' => 2,
+            'target_system' => 115,
+            'target_position' => 8,
+        ]);
+
+        $withCoords->assertStatus(200);
+        $debris = $withCoords->json('result.debris');
+        $this->assertGreaterThan(0, $debris['total']);
+        $this->assertGreaterThanOrEqual(1, $debris['recyclers_needed']);
+        $this->assertNotNull($debris['recycle_dispatch_url']);
+
+        $recycleUrl = (string)$debris['recycle_dispatch_url'];
+        $this->assertStringContainsString('galaxy=2', $recycleUrl);
+        $this->assertStringContainsString('system=115', $recycleUrl);
+        $this->assertStringContainsString('position=8', $recycleUrl);
+        $this->assertStringContainsString('type=2', $recycleUrl);
+        $this->assertStringContainsString('mission=8', $recycleUrl);
+        $this->assertStringContainsString('am209=' . $debris['recyclers_needed'], $recycleUrl);
+
+        // 2. Navigating to the returned URL on /fleet with stationed Recyclers pre-selects exact am209 count
+        $this->planetAddUnit('recycler', $debris['recyclers_needed'] + 5);
+        $fleetRes = $this->get($recycleUrl);
+        $fleetRes->assertStatus(200);
+        $fleetRes->assertSee('"id":209,"number":' . $debris['recyclers_needed'], false);
+
+        // 3. Battle with debris > 0 but WITHOUT target coordinates -> recycle_dispatch_url is null
+        $noCoords = $this->postJson('/simulator/run', [
+            'iterations' => 1,
+            'attacker_units' => ['battle_ship' => 30],
+            'defender_ships' => ['light_fighter' => 40],
+            'defender_defenses' => [],
+        ]);
+        $noCoords->assertStatus(200);
+        $this->assertGreaterThan(0, $noCoords->json('result.debris.total'));
+        $this->assertNull($noCoords->json('result.debris.recycle_dispatch_url'));
+
+        // 4. Battle with ZERO debris (undefended planet) WITH coordinates -> recycle_dispatch_url is null
+        $noDebris = $this->postJson('/simulator/run', [
+            'iterations' => 1,
+            'attacker_units' => ['large_cargo' => 5],
+            'defender_ships' => [],
+            'defender_defenses' => [],
+            'target_galaxy' => 2,
+            'target_system' => 115,
+            'target_position' => 8,
+        ]);
+        $noDebris->assertStatus(200);
+        $this->assertSame(0, $noDebris->json('result.debris.total'));
+        $this->assertNull($noDebris->json('result.debris.recycle_dispatch_url'));
+    }
 }
