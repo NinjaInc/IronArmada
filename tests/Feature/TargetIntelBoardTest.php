@@ -530,6 +530,130 @@ class TargetIntelBoardTest extends IsolatedAccountTestCase
         $this->assertSame(0, $emptyBoard['tab_counts']['alliance']);
     }
 
+    public function testQuickSpyProbePreferenceUpdatePersistsAndValidates(): void
+    {
+        $viewer = User::findOrFail($this->currentUserId);
+
+        // Initial page renders probe preference bar & preset buttons
+        $initialRes = $this->get(route('intel.index'));
+        $initialRes->assertStatus(200);
+        $initialRes->assertSee('id="iaIntelProbeCountInput"', false);
+        $initialRes->assertSee('id="iaIntelSaveProbesBtn"', false);
+        $initialRes->assertSee('js-intel-probe-preset', false);
+
+        // Save a custom probe count via AJAX endpoint
+        $saveRes = $this->postJson(route('intel.probes'), [
+            'espionage_probes_amount' => 7,
+        ]);
+        $saveRes->assertStatus(200);
+        $saveRes->assertJsonPath('success', true);
+        $saveRes->assertJsonPath('probes_per_mission', 7);
+        $saveRes->assertJsonPath('message', __('t_ingame.intel.probes_saved', ['count' => 7]));
+
+        // Verify persisted on users.espionage_probes_amount and via PlayerService
+        $freshUser = User::findOrFail($viewer->id);
+        $this->assertSame(7, (int)$freshUser->espionage_probes_amount);
+
+        $this->switchActingUser($viewer->id);
+        $playerService = resolve(PlayerServiceFactory::class)->make($viewer->id);
+        $this->assertSame(7, $playerService->getEspionageProbesAmount());
+
+        // Subsequent GET /intel renders the saved preference
+        $updatedRes = $this->get(route('intel.index'));
+        $updatedRes->assertStatus(200);
+        $updatedRes->assertSee('<span id="iaIntelProbesPerScan">7</span>', false);
+        $updatedRes->assertSee('value="7"', false);
+
+        // Reject invalid values without mutating stored preference
+        foreach ([0, -3, EspionageIntelService::MAX_PROBE_COUNT + 1, 'abc'] as $badValue) {
+            $badRes = $this->postJson(route('intel.probes'), [
+                'espionage_probes_amount' => $badValue,
+            ]);
+            $badRes->assertStatus(422);
+            $badRes->assertJsonPath('success', false);
+        }
+
+        $stillFreshUser = User::findOrFail($viewer->id);
+        $this->assertSame(7, (int)$stillFreshUser->espionage_probes_amount);
+    }
+
+    public function testStaleTargetIndicatorAndStaleOnlyFilterPreset(): void
+    {
+        $viewer = User::findOrFail($this->currentUserId);
+
+        // Fresh scan: 2 hours old (120m -> NOT stale)
+        $freshPlanet = $this->createForeignPlanet();
+        $freshCoords = $freshPlanet->getPlanetCoordinates();
+        $freshReport = $this->createOwnedEspionageReport(
+            ownerUserId: $viewer->id,
+            targetUserId: $this->planetUser($freshPlanet)->id,
+            galaxy: $freshCoords->galaxy,
+            system: $freshCoords->system,
+            position: $freshCoords->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 500000, 'crystal' => 0, 'deuterium' => 0],
+            ships: [],
+            defense: [],
+            activityMinutes: 75,
+            ageMinutes: 120,
+        );
+
+        // Stale scan: 30 hours old (1800m -> STALE >24h)
+        $stalePlanet = $this->createForeignPlanet();
+        $staleCoords = $stalePlanet->getPlanetCoordinates();
+        $staleReport = $this->createOwnedEspionageReport(
+            ownerUserId: $viewer->id,
+            targetUserId: $this->planetUser($stalePlanet)->id,
+            galaxy: $staleCoords->galaxy,
+            system: $staleCoords->system,
+            position: $staleCoords->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 200000, 'crystal' => 0, 'deuterium' => 0],
+            ships: [],
+            defense: [],
+            activityMinutes: 90,
+            ageMinutes: 1800,
+        );
+
+        $playerService = resolve(PlayerServiceFactory::class)->make($viewer->id);
+        $intelService = resolve(EspionageIntelService::class);
+
+        // Full board flags stale_targets=1 and marks only the 30h report as is_stale=true
+        $fullBoard = $intelService->getTargetIntelBoard($playerService, 'loot', 'desc');
+        $this->assertSame(2, $fullBoard['summary']['total_targets']);
+        $this->assertSame(1, $fullBoard['summary']['stale_targets']);
+
+        $rowsById = [];
+        foreach ($fullBoard['targets'] as $row) {
+            $rowsById[$row['report_id']] = $row;
+        }
+        $this->assertFalse($rowsById[$freshReport->id]['is_stale']);
+        $this->assertTrue($rowsById[$staleReport->id]['is_stale']);
+
+        // Service-level stale_only filter returns only the stale target
+        $staleBoard = $intelService->getTargetIntelBoard($playerService, 'age', 'desc', ['stale_only' => true]);
+        $this->assertSame(1, $staleBoard['summary']['stale_targets']);
+        $this->assertSame(1, $staleBoard['summary']['filtered_targets']);
+        $this->assertSame([$staleReport->id], array_column($staleBoard['targets'], 'report_id'));
+
+        // Default HTTP view renders stale row class, STALE badge pill, emphasized Re-spy button, and preset button
+        $defaultPage = $this->get(route('intel.index'));
+        $defaultPage->assertStatus(200);
+        $defaultPage->assertSee('ia-intel-row-stale', false);
+        $defaultPage->assertSee('ia-intel-stale-pill', false);
+        $defaultPage->assertSee(__('t_ingame.intel.stale_badge'), false);
+        $defaultPage->assertSee('is-stale-target', false);
+        $defaultPage->assertSee('ia-intel-stale-preset-btn', false);
+        $defaultPage->assertSee(route('intel.index', ['stale_only' => 1, 'sort' => 'age', 'dir' => 'desc']));
+
+        // Stale-only preset HTTP view shows ONLY the stale target and marks the preset button active
+        $stalePage = $this->get(route('intel.index', ['stale_only' => 1, 'sort' => 'age', 'dir' => 'desc']));
+        $stalePage->assertStatus(200);
+        $stalePage->assertSee('ia-intel-stale-preset-btn is-active', false);
+        $stalePage->assertSee('data-report-row="' . $staleReport->id . '"', false);
+        $stalePage->assertDontSee('data-report-row="' . $freshReport->id . '"', false);
+    }
+
     private function switchActingUser(int $userId): void
     {
         app()->forgetInstance(PlayerService::class);

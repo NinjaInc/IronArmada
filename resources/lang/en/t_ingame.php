@@ -2551,5 +2551,17 @@ return [
         'open_war_room'             => 'War Room',
         'filtering_opponent'        => 'Filtering War Opponent',
         'clear_opponent_filter'     => 'All War Targets',
+
+        // Quick-Spy Preferences & Stale Target Indicator
+        'quick_spy_probes_label'    => 'Quick-Spy Probes / Scan',
+        'quick_spy_probes_hint'     => 'Saved to your Options & used by Galaxy and Re-spy',
+        'save_probes_btn'           => 'Save',
+        'saving_probes_btn'         => 'Saving...',
+        'probes_saved'              => 'Default espionage probe count updated to :count.',
+        'probes_range_error'        => 'Espionage probe count must be between 1 and :max.',
+        'filter_stale_only'         => 'Stale scans only (>24h)',
+        'stale_preset_btn'          => 'Stale Targets (>24h): :count',
+        'stale_badge'               => 'STALE',
+        'stale_badge_title'         => 'Scan is over 24 hours old — click Re-spy to refresh',
     ],
 ];

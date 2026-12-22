@@ -39,6 +39,7 @@
                 'diplomacy' => $filters['diplomacy'] !== 'all' ? $filters['diplomacy'] : null,
                 'activity' => $filters['activity'] !== 'all' ? $filters['activity'] : null,
                 'undefended_only' => $filters['undefended_only'] ? '1' : null,
+                'stale_only' => $filters['stale_only'] ? '1' : null,
                 'min_loot' => $filters['min_loot'] > 0 ? $filters['min_loot'] : null,
                 'max_age_hours' => $filters['max_age_hours'] > 0 ? $filters['max_age_hours'] : null,
                 'target_alliance' => ($filters['target_alliance'] ?? 0) > 0 ? $filters['target_alliance'] : null,
@@ -74,10 +75,26 @@
             'diplomacy' => $filters['diplomacy'] !== 'all' ? $filters['diplomacy'] : null,
         ], static fn ($v): bool => $v !== null));
 
+        $stalePresetUrl = $filters['stale_only']
+            ? route('intel.index', array_filter([
+                'scope' => $isAllianceScope ? 'alliance' : null,
+                'diplomacy' => $filters['diplomacy'] !== 'all' ? $filters['diplomacy'] : null,
+                'target_alliance' => ($filters['target_alliance'] ?? 0) > 0 ? $filters['target_alliance'] : null,
+            ], static fn ($v): bool => $v !== null))
+            : route('intel.index', array_filter([
+                'scope' => $isAllianceScope ? 'alliance' : null,
+                'diplomacy' => $filters['diplomacy'] !== 'all' ? $filters['diplomacy'] : null,
+                'target_alliance' => ($filters['target_alliance'] ?? 0) > 0 ? $filters['target_alliance'] : null,
+                'stale_only' => '1',
+                'sort' => 'age',
+                'dir' => 'desc',
+            ], static fn ($v): bool => $v !== null));
+
         $hasActiveFilters = $filters['search'] !== ''
             || $filters['diplomacy'] !== 'all'
             || $filters['activity'] !== 'all'
             || $filters['undefended_only']
+            || $filters['stale_only']
             || $filters['min_loot'] > 0
             || $filters['max_age_hours'] > 0
             || ($filters['target_alliance'] ?? 0) > 0;
@@ -123,7 +140,7 @@
                             <span>
                                 {{ __('t_ingame.intel.probes_ready') }}:
                                 <strong id="iaIntelProbes">{{ number_format($summary['probes_available']) }}</strong>
-                                <span class="ia-intel-muted">({{ $summary['probes_per_mission'] }}/{{ __('t_ingame.intel.per_scan') }})</span>
+                                <span class="ia-intel-muted">(<span id="iaIntelProbesPerScan">{{ $summary['probes_per_mission'] }}</span>/{{ __('t_ingame.intel.per_scan') }})</span>
                                 &middot;
                                 {{ __('t_ingame.intel.fleet_slots') }}:
                                 <strong id="iaIntelSlots">{{ $summary['used_slots'] }}/{{ $summary['max_slots'] }}</strong>
@@ -136,6 +153,31 @@
                                 <a href="{{ route('messages.index') }}" class="btn_blue ia-intel-nav-btn">{{ __('t_ingame.intel.back_to_messages') }}</a>
                                 <a href="{{ route('galaxy.index') }}" class="btn_blue ia-intel-nav-btn">{{ __('t_ingame.intel.open_galaxy') }}</a>
                             </span>
+                        </div>
+
+                        {{-- Inline Quick-Spy Probe Preference Bar --}}
+                        <div class="ia-intel-probe-pref-bar">
+                            <span class="ia-intel-probe-pref-label">{{ __('t_ingame.intel.quick_spy_probes_label') }}:</span>
+                            <div class="ia-intel-probe-presets">
+                                @foreach ([1, 3, 5, 10] as $presetProbes)
+                                    <button type="button"
+                                            class="ia-intel-probe-preset js-intel-probe-preset {{ (int)$summary['probes_per_mission'] === $presetProbes ? 'is-active' : '' }}"
+                                            data-probes="{{ $presetProbes }}">
+                                        {{ $presetProbes }}
+                                    </button>
+                                @endforeach
+                            </div>
+                            <input type="number"
+                                   id="iaIntelProbeCountInput"
+                                   class="ia-intel-probe-input"
+                                   min="1"
+                                   max="{{ \OGame\Services\EspionageIntelService::MAX_PROBE_COUNT }}"
+                                   value="{{ (int)$summary['probes_per_mission'] }}"
+                                   aria-label="{{ __('t_ingame.intel.quick_spy_probes_label') }}">
+                            <button type="button" id="iaIntelSaveProbesBtn" class="ia-intel-act-btn is-spy">
+                                {{ __('t_ingame.intel.save_probes_btn') }}
+                            </button>
+                            <span class="ia-intel-muted ia-intel-probe-hint">{{ __('t_ingame.intel.quick_spy_probes_hint') }}</span>
                         </div>
 
                         @if ($isAllianceScope && $viewerAlliance === null)
@@ -259,10 +301,20 @@
                                     </label>
                                 </div>
                                 <div class="ia-intel-filter-footer">
-                                    <label class="ia-intel-checkbox">
-                                        <input type="checkbox" name="undefended_only" value="1" {{ $filters['undefended_only'] ? 'checked' : '' }}>
-                                        <span>{{ __('t_ingame.intel.filter_undefended') }}</span>
-                                    </label>
+                                    <div class="ia-intel-filter-toggles">
+                                        <label class="ia-intel-checkbox">
+                                            <input type="checkbox" name="undefended_only" value="1" {{ $filters['undefended_only'] ? 'checked' : '' }}>
+                                            <span>{{ __('t_ingame.intel.filter_undefended') }}</span>
+                                        </label>
+                                        <label class="ia-intel-checkbox">
+                                            <input type="checkbox" name="stale_only" value="1" {{ $filters['stale_only'] ? 'checked' : '' }}>
+                                            <span>{{ __('t_ingame.intel.filter_stale_only') }}</span>
+                                        </label>
+                                        <a href="{{ $stalePresetUrl }}"
+                                           class="ia-intel-stale-preset-btn {{ $filters['stale_only'] ? 'is-active' : '' }}">
+                                            {{ __('t_ingame.intel.stale_preset_btn', ['count' => $summary['stale_targets']]) }}
+                                        </a>
+                                    </div>
                                     <div class="ia-intel-filter-actions">
                                         <input type="hidden" name="dir" value="{{ $dir }}">
                                         <button type="submit" class="btn_blue">{{ __('t_ingame.intel.apply_filters') }}</button>
@@ -374,7 +426,7 @@
                                                         default => null,
                                                     };
                                                 @endphp
-                                                <tr class="{{ $rowDipClass }}" data-report-row="{{ $row['report_id'] }}">
+                                                <tr class="{{ trim($rowDipClass . ($row['is_stale'] ? ' ia-intel-row-stale' : '')) }}" data-report-row="{{ $row['report_id'] }}">
                                                     <td>
                                                         <div class="ia-intel-target-name">
                                                             <strong>{{ $row['planet_name'] }}</strong>
@@ -439,8 +491,11 @@
                                                                 {{ $row['activity_label'] }}
                                                             </span>
                                                         </div>
-                                                        <div class="ia-intel-subline ia-intel-age" title="{{ $row['scanned_at_utc'] }}">
+                                                        <div class="ia-intel-subline ia-intel-age {{ $row['is_stale'] ? 'is-stale' : '' }}" title="{{ $row['scanned_at_utc'] }}">
                                                             {{ $row['age_formatted'] }} {{ __('t_ingame.intel.ago') }}
+                                                            @if ($row['is_stale'])
+                                                                <span class="ia-intel-stale-pill" title="{{ __('t_ingame.intel.stale_badge_title') }}">{{ __('t_ingame.intel.stale_badge') }}</span>
+                                                            @endif
                                                         </div>
                                                     </td>
                                                     <td class="ia-intel-num">
@@ -480,7 +535,7 @@
                                                     <td>
                                                         <div class="ia-intel-actions">
                                                             <button type="button"
-                                                                    class="ia-intel-act-btn is-spy js-intel-respy"
+                                                                    class="ia-intel-act-btn is-spy js-intel-respy {{ $row['is_stale'] ? 'is-stale-target' : '' }}"
                                                                     data-galaxy="{{ $row['galaxy'] }}"
                                                                     data-system="{{ $row['system'] }}"
                                                                     data-position="{{ $row['position'] }}"
@@ -657,10 +712,12 @@
             const spyUrl = @json(route('fleet.dispatch.sendminifleet'));
             const shareUrl = @json(route('intel.share'));
             const unshareUrl = @json(route('intel.unshare'));
+            const probeUrl = @json(route('intel.probes'));
             const isAllianceScope = @json($isAllianceScope);
             let csrfToken = @json(csrf_token());
             let probesAvailable = {{ (int)$summary['probes_available'] }};
-            const probesPerMission = {{ (int)$summary['probes_per_mission'] }};
+            let probesPerMission = {{ (int)$summary['probes_per_mission'] }};
+            const maxProbeCount = {{ \OGame\Services\EspionageIntelService::MAX_PROBE_COUNT }};
             let usedSlots = {{ (int)$summary['used_slots'] }};
             const maxSlots = {{ (int)$summary['max_slots'] }};
             let allianceCount = {{ (int)$tabCounts['alliance'] }};
@@ -676,12 +733,19 @@
                 shareError: @json(__('t_ingame.intel.share_error')),
                 unshareBtn: @json(__('t_ingame.intel.btn_unshare')),
                 updateShareBtn: @json(__('t_ingame.intel.btn_update_share')),
+                saveProbes: @json(__('t_ingame.intel.save_probes_btn')),
+                savingProbes: @json(__('t_ingame.intel.saving_probes_btn')),
+                probesRangeError: @json(__('t_ingame.intel.probes_range_error', ['max' => \OGame\Services\EspionageIntelService::MAX_PROBE_COUNT])),
             };
 
             const toastEl = document.getElementById('iaIntelToast');
             const probesEl = document.getElementById('iaIntelProbes');
+            const probesPerScanEl = document.getElementById('iaIntelProbesPerScan');
             const slotsEl = document.getElementById('iaIntelSlots');
             const allianceCountEl = document.getElementById('iaIntelAllianceCount');
+            const probeInputEl = document.getElementById('iaIntelProbeCountInput');
+            const saveProbesBtn = document.getElementById('iaIntelSaveProbesBtn');
+            const probePresetBtns = document.querySelectorAll('.js-intel-probe-preset');
 
             function showToast(msg, ok) {
                 if (!toastEl) return;
@@ -689,6 +753,89 @@
                 toastEl.className = 'ia-intel-toast ' + (ok ? 'is-ok' : 'is-err');
                 toastEl.style.display = 'block';
             }
+
+            function syncProbePresetState(count) {
+                probePresetBtns.forEach(function (btn) {
+                    const preset = parseInt(btn.dataset.probes || '0', 10);
+                    btn.classList.toggle('is-active', preset === count);
+                });
+            }
+
+            let savingProbePref = false;
+            function saveProbeCount(rawValue) {
+                if (savingProbePref) return;
+                const parsed = parseInt(String(rawValue), 10);
+                if (!Number.isFinite(parsed) || parsed < 1 || parsed > maxProbeCount) {
+                    showToast(labels.probesRangeError, false);
+                    return;
+                }
+
+                savingProbePref = true;
+                if (saveProbesBtn) {
+                    saveProbesBtn.disabled = true;
+                    saveProbesBtn.textContent = labels.savingProbes;
+                }
+
+                const body = new URLSearchParams({
+                    _token: csrfToken,
+                    espionage_probes_amount: String(parsed),
+                });
+
+                fetch(probeUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json',
+                    },
+                    body: body.toString(),
+                })
+                    .then(function (res) { return res.json(); })
+                    .then(function (data) {
+                        if (data && data.newAjaxToken) {
+                            csrfToken = data.newAjaxToken;
+                        }
+                        if (data && data.success) {
+                            probesPerMission = parseInt(String(data.probes_per_mission || parsed), 10);
+                            if (probeInputEl) probeInputEl.value = String(probesPerMission);
+                            if (probesPerScanEl) probesPerScanEl.textContent = String(probesPerMission);
+                            syncProbePresetState(probesPerMission);
+                            showToast(data.message || labels.saveProbes, true);
+                        } else {
+                            showToast((data && data.message) ? data.message : labels.probesRangeError, false);
+                        }
+                    })
+                    .catch(function () {
+                        showToast(labels.networkError, false);
+                    })
+                    .finally(function () {
+                        savingProbePref = false;
+                        if (saveProbesBtn) {
+                            saveProbesBtn.disabled = false;
+                            saveProbesBtn.textContent = labels.saveProbes;
+                        }
+                    });
+            }
+
+            if (saveProbesBtn && probeInputEl) {
+                saveProbesBtn.addEventListener('click', function () {
+                    saveProbeCount(probeInputEl.value);
+                });
+                probeInputEl.addEventListener('keydown', function (ev) {
+                    if (ev.key === 'Enter') {
+                        ev.preventDefault();
+                        saveProbeCount(probeInputEl.value);
+                    }
+                });
+            }
+
+            probePresetBtns.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    const preset = parseInt(btn.dataset.probes || '1', 10);
+                    if (probeInputEl) probeInputEl.value = String(preset);
+                    saveProbeCount(preset);
+                });
+            });
 
             // 1-click Re-spy AJAX
             document.querySelectorAll('.js-intel-respy').forEach(function (btn) {

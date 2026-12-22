@@ -2706,5 +2706,93 @@ body#ingamepage #buttonz div.move-box:hover { background-color: var(--ia-amber-h
     font-style: italic;
 }
 
+/* ===== Intel Quick-Spy Preferences & Stale Target Indicator ===== */
+.ia-intel-probe-pref-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 10px;
+    padding: 6px 10px;
+    background: rgba(11, 18, 28, .85);
+    border: 1px solid var(--ia-seam);
+    border-radius: 3px;
+    font-size: 11px;
+    color: var(--ia-ink2);
+}
+.ia-intel-probe-pref-label { font-weight: 700; color: var(--ia-steel-hi); }
+.ia-intel-probe-presets { display: inline-flex; gap: 3px; }
+.ia-intel-probe-preset {
+    padding: 2px 6px;
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+    background: rgba(18, 30, 44, .92);
+    border: 1px solid var(--ia-seam);
+    border-radius: 2px;
+    color: var(--ia-ink2);
+}
+.ia-intel-probe-preset:hover { border-color: var(--ia-amber); color: var(--ia-ink); }
+.ia-intel-probe-preset.is-active {
+    background: rgba(44, 132, 186, .32);
+    border-color: rgba(102, 188, 240, .85);
+    color: #fff;
+}
+.ia-intel-probe-input {
+    width: 60px;
+    padding: 2px 5px;
+    font-size: 11px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+.ia-intel-probe-hint { font-size: 10px; margin-left: auto; }
+
+.ia-intel-filter-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+.ia-intel-stale-preset-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 8px;
+    border-radius: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    text-decoration: none !important;
+    background: rgba(209, 133, 51, .14);
+    border: 1px solid rgba(245, 185, 66, .55);
+    color: #ffd98a !important;
+    white-space: nowrap;
+}
+.ia-intel-stale-preset-btn:hover { background: rgba(209, 133, 51, .3); color: #fff !important; }
+.ia-intel-stale-preset-btn.is-active {
+    background: rgba(209, 133, 51, .42);
+    border-color: var(--ia-amber-hi);
+    color: #fff !important;
+    box-shadow: 0 0 6px rgba(245, 185, 66, .35);
+}
+
+.ia-intel-stale-pill {
+    display: inline-block;
+    padding: 0 4px;
+    border-radius: 2px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    background: rgba(209, 133, 51, .28);
+    border: 1px solid rgba(245, 185, 66, .75);
+    color: #ffd98a;
+}
+.ia-intel-age.is-stale { color: #ffd98a; font-weight: 600; }
+.ia-intel-table tbody tr.ia-intel-row-stale:not(.ia-intel-row-war):not(.ia-intel-row-allied):not(.ia-intel-row-nap) {
+    background: rgba(196, 122, 24, .09);
+}
+.ia-intel-act-btn.is-spy.is-stale-target {
+    border-color: rgba(245, 185, 66, .85);
+    box-shadow: 0 0 0 1px rgba(245, 185, 66, .25);
+}
+
 
 

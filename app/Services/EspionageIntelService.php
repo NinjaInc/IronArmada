@@ -25,6 +25,8 @@ use Throwable;
 class EspionageIntelService
 {
     public const MAX_SCAN_ROWS = 400;
+    public const STALE_AGE_SECONDS = 86400;
+    public const MAX_PROBE_COUNT = 9999;
 
     public const SCOPE_PERSONAL = 'personal';
     public const SCOPE_ALLIANCE = 'alliance';
@@ -311,6 +313,7 @@ class EspionageIntelService
      *     diplomacy?: string,
      *     activity?: string,
      *     undefended_only?: bool,
+     *     stale_only?: bool,
      *     min_loot?: int,
      *     max_age_hours?: int,
      *     target_alliance?: int
@@ -329,6 +332,7 @@ class EspionageIntelService
      *         diplomacy: string,
      *         activity: string,
      *         undefended_only: bool,
+     *         stale_only: bool,
      *         min_loot: int,
      *         max_age_hours: int,
      *         target_alliance: int
@@ -481,6 +485,7 @@ class EspionageIntelService
         $warCount = 0;
         $undefendedCount = 0;
         $coldCount = 0;
+        $staleCount = 0;
 
         foreach ($latestByKey as $key => $report) {
             $galaxy = (int)$report->planet_galaxy;
@@ -585,6 +590,7 @@ class EspionageIntelService
             $canUnshare = $shareRecord !== null
                 && ((int)$shareRecord->shared_by_user_id === $player->getId() || $canManageAlliance);
 
+            $isStale = $ageSeconds >= self::STALE_AGE_SECONDS;
             if ($diplomacyStatus === AllianceRelation::TYPE_WAR) {
                 $warCount++;
             }
@@ -593,6 +599,9 @@ class EspionageIntelService
             }
             if ($activityBucket === 'cold') {
                 $coldCount++;
+            }
+            if ($isStale) {
+                $staleCount++;
             }
 
             $allTargets[] = [
@@ -631,6 +640,7 @@ class EspionageIntelService
                 'scanned_at_utc' => $scannedAtUtc,
                 'age_seconds' => $ageSeconds,
                 'age_formatted' => $ageFormatted,
+                'is_stale' => $isStale,
                 'counter_espionage_chance' => $report->counter_espionage_chance !== null
                     ? (int)$report->counter_espionage_chance
                     : null,
@@ -742,6 +752,7 @@ class EspionageIntelService
                 'war_targets' => $warCount,
                 'undefended_targets' => $undefendedCount,
                 'cold_targets' => $coldCount,
+                'stale_targets' => $staleCount,
                 'probes_available' => $probesAvailable,
                 'probes_per_mission' => $probesPerMission,
                 'used_slots' => $player->getFleetSlotsInUse(),
@@ -881,6 +892,7 @@ class EspionageIntelService
      *     diplomacy: string,
      *     activity: string,
      *     undefended_only: bool,
+     *     stale_only: bool,
      *     min_loot: int,
      *     max_age_hours: int,
      *     target_alliance: int
@@ -900,6 +912,7 @@ class EspionageIntelService
         }
 
         $undefendedOnly = filter_var($filters['undefended_only'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $staleOnly = filter_var($filters['stale_only'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $minLoot = max(0, (int)($filters['min_loot'] ?? 0));
         $maxAgeHours = max(0, (int)($filters['max_age_hours'] ?? 0));
         $targetAlliance = max(0, (int)($filters['target_alliance'] ?? 0));
@@ -909,6 +922,7 @@ class EspionageIntelService
             'diplomacy' => $diplomacy,
             'activity' => $activity,
             'undefended_only' => $undefendedOnly,
+            'stale_only' => $staleOnly,
             'min_loot' => $minLoot,
             'max_age_hours' => $maxAgeHours,
             'target_alliance' => $targetAlliance,
@@ -1051,6 +1065,7 @@ class EspionageIntelService
      *     diplomacy: string,
      *     activity: string,
      *     undefended_only: bool,
+     *     stale_only: bool,
      *     min_loot: int,
      *     max_age_hours: int,
      *     target_alliance: int
@@ -1106,6 +1121,10 @@ class EspionageIntelService
         }
 
         if ($filters['undefended_only'] && !$row['is_undefended']) {
+            return false;
+        }
+
+        if ($filters['stale_only'] && !$row['is_stale']) {
             return false;
         }
 

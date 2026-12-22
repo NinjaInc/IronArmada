@@ -27,6 +27,7 @@ class TargetIntelController extends OGameController
             'diplomacy' => (string)$request->query('diplomacy', 'all'),
             'activity' => (string)$request->query('activity', 'all'),
             'undefended_only' => $request->boolean('undefended_only'),
+            'stale_only' => $request->boolean('stale_only'),
             'min_loot' => max(0, (int)$request->query('min_loot', 0)),
             'max_age_hours' => max(0, (int)$request->query('max_age_hours', 0)),
             'target_alliance' => max(0, (int)$request->query('target_alliance', 0)),
@@ -34,6 +35,39 @@ class TargetIntelController extends OGameController
 
         return view('ingame.intel.index', [
             'board' => $board,
+        ]);
+    }
+
+    public function updateProbeCount(Request $request, PlayerService $player): JsonResponse
+    {
+        $raw = $request->input('espionage_probes_amount');
+        if (!is_numeric($raw)) {
+            return response()->json([
+                'success' => false,
+                'message' => (string)__('t_ingame.options.msg_probes_min_one'),
+                'newAjaxToken' => csrf_token(),
+            ], 422);
+        }
+
+        $amount = (int)$raw;
+        if ($amount < 1 || $amount > EspionageIntelService::MAX_PROBE_COUNT) {
+            return response()->json([
+                'success' => false,
+                'message' => (string)__('t_ingame.intel.probes_range_error', [
+                    'max' => EspionageIntelService::MAX_PROBE_COUNT,
+                ]),
+                'newAjaxToken' => csrf_token(),
+            ], 422);
+        }
+
+        $player->setEspionageProbesAmount($amount);
+        $player->save();
+
+        return response()->json([
+            'success' => true,
+            'probes_per_mission' => $amount,
+            'message' => (string)__('t_ingame.intel.probes_saved', ['count' => $amount]),
+            'newAjaxToken' => csrf_token(),
         ]);
     }
 

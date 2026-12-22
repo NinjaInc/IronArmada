@@ -292,6 +292,7 @@ Route::middleware(['auth', 'banned', 'globalgame', 'locale', 'firstlogin'])->gro
     Route::get('/intel', [TargetIntelController::class, 'index'])->name('intel.index');
     Route::post('/ajax/intel/share', [TargetIntelController::class, 'share'])->name('intel.share');
     Route::post('/ajax/intel/unshare', [TargetIntelController::class, 'unshare'])->name('intel.unshare');
+    Route::post('/ajax/intel/probes', [TargetIntelController::class, 'updateProbeCount'])->name('intel.probes');
     Route::get('/profile', [CommanderProfileController::class, 'self'])->name('profile.self');
     Route::get('/profile/{userId}', [CommanderProfileController::class, 'show'])->whereNumber('userId')->name('profile.show');
     Route::post('/profile/medals/claim', [CommanderProfileController::class, 'claimMedal'])->name('profile.medals.claim');
