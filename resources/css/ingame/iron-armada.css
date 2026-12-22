@@ -2475,5 +2475,129 @@ body#ingamepage #buttonz div.move-box:hover { background-color: var(--ia-amber-h
     .ia-intel-share-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* ===== Multi-Wave Raid Follow-Up Planner ===== */
+.ia-intel-act-btn.is-waves {
+    background: rgba(132, 92, 208, .22);
+    border-color: rgba(176, 138, 245, .62);
+    color: #d6c2ff !important;
+}
+.ia-intel-act-btn.is-waves:hover,
+.ia-intel-act-btn.is-waves.is-open {
+    background: rgba(132, 92, 208, .4);
+    border-color: #d6c2ff;
+    color: #fff !important;
+}
+.ia-intel-waves-row > td {
+    padding: 0 !important;
+    background: rgba(8, 14, 22, .94) !important;
+    border-bottom: 1px solid var(--ia-seam);
+}
+.ia-waves-panel {
+    padding: 10px 12px;
+    background: rgba(10, 18, 28, .92);
+    border: 1px solid var(--ia-seam);
+    border-left: 3px solid var(--ia-amber);
+    border-radius: 2px;
+}
+.ia-sim-waves-panel {
+    margin: 10px 0 12px;
+}
+.ia-waves-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--ia-seam-dim);
+    font-size: 11px;
+}
+.ia-waves-title { color: var(--ia-amber-hi); }
+.ia-waves-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.ia-waves-summary {
+    font-size: 11px;
+    color: var(--ia-ink2);
+    font-variant-numeric: tabular-nums;
+}
+.ia-waves-summary strong { color: var(--ia-amber-hi); }
+.ia-waves-count-group { display: inline-flex; gap: 3px; }
+.ia-waves-count-btn {
+    padding: 2px 6px;
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+    background: rgba(18, 30, 44, .92);
+    border: 1px solid var(--ia-seam);
+    border-radius: 2px;
+    color: var(--ia-ink2);
+}
+.ia-waves-count-btn:hover { border-color: var(--ia-amber); color: var(--ia-ink); }
+.ia-waves-count-btn.is-active {
+    background: rgba(209, 133, 51, .28);
+    border-color: var(--ia-amber);
+    color: #fff;
+}
+.ia-sim-waves-note {
+    margin-bottom: 8px;
+    padding: 6px 8px;
+    background: rgba(209, 133, 51, .14);
+    border: 1px solid rgba(245, 185, 66, .5);
+    border-radius: 2px;
+    font-size: 11px;
+    color: #ffd98a;
+}
+.ia-waves-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+.ia-waves-table th {
+    text-align: left;
+    padding: 4px 6px;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: var(--ia-ink2);
+    border-bottom: 1px solid var(--ia-seam-dim);
+}
+.ia-waves-table th.ia-intel-num { text-align: right; }
+.ia-waves-table td {
+    padding: 5px 6px;
+    border-bottom: 1px solid rgba(74, 118, 156, .16);
+    vertical-align: middle;
+}
+.ia-waves-table tbody tr:last-child td { border-bottom: none; }
+.ia-waves-pct-pill {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 0 4px;
+    border-radius: 2px;
+    font-size: 9px;
+    font-weight: 700;
+    background: rgba(209, 133, 51, .2);
+    border: 1px solid rgba(245, 185, 66, .5);
+    color: #ffd98a;
+}
+.ia-waves-sim-pill {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 0 4px;
+    border-radius: 2px;
+    font-size: 9px;
+    font-weight: 700;
+    background: rgba(44, 132, 186, .24);
+    border: 1px solid rgba(102, 188, 240, .6);
+    color: #9cd6ff;
+}
+.ia-waves-loot-val { font-weight: 700; color: var(--ia-amber-hi); }
+.ia-waves-dispatch-btns { display: flex; gap: 4px; flex-wrap: wrap; }
+
 
 

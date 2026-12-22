@@ -47,6 +47,7 @@ class EspionageIntelService
     public function __construct(
         private AllianceDiplomacyService $diplomacyService,
         private CharacterClassService $characterClassService,
+        private RaidWavePlannerService $raidWavePlanner,
     ) {
     }
 
@@ -535,6 +536,21 @@ class EspionageIntelService
                 'share_url' => URL::signedRoute('reports.shared.espionage', [
                     'espionageReport' => (int)$report->id,
                 ]),
+                'wave_plan' => $this->raidWavePlanner->buildPlan(
+                    $metal,
+                    $crystal,
+                    $deuterium,
+                    $lootPercentage,
+                    $smallCargoCap,
+                    $largeCargoCap,
+                    RaidWavePlannerService::MAX_WAVES,
+                    [
+                        'galaxy' => $galaxy,
+                        'system' => $system,
+                        'position' => $position,
+                        'planet_type' => $planetType,
+                    ]
+                ),
             ];
         }
 

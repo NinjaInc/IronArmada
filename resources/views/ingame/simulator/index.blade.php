@@ -87,6 +87,41 @@
                             </div>
                         </div>
 
+                        {{-- Multi-Wave Raid Follow-Up Planner --}}
+                        <div id="iaSimWavesWrap" class="ia-waves-panel ia-sim-waves-panel" style="{{ $prefill_wave_plan !== null ? '' : 'display:none;' }}">
+                            <div class="ia-waves-head">
+                                <div class="ia-waves-title">
+                                    <strong>{{ __('t_ingame.intel.waves_title') }}</strong>
+                                    <span id="iaSimWavesSubtitle" class="ia-intel-muted"></span>
+                                </div>
+                                <div class="ia-waves-controls">
+                                    <span class="ia-waves-summary" id="iaSimWavesSummary"></span>
+                                    <div class="ia-waves-count-group" id="iaSimWavesCountGroup">
+                                        @foreach ([3, 4, 5, 6] as $optWaves)
+                                            <button type="button"
+                                                    class="ia-waves-count-btn js-sim-waves-count {{ $optWaves === 3 ? 'is-active' : '' }}"
+                                                    data-count="{{ $optWaves }}">
+                                                {{ $optWaves }}W
+                                            </button>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            </div>
+                            <div id="iaSimWavesNote" class="ia-sim-waves-note" style="display:none;"></div>
+                            <table class="ia-waves-table" id="iaSimWavesTable">
+                                <thead>
+                                    <tr>
+                                        <th>{{ __('t_ingame.intel.waves_col_wave') }}</th>
+                                        <th class="ia-intel-num">{{ __('t_ingame.intel.waves_col_loot') }}</th>
+                                        <th class="ia-intel-num">{{ __('t_ingame.intel.waves_col_remaining') }}</th>
+                                        <th class="ia-intel-num">{{ __('t_ingame.intel.waves_col_cargos') }}</th>
+                                        <th>{{ __('t_ingame.intel.waves_col_dispatch') }}</th>
+                                    </tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+
                         <div class="ia-sim-sides">
                             <div class="ia-sim-panel">
                                 <h3>{{ __('t_ingame.simulator.attacker') }}</h3>
@@ -142,6 +177,13 @@
                                             @endforeach
                                         </select>
                                     </label>
+                                </div>
+
+                                <h4>{{ __('t_ingame.simulator.target_coords') }}</h4>
+                                <div class="ia-sim-res-grid">
+                                    <label>{{ __('t_ingame.simulator.coord_galaxy') }} <input type="number" min="1" max="9" id="sim_def_galaxy" value="{{ $prefill['galaxy'] ?? '' }}" placeholder="1" class="textInput"></label>
+                                    <label>{{ __('t_ingame.simulator.coord_system') }} <input type="number" min="1" max="499" id="sim_def_system" value="{{ $prefill['system'] ?? '' }}" placeholder="1" class="textInput"></label>
+                                    <label>{{ __('t_ingame.simulator.coord_position') }} <input type="number" min="1" max="15" id="sim_def_position" value="{{ $prefill['position'] ?? '' }}" placeholder="1" class="textInput"></label>
                                 </div>
 
                                 <h4>{{ __('t_ingame.simulator.target_resources') }}</h4>
@@ -215,6 +257,15 @@
             'lcShort' => __('t_ingame.messages.spy_large_cargo_short'),
             'genericError' => __('t_ingame.simulator.error_generic'),
             'none' => '—',
+            'wavesPerWave' => __('t_ingame.intel.waves_per_wave'),
+            'wavesTotalHaul' => __('t_ingame.intel.waves_total_haul'),
+            'wavePrefix' => __('t_ingame.intel.wave_prefix'),
+            'waveSimBadge' => __('t_ingame.intel.wave_sim_badge'),
+            'waveUnderCapNote' => __('t_ingame.intel.wave_under_cap_note'),
+            'wavesEnterCoords' => __('t_ingame.intel.waves_enter_coords'),
+            'lcShortIntel' => __('t_ingame.intel.lc_short'),
+            'scShortIntel' => __('t_ingame.intel.sc_short'),
+            'dispatchLabel' => __('t_ingame.fleet_calc.launch_short'),
         ];
     @endphp
 
@@ -222,11 +273,22 @@
         (function () {
             const planetShips = @json($attacker_defaults['planet_ships']);
             const runUrl = @json(route('simulator.run'));
+            const fleetBaseUrl = @json(route('fleet.index'));
             const csrfToken = @json(csrf_token());
             const loca = @json($simLoca);
+            let currentWavePlan = @json($prefill_wave_plan);
+            let currentWaveCount = 3;
 
             function fmt(n) {
                 return Number(n || 0).toLocaleString();
+            }
+
+            function fmtShort(val) {
+                const n = Number(val || 0);
+                if (n >= 1000000000) return (n / 1000000000).toFixed(2) + 'B';
+                if (n >= 1000000) return (n / 1000000).toFixed(2) + 'M';
+                if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+                return n.toLocaleString();
             }
 
             function signedFmt(n) {
@@ -238,6 +300,135 @@
                 const el = document.createElement('span');
                 el.textContent = String(str ?? '');
                 return el.innerHTML;
+            }
+
+            function getManualTargetCoords() {
+                const g = parseInt((document.getElementById('sim_def_galaxy') || {}).value || '0', 10) || 0;
+                const s = parseInt((document.getElementById('sim_def_system') || {}).value || '0', 10) || 0;
+                const p = parseInt((document.getElementById('sim_def_position') || {}).value || '0', 10) || 0;
+                const isMoon = !!(document.getElementById('sim_def_moon') || {}).checked;
+                if (g > 0 && s > 0 && p > 0) {
+                    return { galaxy: g, system: s, position: p, type: isMoon ? 3 : 1 };
+                }
+                return null;
+            }
+
+            function buildDispatchUrl(coords, shipParam, count) {
+                const params = new URLSearchParams({
+                    galaxy: String(coords.galaxy),
+                    system: String(coords.system),
+                    position: String(coords.position),
+                    type: String(coords.type),
+                    mission: '1',
+                });
+                params.set(shipParam, String(Math.max(1, count)));
+                return fleetBaseUrl + '?' + params.toString();
+            }
+
+            function renderWavePlan(plan) {
+                currentWavePlan = plan;
+                const wrap = document.getElementById('iaSimWavesWrap');
+                if (!wrap) return;
+
+                if (!plan || !plan.waves || plan.waves.length === 0 || (plan.initial_resources && plan.initial_resources.total <= 0)) {
+                    wrap.style.display = 'none';
+                    return;
+                }
+
+                wrap.style.display = 'block';
+                const coords = getManualTargetCoords();
+                const visibleWaves = plan.waves.slice(0, Math.min(currentWaveCount, plan.waves.length));
+
+                let cumTotal = 0;
+                let cumPct = 0;
+                let totalLc = 0;
+                let totalSc = 0;
+                visibleWaves.forEach(function (w) {
+                    cumTotal = w.cumulative_total;
+                    cumPct = w.cumulative_pct;
+                    totalLc += Number(w.large_cargos || 0);
+                    totalSc += Number(w.small_cargos || 0);
+                });
+
+                const subEl = document.getElementById('iaSimWavesSubtitle');
+                if (subEl) {
+                    const coordSuffix = coords ? ' [' + coords.galaxy + ':' + coords.system + ':' + coords.position + ']' : '';
+                    subEl.textContent = ' — ' + plan.loot_percentage + '% / ' + loca.wavesPerWave + coordSuffix;
+                }
+
+                const sumEl = document.getElementById('iaSimWavesSummary');
+                if (sumEl) {
+                    sumEl.innerHTML = esc(loca.wavesTotalHaul) + ': <strong>' + fmtShort(cumTotal) + '</strong> (' + cumPct + '%) &middot; ' +
+                        fmt(totalLc) + ' ' + esc(loca.lcShortIntel) + ' / ' + fmt(totalSc) + ' ' + esc(loca.scShortIntel);
+                }
+
+                const noteEl = document.getElementById('iaSimWavesNote');
+                if (noteEl) {
+                    if (plan.wave1_under_capacity) {
+                        noteEl.textContent = loca.waveUnderCapNote;
+                        noteEl.style.display = 'block';
+                    } else {
+                        noteEl.style.display = 'none';
+                    }
+                }
+
+                document.querySelectorAll('.js-sim-waves-count').forEach(function (b) {
+                    const c = parseInt(b.dataset.count || '3', 10);
+                    b.classList.toggle('is-active', c === currentWaveCount);
+                    b.style.display = (c <= plan.waves.length || c === 3) ? '' : 'none';
+                });
+
+                const tbody = document.querySelector('#iaSimWavesTable tbody');
+                if (!tbody) return;
+                tbody.innerHTML = visibleWaves.map(function (w) {
+                    const lcUrl = w.raid_lc_url || (coords && w.total > 0 ? buildDispatchUrl(coords, 'am203', w.large_cargos) : null);
+                    const scUrl = w.raid_sc_url || (coords && w.total > 0 ? buildDispatchUrl(coords, 'am202', w.small_cargos) : null);
+                    const simPill = w.is_simulated ? ' <span class="ia-waves-sim-pill">' + esc(loca.waveSimBadge) + '</span>' : '';
+                    let dispatchHtml = '<span class="ia-intel-muted">' + esc(loca.wavesEnterCoords) + '</span>';
+                    if (lcUrl && scUrl) {
+                        dispatchHtml = '<div class="ia-waves-dispatch-btns">' +
+                            '<a href="' + esc(lcUrl) + '" target="_blank" rel="noopener noreferrer" class="ia-intel-act-btn is-raid">' +
+                                fmt(w.large_cargos) + ' ' + esc(loca.lcShortIntel) + ' &rarr; ' + esc(loca.dispatchLabel) +
+                            '</a>' +
+                            '<a href="' + esc(scUrl) + '" target="_blank" rel="noopener noreferrer" class="ia-intel-act-btn is-raid">' +
+                                fmt(w.small_cargos) + ' ' + esc(loca.scShortIntel) + ' &rarr; ' + esc(loca.dispatchLabel) +
+                            '</a>' +
+                        '</div>';
+                    }
+
+                    return '<tr>' +
+                        '<td><strong>' + esc(loca.wavePrefix) + ' ' + w.wave + '</strong> <span class="ia-waves-pct-pill">' + w.share_of_initial_pct + '%</span>' + simPill + '</td>' +
+                        '<td class="ia-intel-num"><span class="ia-waves-loot-val" title="' + fmt(w.total) + '">' + fmtShort(w.total) + '</span> ' +
+                            '<span class="ia-intel-res-split">(<span class="ia-res-m">' + fmtShort(w.metal) + '</span>/<span class="ia-res-c">' + fmtShort(w.crystal) + '</span>/<span class="ia-res-d">' + fmtShort(w.deuterium) + '</span>)</span></td>' +
+                        '<td class="ia-intel-num ia-intel-muted" title="' + fmt(w.remaining_total) + '">' + fmtShort(w.remaining_total) + '</td>' +
+                        '<td class="ia-intel-num"><strong>' + fmt(w.large_cargos) + '</strong> ' + esc(loca.lcShortIntel) + ' <span class="ia-intel-muted">/</span> <strong>' + fmt(w.small_cargos) + '</strong> ' + esc(loca.scShortIntel) + '</td>' +
+                        '<td>' + dispatchHtml + '</td>' +
+                    '</tr>';
+                }).join('');
+            }
+
+            document.querySelectorAll('.js-sim-waves-count').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    currentWaveCount = parseInt(btn.dataset.count || '3', 10);
+                    if (currentWavePlan) {
+                        renderWavePlan(currentWavePlan);
+                    }
+                });
+            });
+
+            ['sim_def_galaxy', 'sim_def_system', 'sim_def_position', 'sim_def_moon'].forEach(function (id) {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.addEventListener('change', function () {
+                        if (currentWavePlan) {
+                            renderWavePlan(currentWavePlan);
+                        }
+                    });
+                }
+            });
+
+            if (currentWavePlan) {
+                renderWavePlan(currentWavePlan);
             }
 
             document.getElementById('iaSimLoadPlanetBtn').addEventListener('click', function () {
@@ -256,6 +447,7 @@
                 document.getElementById('sim_def_deuterium').value = 0;
                 document.getElementById('iaSimResults').style.display = 'none';
                 document.getElementById('iaSimError').style.display = 'none';
+                renderWavePlan(null);
             });
 
             document.getElementById('iaSimRunBtn').addEventListener('click', function () {
@@ -281,6 +473,7 @@
                     if (v > 0) defenderDefenses[el.getAttribute('data-sim-def-defense')] = v;
                 });
 
+                const coords = getManualTargetCoords();
                 const payload = {
                     iterations: parseInt(document.getElementById('iaSimIterations').value, 10) || 3,
                     attacker_weapon: parseInt(document.getElementById('sim_atk_weapon').value, 10) || 0,
@@ -296,6 +489,9 @@
                     defender_metal: parseInt(document.getElementById('sim_def_metal').value, 10) || 0,
                     defender_crystal: parseInt(document.getElementById('sim_def_crystal').value, 10) || 0,
                     defender_deuterium: parseInt(document.getElementById('sim_def_deuterium').value, 10) || 0,
+                    target_galaxy: coords ? coords.galaxy : 0,
+                    target_system: coords ? coords.system : 0,
+                    target_position: coords ? coords.position : 0,
                     attacker_units: attackerUnits,
                     defender_ships: defenderShips,
                     defender_defenses: defenderDefenses,
@@ -390,6 +586,10 @@
                     }).join('');
                 } else {
                     roundsWrap.style.display = 'none';
+                }
+
+                if (r.raid_waves) {
+                    renderWavePlan(r.raid_waves);
                 }
             }
 

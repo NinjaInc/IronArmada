@@ -12,7 +12,9 @@ use OGame\Models\User;
 use OGame\Services\CharacterClassService;
 use OGame\Services\CombatSimulatorService;
 use OGame\Services\EspionageIntelService;
+use OGame\Services\ObjectService;
 use OGame\Services\PlayerService;
+use OGame\Services\RaidWavePlannerService;
 
 class CombatSimulatorController extends OGameController
 {
@@ -22,6 +24,7 @@ class CombatSimulatorController extends OGameController
         CombatSimulatorService $simulator,
         CharacterClassService $characterClassService,
         EspionageIntelService $intelService,
+        RaidWavePlannerService $raidWavePlanner,
     ): View {
         $this->setBodyId('simulator');
 
@@ -83,6 +86,38 @@ class CombatSimulatorController extends OGameController
             }
         }
 
+        $smallCargoCap = max(
+            1,
+            (int)ObjectService::getUnitObjectByMachineName('small_cargo')->properties->capacity->calculate($player)->totalValue
+        );
+        $largeCargoCap = max(
+            1,
+            (int)ObjectService::getUnitObjectByMachineName('large_cargo')->properties->capacity->calculate($player)->totalValue
+        );
+        $lootPercentage = (int)round($characterClassService->getInactiveLootPercentage($player->getUser()) * 100);
+
+        $prefillCoords = ($prefill['galaxy'] !== null && $prefill['system'] !== null && $prefill['position'] !== null)
+            ? [
+                'galaxy' => (int)$prefill['galaxy'],
+                'system' => (int)$prefill['system'],
+                'position' => (int)$prefill['position'],
+                'planet_type' => (int)$prefill['planet_type'],
+            ]
+            : null;
+
+        $prefillWavePlan = ($prefill['defender_metal'] + $prefill['defender_crystal'] + $prefill['defender_deuterium']) > 0
+            ? $raidWavePlanner->buildPlan(
+                (int)$prefill['defender_metal'],
+                (int)$prefill['defender_crystal'],
+                (int)$prefill['defender_deuterium'],
+                $lootPercentage,
+                $smallCargoCap,
+                $largeCargoCap,
+                RaidWavePlannerService::MAX_WAVES,
+                $prefillCoords
+            )
+            : null;
+
         return view('ingame.simulator.index', [
             'attacker_ships_catalog' => $simulator->getAttackerShipCatalog(),
             'defender_ships_catalog' => $simulator->getDefenderShipCatalog(),
@@ -95,8 +130,12 @@ class CombatSimulatorController extends OGameController
                 'hyperspace' => $player->getResearchLevel('hyperspace_technology'),
                 'class' => $attackerClass?->value,
                 'planet_ships' => $planetShips,
+                'small_cargo_cap' => $smallCargoCap,
+                'large_cargo_cap' => $largeCargoCap,
+                'loot_percentage' => $lootPercentage,
             ],
             'prefill' => $prefill,
+            'prefill_wave_plan' => $prefillWavePlan,
         ]);
     }
 

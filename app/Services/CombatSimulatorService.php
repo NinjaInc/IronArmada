@@ -9,6 +9,7 @@ use OGame\GameMissions\BattleEngine\Models\DefenderFleet;
 use OGame\GameMissions\BattleEngine\PhpBattleEngine;
 use OGame\GameMissions\BattleEngine\RustBattleEngine;
 use OGame\GameObjects\Models\Units\UnitCollection;
+use OGame\Models\Enums\PlanetType;
 use OGame\Models\Resources;
 
 /**
@@ -47,6 +48,7 @@ class CombatSimulatorService
     public function __construct(
         private PlayerServiceFactory $playerServiceFactory,
         private SettingsService $settingsService,
+        private RaidWavePlannerService $raidWavePlanner,
     ) {
     }
 
@@ -385,6 +387,39 @@ class CombatSimulatorService
             ];
         }
 
+        $targetGalaxy = $this->clampInt($params['target_galaxy'] ?? 0, 0, $this->settingsService->numberOfGalaxies());
+        $targetSystem = $this->clampInt($params['target_system'] ?? 0, 0, 499);
+        $targetPosition = $this->clampInt($params['target_position'] ?? 0, 0, 16);
+        $targetPlanetType = $defenderIsMoon ? PlanetType::Moon->value : PlanetType::Planet->value;
+        $targetCoords = ($targetGalaxy > 0 && $targetSystem > 0 && $targetPosition > 0)
+            ? [
+                'galaxy' => $targetGalaxy,
+                'system' => $targetSystem,
+                'position' => $targetPosition,
+                'planet_type' => $targetPlanetType,
+            ]
+            : null;
+
+        $wave1ActualLoot = ($attackerWins > 0 && $avgLootTotal > 0)
+            ? [
+                'metal' => $avgLootM,
+                'crystal' => $avgLootC,
+                'deuterium' => $avgLootD,
+            ]
+            : null;
+
+        $raidWaves = $this->raidWavePlanner->buildPlan(
+            $defenderMetal,
+            $defenderCrystal,
+            $defenderDeuterium,
+            (int)round($lootPct * 100),
+            (int)$smallCargoCap,
+            (int)$largeCargoCap,
+            RaidWavePlannerService::MAX_WAVES,
+            $targetCoords,
+            $wave1ActualLoot
+        );
+
         return [
             'iterations' => $iterations,
             'engine' => $usePhpEngine ? 'php' : 'rust',
@@ -430,6 +465,7 @@ class CombatSimulatorService
                 'without_debris' => $avgLootTotal - $avgAttackerLossTotal,
                 'with_debris' => $avgLootTotal + $avgDebrisTotal - $avgAttackerLossTotal,
             ],
+            'raid_waves' => $raidWaves,
             'attacker_breakdown' => $attackerBreakdown,
             'defender_breakdown' => $defenderBreakdown,
             'sample_rounds' => $sampleRounds,

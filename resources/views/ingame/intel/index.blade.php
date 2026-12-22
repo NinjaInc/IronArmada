@@ -463,6 +463,15 @@
                                                                title="{{ __('t_ingame.intel.btn_raid_sc_title', ['count' => max(1, $row['small_cargos_needed'])]) }}">
                                                                 {{ max(1, $row['small_cargos_needed']) }} {{ __('t_ingame.intel.sc_short') }}
                                                             </a>
+                                                            @if ($row['loot_total'] > 0 && count($row['wave_plan']['waves']) > 0)
+                                                                <button type="button"
+                                                                        class="ia-intel-act-btn is-waves js-intel-toggle-waves"
+                                                                        data-target-row="iaWavesRow-{{ $row['report_id'] }}"
+                                                                        aria-expanded="false"
+                                                                        title="{{ __('t_ingame.intel.btn_waves_title') }}">
+                                                                    {{ __('t_ingame.intel.btn_waves') }}
+                                                                </button>
+                                                            @endif
                                                             <a href="{{ $row['simulate_url'] }}" class="ia-intel-act-btn">
                                                                 {{ __('t_ingame.intel.btn_simulate') }}
                                                             </a>
@@ -492,6 +501,109 @@
                                                         </div>
                                                     </td>
                                                 </tr>
+                                                @if ($row['loot_total'] > 0 && count($row['wave_plan']['waves']) > 0)
+                                                    @php
+                                                        $wavePlan = $row['wave_plan'];
+                                                        $defaultVisible = min(3, count($wavePlan['waves']));
+                                                        $defaultCumTotal = 0;
+                                                        $defaultCumPct = 0.0;
+                                                        $defaultTotalLc = 0;
+                                                        $defaultTotalSc = 0;
+                                                        foreach (array_slice($wavePlan['waves'], 0, $defaultVisible) as $wInit) {
+                                                            $defaultCumTotal = $wInit['cumulative_total'];
+                                                            $defaultCumPct = $wInit['cumulative_pct'];
+                                                            $defaultTotalLc += $wInit['large_cargos'];
+                                                            $defaultTotalSc += $wInit['small_cargos'];
+                                                        }
+                                                    @endphp
+                                                    <tr class="ia-intel-waves-row" id="iaWavesRow-{{ $row['report_id'] }}" style="display:none;">
+                                                        <td colspan="6">
+                                                            <div class="ia-waves-panel">
+                                                                <div class="ia-waves-head">
+                                                                    <div class="ia-waves-title">
+                                                                        <strong>{{ __('t_ingame.intel.waves_title') }}</strong>
+                                                                        <span class="ia-intel-muted">&mdash; {{ $row['planet_name'] }} [{{ $row['coords'] }}] ({{ $wavePlan['loot_percentage'] }}% / {{ __('t_ingame.intel.waves_per_wave') }})</span>
+                                                                    </div>
+                                                                    <div class="ia-waves-controls">
+                                                                        <span class="ia-waves-summary js-waves-summary">
+                                                                            {{ __('t_ingame.intel.waves_total_haul') }}:
+                                                                            <strong class="js-waves-haul">{{ $formatShort($defaultCumTotal) }}</strong>
+                                                                            (<span class="js-waves-pct">{{ $defaultCumPct }}</span>%)
+                                                                            &middot;
+                                                                            <span class="js-waves-lc">{{ number_format($defaultTotalLc) }}</span> {{ __('t_ingame.intel.lc_short') }}
+                                                                            /
+                                                                            <span class="js-waves-sc">{{ number_format($defaultTotalSc) }}</span> {{ __('t_ingame.intel.sc_short') }}
+                                                                        </span>
+                                                                        <div class="ia-waves-count-group">
+                                                                            @foreach ([3, 4, 5, 6] as $optWaves)
+                                                                                @if ($optWaves <= count($wavePlan['waves']) || $optWaves === 3)
+                                                                                    <button type="button"
+                                                                                            class="ia-waves-count-btn js-waves-count {{ $optWaves === 3 ? 'is-active' : '' }}"
+                                                                                            data-count="{{ $optWaves }}">
+                                                                                        {{ $optWaves }}W
+                                                                                    </button>
+                                                                                @endif
+                                                                            @endforeach
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                                <table class="ia-waves-table">
+                                                                    <thead>
+                                                                        <tr>
+                                                                            <th>{{ __('t_ingame.intel.waves_col_wave') }}</th>
+                                                                            <th class="ia-intel-num">{{ __('t_ingame.intel.waves_col_loot') }}</th>
+                                                                            <th class="ia-intel-num">{{ __('t_ingame.intel.waves_col_remaining') }}</th>
+                                                                            <th class="ia-intel-num">{{ __('t_ingame.intel.waves_col_cargos') }}</th>
+                                                                            <th>{{ __('t_ingame.intel.waves_col_dispatch') }}</th>
+                                                                        </tr>
+                                                                    </thead>
+                                                                    <tbody>
+                                                                        @foreach ($wavePlan['waves'] as $w)
+                                                                            <tr class="js-wave-item"
+                                                                                data-wave="{{ $w['wave'] }}"
+                                                                                data-cum-total="{{ $w['cumulative_total'] }}"
+                                                                                data-cum-pct="{{ $w['cumulative_pct'] }}"
+                                                                                data-lc="{{ $w['large_cargos'] }}"
+                                                                                data-sc="{{ $w['small_cargos'] }}"
+                                                                                style="{{ $w['wave'] > 3 ? 'display:none;' : '' }}">
+                                                                                <td>
+                                                                                    <strong>{{ __('t_ingame.intel.wave_num', ['n' => $w['wave']]) }}</strong>
+                                                                                    <span class="ia-waves-pct-pill">{{ $w['share_of_initial_pct'] }}%</span>
+                                                                                </td>
+                                                                                <td class="ia-intel-num">
+                                                                                    <span class="ia-waves-loot-val" title="{{ number_format($w['total']) }}">{{ $formatShort($w['total']) }}</span>
+                                                                                    <span class="ia-intel-res-split">
+                                                                                        (<span class="ia-res-m">{{ $formatShort($w['metal']) }}</span>/<span class="ia-res-c">{{ $formatShort($w['crystal']) }}</span>/<span class="ia-res-d">{{ $formatShort($w['deuterium']) }}</span>)
+                                                                                    </span>
+                                                                                </td>
+                                                                                <td class="ia-intel-num ia-intel-muted" title="{{ number_format($w['remaining_total']) }}">
+                                                                                    {{ $formatShort($w['remaining_total']) }}
+                                                                                </td>
+                                                                                <td class="ia-intel-num">
+                                                                                    <strong>{{ number_format($w['large_cargos']) }}</strong> {{ __('t_ingame.intel.lc_short') }}
+                                                                                    <span class="ia-intel-muted">/</span>
+                                                                                    <strong>{{ number_format($w['small_cargos']) }}</strong> {{ __('t_ingame.intel.sc_short') }}
+                                                                                </td>
+                                                                                <td>
+                                                                                    @if ($w['raid_lc_url'] && $w['raid_sc_url'])
+                                                                                        <div class="ia-waves-dispatch-btns">
+                                                                                            <a href="{{ $w['raid_lc_url'] }}" target="_blank" rel="noopener noreferrer" class="ia-intel-act-btn is-raid">
+                                                                                                {{ __('t_ingame.intel.waves_dispatch_lc', ['count' => $w['large_cargos']]) }}
+                                                                                            </a>
+                                                                                            <a href="{{ $w['raid_sc_url'] }}" target="_blank" rel="noopener noreferrer" class="ia-intel-act-btn is-raid">
+                                                                                                {{ __('t_ingame.intel.waves_dispatch_sc', ['count' => $w['small_cargos']]) }}
+                                                                                            </a>
+                                                                                        </div>
+                                                                                    @endif
+                                                                                </td>
+                                                                            </tr>
+                                                                        @endforeach
+                                                                    </tbody>
+                                                                </table>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                @endif
                                             @endforeach
                                         </tbody>
                                     </table>
@@ -714,6 +826,8 @@
                                 if (allianceCountEl) allianceCountEl.textContent = allianceCount.toLocaleString();
                                 const rowEl = btn.closest('tr');
                                 if (isAllianceScope && rowEl) {
+                                    const wavesRow = document.getElementById('iaWavesRow-' + reportId);
+                                    if (wavesRow) wavesRow.remove();
                                     rowEl.remove();
                                 } else {
                                     btn.remove();
@@ -732,6 +846,64 @@
                             btn.disabled = false;
                             showToast(labels.shareError, false);
                         });
+                });
+            });
+
+            // Expandable Multi-Wave Raid Follow-Up Planner
+            function formatShort(val) {
+                const n = Number(val || 0);
+                if (n >= 1000000000) return (n / 1000000000).toFixed(2) + 'B';
+                if (n >= 1000000) return (n / 1000000).toFixed(2) + 'M';
+                if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+                return n.toLocaleString();
+            }
+
+            document.querySelectorAll('.js-intel-toggle-waves').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    const targetId = btn.dataset.targetRow;
+                    const wavesRow = targetId ? document.getElementById(targetId) : null;
+                    if (!wavesRow) return;
+                    const willShow = wavesRow.style.display === 'none';
+                    wavesRow.style.display = willShow ? 'table-row' : 'none';
+                    btn.classList.toggle('is-open', willShow);
+                    btn.setAttribute('aria-expanded', willShow ? 'true' : 'false');
+                });
+            });
+
+            document.querySelectorAll('.ia-intel-waves-row').forEach(function (wavesRow) {
+                wavesRow.querySelectorAll('.js-waves-count').forEach(function (countBtn) {
+                    countBtn.addEventListener('click', function () {
+                        const maxCount = parseInt(countBtn.dataset.count || '3', 10);
+                        wavesRow.querySelectorAll('.js-waves-count').forEach(function (b) {
+                            b.classList.toggle('is-active', b === countBtn);
+                        });
+
+                        let cumTotal = 0;
+                        let cumPct = 0;
+                        let totalLc = 0;
+                        let totalSc = 0;
+
+                        wavesRow.querySelectorAll('.js-wave-item').forEach(function (tr) {
+                            const wNum = parseInt(tr.dataset.wave || '1', 10);
+                            const visible = wNum <= maxCount;
+                            tr.style.display = visible ? '' : 'none';
+                            if (visible) {
+                                cumTotal = parseInt(tr.dataset.cumTotal || '0', 10);
+                                cumPct = parseFloat(tr.dataset.cumPct || '0');
+                                totalLc += parseInt(tr.dataset.lc || '0', 10);
+                                totalSc += parseInt(tr.dataset.sc || '0', 10);
+                            }
+                        });
+
+                        const haulEl = wavesRow.querySelector('.js-waves-haul');
+                        const pctEl = wavesRow.querySelector('.js-waves-pct');
+                        const lcEl = wavesRow.querySelector('.js-waves-lc');
+                        const scEl = wavesRow.querySelector('.js-waves-sc');
+                        if (haulEl) haulEl.textContent = formatShort(cumTotal);
+                        if (pctEl) pctEl.textContent = String(cumPct);
+                        if (lcEl) lcEl.textContent = totalLc.toLocaleString();
+                        if (scEl) scEl.textContent = totalSc.toLocaleString();
+                    });
                 });
             });
         })();
