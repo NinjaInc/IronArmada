@@ -45,7 +45,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property int $dark_matter
  * @property int $tactical_retreat_ratio
  * @property Carbon|null $dark_matter_last_regen
- * @property array<string, int>|null $preferences
+ * @property array<string, mixed>|null $preferences
  * @property bool $vacation_mode
  * @property bool $is_bot
  * @property string|null $bot_personality

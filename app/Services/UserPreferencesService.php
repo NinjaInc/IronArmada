@@ -74,7 +74,7 @@ class UserPreferencesService
      */
     public static function saveFromRequest(User $user, array $input): void
     {
-        $prefs = [];
+        $prefs = is_array($user->preferences) ? $user->preferences : [];
         foreach (array_keys(self::FLAGS) as $key) {
             // popups[notices] arrives as a nested array.
             if (str_starts_with($key, 'popups_')) {

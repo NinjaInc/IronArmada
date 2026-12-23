@@ -5,6 +5,9 @@ namespace Tests\Feature;
 use OGame\Models\EspionageReport;
 use OGame\Models\Message;
 use OGame\Models\User;
+use OGame\Services\PlayerService;
+use OGame\Services\SimulatorFleetPresetService;
+use OGame\Services\UserPreferencesService;
 use Tests\IsolatedAccountTestCase;
 
 class CombatSimulatorTest extends IsolatedAccountTestCase
@@ -212,5 +215,132 @@ class CombatSimulatorTest extends IsolatedAccountTestCase
         $noDebris->assertStatus(200);
         $this->assertSame(0, $noDebris->json('result.debris.total'));
         $this->assertNull($noDebris->json('result.debris.recycle_dispatch_url'));
+    }
+
+    public function testSimulatorFleetPresetsSaveOverwriteLoadDeleteAndUserIsolation(): void
+    {
+        // 1. Validation rejects empty name, empty ships, and unknown-only ships
+        $this->postJson(route('simulator.presets.save'), [
+            'name' => '   ',
+            'units' => ['cruiser' => 20],
+        ])->assertStatus(422)->assertJsonPath('status', 'error');
+
+        $this->postJson(route('simulator.presets.save'), [
+            'name' => 'Empty Fleet',
+            'units' => ['cruiser' => 0],
+        ])->assertStatus(422)->assertJsonPath('status', 'error');
+
+        $this->postJson(route('simulator.presets.save'), [
+            'name' => 'Invalid Ships',
+            'units' => ['fake_ship_xyz' => 100],
+        ])->assertStatus(422)->assertJsonPath('status', 'error');
+
+        // 2. Save first preset ("Fast Farm") — ignores bogus ship keys
+        $save1 = $this->postJson(route('simulator.presets.save'), [
+            'name' => 'Fast Farm',
+            'units' => [
+                'large_cargo' => 40,
+                'cruiser' => 25,
+                'not_a_real_ship' => 99,
+            ],
+        ]);
+        $save1->assertStatus(200);
+        $save1->assertJsonPath('status', 'success');
+        $save1->assertJsonPath('preset.name', 'Fast Farm');
+        $save1->assertJsonPath('preset.total_ships', 65);
+        $save1->assertJsonPath('preset.units', ['large_cargo' => 40, 'cruiser' => 25]);
+        $fastFarmId = (string)$save1->json('preset.id');
+        $this->assertNotEmpty($fastFarmId);
+
+        // 3. Saving with matching name (case-insensitive) overwrites in place & preserves ID
+        $overwrite = $this->postJson(route('simulator.presets.save'), [
+            'name' => 'fast farm',
+            'units' => [
+                'large_cargo' => 50,
+                'pathfinder' => 10,
+            ],
+        ]);
+        $overwrite->assertStatus(200);
+        $overwrite->assertJsonPath('preset.id', $fastFarmId);
+        $overwrite->assertJsonPath('preset.total_ships', 60);
+        $this->assertCount(1, $overwrite->json('presets'));
+
+        // 4. Save second preset ("Alpha Strike Wing")
+        $save2 = $this->postJson(route('simulator.presets.save'), [
+            'name' => 'Alpha Strike Wing',
+            'units' => ['deathstar' => 5],
+        ]);
+        $save2->assertStatus(200);
+        $alphaWingId = (string)$save2->json('preset.id');
+        $this->assertCount(2, $save2->json('presets'));
+
+        // 5. Saving standard Options preferences preserves simulator fleet presets
+        $viewer = User::findOrFail($this->currentUserId);
+        UserPreferencesService::saveFromRequest($viewer, [
+            'activate_autofocus' => 1,
+            'eventsShow' => 2,
+        ]);
+        $viewer->refresh();
+        $storedPresets = resolve(SimulatorFleetPresetService::class)->listForUser($viewer);
+        $this->assertCount(2, $storedPresets);
+
+        // 6. GET /simulator renders both saved presets + stationed planet fleet count & 1-click Planet Fleet & Run
+        $this->planetAddUnit('cruiser', 12);
+        $this->planetAddUnit('battle_ship', 8);
+        app()->forgetInstance(PlayerService::class);
+        $this->actingAs($viewer);
+
+        $simPage = $this->get(route('simulator.index'));
+        $simPage->assertStatus(200);
+        $simPage->assertSee('id="iaSimPresetsBar"', false);
+        $simPage->assertSee('2/' . SimulatorFleetPresetService::MAX_PRESETS, false);
+        $simPage->assertSee('fast farm', false);
+        $simPage->assertSee('Alpha Strike Wing', false);
+        $simPage->assertSee('js-sim-preset-load', false);
+        $simPage->assertSee('js-sim-preset-run', false);
+        $simPage->assertSee('js-sim-preset-delete', false);
+        $simPage->assertSee(__('t_ingame.simulator.load_planet_count', ['count' => '20']), false);
+        $simPage->assertSee('id="iaSimLoadPlanetRunBtn"', false);
+
+        // 7. Another user cannot see or delete our presets
+        $otherPlanet = $this->createForeignPlanet();
+        $otherPlayer = $otherPlanet->getPlayer();
+        $this->assertNotNull($otherPlayer);
+        app()->forgetInstance(PlayerService::class);
+        $this->actingAs(User::findOrFail($otherPlayer->getId()));
+
+        $this->deleteJson(route('simulator.presets.delete', ['presetId' => $alphaWingId]))
+            ->assertStatus(404);
+        $otherSimPage = $this->get(route('simulator.index'));
+        $otherSimPage->assertStatus(200);
+        $otherSimPage->assertSee('0/' . SimulatorFleetPresetService::MAX_PRESETS, false);
+        $otherSimPage->assertDontSee('Alpha Strike Wing', false);
+        $otherSimPage->assertDontSee($alphaWingId, false);
+
+        // 8. Original commander deletes "Alpha Strike Wing" and verifies max presets limit enforcement
+        app()->forgetInstance(PlayerService::class);
+        $this->actingAs(User::findOrFail($this->currentUserId));
+
+        $delRes = $this->deleteJson(route('simulator.presets.delete', ['presetId' => $alphaWingId]));
+        $delRes->assertStatus(200);
+        $delRes->assertJsonPath('status', 'success');
+        $this->assertCount(1, $delRes->json('presets'));
+
+        // Deleting already-deleted preset returns 404
+        $this->deleteJson(route('simulator.presets.delete', ['presetId' => $alphaWingId]))
+            ->assertStatus(404);
+
+        // Fill up to MAX_PRESETS and verify the next unique preset is rejected with 422
+        for ($i = 2; $i <= SimulatorFleetPresetService::MAX_PRESETS; $i++) {
+            $this->postJson(route('simulator.presets.save'), [
+                'name' => 'Fleet #' . $i,
+                'units' => ['light_fighter' => $i * 10],
+            ])->assertStatus(200);
+        }
+
+        $this->postJson(route('simulator.presets.save'), [
+            'name' => 'Overflow Fleet',
+            'units' => ['light_fighter' => 100],
+        ])->assertStatus(422)->assertJsonPath('status', 'error');
     }
 }

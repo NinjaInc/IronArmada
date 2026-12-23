@@ -289,6 +289,8 @@ Route::middleware(['auth', 'banned', 'globalgame', 'locale', 'firstlogin'])->gro
     Route::get('/hall-of-fame/{battleReportId}', [HallOfFameController::class, 'show'])->whereNumber('battleReportId')->name('halloffame.show');
     Route::get('/simulator', [CombatSimulatorController::class, 'index'])->name('simulator.index');
     Route::post('/simulator/run', [CombatSimulatorController::class, 'run'])->name('simulator.run');
+    Route::post('/simulator/presets', [CombatSimulatorController::class, 'savePreset'])->name('simulator.presets.save');
+    Route::delete('/simulator/presets/{presetId}', [CombatSimulatorController::class, 'deletePreset'])->name('simulator.presets.delete');
     Route::get('/intel', [TargetIntelController::class, 'index'])->name('intel.index');
     Route::post('/ajax/intel/share', [TargetIntelController::class, 'share'])->name('intel.share');
     Route::post('/ajax/intel/unshare', [TargetIntelController::class, 'unshare'])->name('intel.unshare');

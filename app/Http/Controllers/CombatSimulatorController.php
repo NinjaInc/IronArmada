@@ -5,6 +5,7 @@ namespace OGame\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use InvalidArgumentException;
 use OGame\Enums\CharacterClass;
 use OGame\Models\Enums\PlanetType;
 use OGame\Models\EspionageReport;
@@ -15,6 +16,7 @@ use OGame\Services\EspionageIntelService;
 use OGame\Services\ObjectService;
 use OGame\Services\PlayerService;
 use OGame\Services\RaidWavePlannerService;
+use OGame\Services\SimulatorFleetPresetService;
 
 class CombatSimulatorController extends OGameController
 {
@@ -25,6 +27,7 @@ class CombatSimulatorController extends OGameController
         CharacterClassService $characterClassService,
         EspionageIntelService $intelService,
         RaidWavePlannerService $raidWavePlanner,
+        SimulatorFleetPresetService $presetService,
     ): View {
         $this->setBodyId('simulator');
 
@@ -134,6 +137,13 @@ class CombatSimulatorController extends OGameController
                 'large_cargo_cap' => $largeCargoCap,
                 'loot_percentage' => $lootPercentage,
             ],
+            'current_planet_summary' => [
+                'name' => $currentPlanet->getPlanetName(),
+                'coords' => $currentPlanet->getPlanetCoordinates()->asString(),
+                'total_ships' => array_sum($planetShips),
+            ],
+            'fleet_presets' => $presetService->listForUser($player->getUser()),
+            'max_presets' => SimulatorFleetPresetService::MAX_PRESETS,
             'prefill' => $prefill,
             'prefill_wave_plan' => $prefillWavePlan,
         ]);
@@ -167,6 +177,62 @@ class CombatSimulatorController extends OGameController
         return response()->json([
             'status' => 'success',
             'result' => $result,
+        ]);
+    }
+
+    public function savePreset(
+        Request $request,
+        PlayerService $player,
+        SimulatorFleetPresetService $presetService,
+    ): JsonResponse {
+        $name = (string)$request->input('name', '');
+        $units = $request->input('units', []);
+        $presetId = $request->filled('preset_id') ? (string)$request->input('preset_id') : null;
+
+        try {
+            $saved = $presetService->saveForUser(
+                $player->getUser(),
+                $name,
+                is_array($units) ? $units : [],
+                $presetId
+            );
+        } catch (InvalidArgumentException $e) {
+            return response()->json([
+                'status' => 'error',
+                'message' => $e->getMessage(),
+                'newAjaxToken' => csrf_token(),
+            ], 422);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => __('t_ingame.simulator.preset_saved', ['name' => $saved['preset']['name']]),
+            'preset' => $saved['preset'],
+            'presets' => $saved['presets'],
+            'newAjaxToken' => csrf_token(),
+        ]);
+    }
+
+    public function deletePreset(
+        string $presetId,
+        PlayerService $player,
+        SimulatorFleetPresetService $presetService,
+    ): JsonResponse {
+        try {
+            $presets = $presetService->deleteForUser($player->getUser(), $presetId);
+        } catch (InvalidArgumentException $e) {
+            return response()->json([
+                'status' => 'error',
+                'message' => $e->getMessage(),
+                'newAjaxToken' => csrf_token(),
+            ], 404);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => __('t_ingame.simulator.preset_deleted'),
+            'presets' => $presets,
+            'newAjaxToken' => csrf_token(),
         ]);
     }
 }

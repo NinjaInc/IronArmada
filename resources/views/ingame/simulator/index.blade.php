@@ -31,9 +31,29 @@
                             </div>
                         @endif
 
+                        @php
+                            $attackerShipTitles = [];
+                            foreach ($attacker_ships_catalog as $s) {
+                                $attackerShipTitles[$s['machine_name']] = $s['title'];
+                            }
+                            $stationedShipCount = (int)($current_planet_summary['total_ships'] ?? 0);
+                        @endphp
+
                         <div class="ia-sim-toolbar">
                             <div class="ia-sim-toolbar-group">
-                                <button type="button" id="iaSimLoadPlanetBtn" class="btn_blue">{{ __('t_ingame.simulator.load_planet_fleet') }}</button>
+                                <button type="button"
+                                        id="iaSimLoadPlanetBtn"
+                                        class="btn_blue"
+                                        data-planet-ships="{{ $stationedShipCount }}">
+                                    {{ $stationedShipCount > 0
+                                        ? __('t_ingame.simulator.load_planet_count', ['count' => number_format($stationedShipCount)])
+                                        : __('t_ingame.simulator.load_planet_fleet') }}
+                                </button>
+                                @if ($stationedShipCount > 0)
+                                    <button type="button" id="iaSimLoadPlanetRunBtn" class="btn_blue">
+                                        {{ __('t_ingame.simulator.load_planet_and_run') }}
+                                    </button>
+                                @endif
                                 <button type="button" id="iaSimClearBtn" class="btn_blue">{{ __('t_ingame.simulator.clear_all') }}</button>
                             </div>
                             <div class="ia-sim-toolbar-group">
@@ -46,6 +66,62 @@
                                 </select>
                                 <button type="button" id="iaSimRunBtn" class="btn_blue ia-sim-run-btn">{{ __('t_ingame.simulator.run_button') }}</button>
                             </div>
+                        </div>
+
+                        {{-- Reusable Attacker Fleet Preset Profiles --}}
+                        <div id="iaSimPresetsBar" class="ia-sim-presets-bar">
+                            <div class="ia-sim-presets-head">
+                                <div class="ia-sim-presets-title-wrap">
+                                    <strong>{{ __('t_ingame.simulator.presets_title') }}</strong>
+                                    <span id="iaSimPresetCount" class="ia-sim-presets-count">{{ count($fleet_presets) }}/{{ $max_presets }}</span>
+                                </div>
+                                <div class="ia-sim-presets-save-row">
+                                    <label for="iaSimPresetNameInput" class="ia-sim-preset-label-sr">{{ __('t_ingame.simulator.preset_name_label') }}</label>
+                                    <input type="text"
+                                           id="iaSimPresetNameInput"
+                                           class="textInput ia-sim-preset-name-input"
+                                           maxlength="{{ \OGame\Services\SimulatorFleetPresetService::MAX_NAME_LENGTH }}"
+                                           placeholder="{{ __('t_ingame.simulator.preset_name_placeholder') }}">
+                                    <button type="button" id="iaSimSavePresetBtn" class="ia-sim-preset-save-btn">
+                                        {{ __('t_ingame.simulator.preset_save_btn') }}
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="iaSimPresetsList" class="ia-sim-presets-list">
+                                @forelse ($fleet_presets as $preset)
+                                    @php
+                                        $unitParts = [];
+                                        foreach ($preset['units'] as $machineName => $qty) {
+                                            $unitParts[] = ($attackerShipTitles[$machineName] ?? $machineName) . ': ' . number_format($qty);
+                                        }
+                                        $presetTooltip = implode(', ', $unitParts);
+                                    @endphp
+                                    <div class="ia-sim-preset-chip" data-preset-id="{{ $preset['id'] }}">
+                                        <button type="button"
+                                                class="ia-sim-preset-load-btn js-sim-preset-load"
+                                                data-preset-id="{{ $preset['id'] }}"
+                                                title="{{ $presetTooltip }}">
+                                            <span>{{ $preset['name'] }}</span>
+                                            <span class="ia-sim-preset-ship-count">{{ number_format($preset['total_ships']) }}</span>
+                                        </button>
+                                        <button type="button"
+                                                class="ia-sim-preset-run-btn js-sim-preset-run"
+                                                data-preset-id="{{ $preset['id'] }}"
+                                                title="{{ __('t_ingame.simulator.preset_run_title') }}">
+                                            {{ __('t_ingame.simulator.preset_run_btn') }}
+                                        </button>
+                                        <button type="button"
+                                                class="ia-sim-preset-del-btn js-sim-preset-delete"
+                                                data-preset-id="{{ $preset['id'] }}"
+                                                aria-label="{{ __('t_ingame.simulator.preset_delete_aria', ['name' => $preset['name']]) }}">
+                                            &times;
+                                        </button>
+                                    </div>
+                                @empty
+                                    <span class="ia-sim-presets-empty">{{ __('t_ingame.simulator.preset_empty_hint') }}</span>
+                                @endforelse
+                            </div>
+                            <div id="iaSimPresetStatus" class="ia-sim-preset-status" role="status" aria-live="polite" hidden></div>
                         </div>
 
                         <div id="iaSimError" class="alert alert-danger" style="display:none;margin:8px 0;"></div>
@@ -269,16 +345,34 @@
             'lcShortIntel' => __('t_ingame.intel.lc_short'),
             'scShortIntel' => __('t_ingame.intel.sc_short'),
             'dispatchLabel' => __('t_ingame.fleet_calc.launch_short'),
+            'loadPlanetEmpty' => __('t_ingame.simulator.load_planet_empty'),
+            'loadedPlanetFleet' => __('t_ingame.simulator.loaded_planet_fleet'),
+            'presetSaveBtn' => __('t_ingame.simulator.preset_save_btn'),
+            'presetSavingBtn' => __('t_ingame.simulator.preset_saving_btn'),
+            'presetRunBtn' => __('t_ingame.simulator.preset_run_btn'),
+            'presetRunTitle' => __('t_ingame.simulator.preset_run_title'),
+            'presetDeleteAria' => __('t_ingame.simulator.preset_delete_aria'),
+            'presetEmptyHint' => __('t_ingame.simulator.preset_empty_hint'),
+            'presetLoaded' => __('t_ingame.simulator.preset_loaded'),
+            'presetErrorName' => __('t_ingame.simulator.preset_error_name'),
+            'presetErrorUnits' => __('t_ingame.simulator.preset_error_units'),
         ];
     @endphp
 
     <script type="text/javascript">
         (function () {
             const planetShips = @json($attacker_defaults['planet_ships']);
+            const currentPlanetSummary = @json($current_planet_summary);
+            const attackerShipTitles = @json($attackerShipTitles);
             const runUrl = @json(route('simulator.run'));
+            const presetSaveUrl = @json(route('simulator.presets.save'));
+            const presetDeleteTemplate = @json(route('simulator.presets.delete', ['presetId' => '__PRESET_ID__']));
             const fleetBaseUrl = @json(route('fleet.index'));
-            const csrfToken = @json(csrf_token());
+            let csrfToken = @json(csrf_token());
             const loca = @json($simLoca);
+            let fleetPresets = @json($fleet_presets);
+            const maxPresets = {{ (int)$max_presets }};
+            let activePresetId = null;
             let currentWavePlan = @json($prefill_wave_plan);
             let currentWaveCount = 3;
             let lastSimResult = null;
@@ -476,12 +570,278 @@
                 renderWavePlan(currentWavePlan);
             }
 
-            document.getElementById('iaSimLoadPlanetBtn').addEventListener('click', function () {
+            const presetNameInput = document.getElementById('iaSimPresetNameInput');
+            const presetSaveBtn = document.getElementById('iaSimSavePresetBtn');
+            const presetsListEl = document.getElementById('iaSimPresetsList');
+            const presetCountEl = document.getElementById('iaSimPresetCount');
+            const presetStatusEl = document.getElementById('iaSimPresetStatus');
+            const runBtnEl = document.getElementById('iaSimRunBtn');
+            const loadPlanetBtn = document.getElementById('iaSimLoadPlanetBtn');
+            const loadPlanetRunBtn = document.getElementById('iaSimLoadPlanetRunBtn');
+
+            function interpolate(template, vars) {
+                let out = String(template || '');
+                Object.keys(vars).forEach(function (key) {
+                    out = out.split(':' + key).join(String(vars[key]));
+                });
+                return out;
+            }
+
+            function setPresetStatus(msg, ok) {
+                if (!presetStatusEl) return;
+                if (!msg) {
+                    presetStatusEl.hidden = true;
+                    presetStatusEl.textContent = '';
+                    presetStatusEl.className = 'ia-sim-preset-status';
+                    return;
+                }
+                presetStatusEl.hidden = false;
+                presetStatusEl.textContent = msg;
+                presetStatusEl.className = 'ia-sim-preset-status ' + (ok ? 'is-ok' : 'is-err');
+            }
+
+            function readAttackerUnits() {
+                const units = {};
+                document.querySelectorAll('[data-sim-atk-ship]').forEach(function (el) {
+                    const v = parseInt(el.value, 10) || 0;
+                    if (v > 0) units[el.getAttribute('data-sim-atk-ship')] = v;
+                });
+                return units;
+            }
+
+            function applyAttackerUnits(unitsMap) {
+                const map = unitsMap || {};
                 document.querySelectorAll('[data-sim-atk-ship]').forEach(function (input) {
                     const key = input.getAttribute('data-sim-atk-ship');
-                    input.value = planetShips[key] ? planetShips[key] : 0;
+                    input.value = map[key] ? map[key] : 0;
                 });
-            });
+            }
+
+            function formatPresetTooltip(units) {
+                return Object.keys(units || {}).map(function (key) {
+                    return (attackerShipTitles[key] || key) + ': ' + fmt(units[key]);
+                }).join(', ');
+            }
+
+            function renderPresetsList() {
+                if (presetCountEl) {
+                    presetCountEl.textContent = fleetPresets.length + '/' + maxPresets;
+                }
+                if (!presetsListEl) return;
+
+                if (!fleetPresets || fleetPresets.length === 0) {
+                    presetsListEl.innerHTML = '<span class="ia-sim-presets-empty">' + esc(loca.presetEmptyHint) + '</span>';
+                    return;
+                }
+
+                presetsListEl.innerHTML = fleetPresets.map(function (preset) {
+                    const activeCls = preset.id === activePresetId ? ' is-active' : '';
+                    const tip = formatPresetTooltip(preset.units);
+                    const delAria = interpolate(loca.presetDeleteAria, { name: preset.name });
+                    return '<div class="ia-sim-preset-chip' + activeCls + '" data-preset-id="' + esc(preset.id) + '">' +
+                        '<button type="button" class="ia-sim-preset-load-btn js-sim-preset-load" data-preset-id="' + esc(preset.id) + '" title="' + esc(tip) + '">' +
+                            '<span>' + esc(preset.name) + '</span>' +
+                            '<span class="ia-sim-preset-ship-count">' + fmt(preset.total_ships) + '</span>' +
+                        '</button>' +
+                        '<button type="button" class="ia-sim-preset-run-btn js-sim-preset-run" data-preset-id="' + esc(preset.id) + '" title="' + esc(loca.presetRunTitle) + '">' +
+                            esc(loca.presetRunBtn) +
+                        '</button>' +
+                        '<button type="button" class="ia-sim-preset-del-btn js-sim-preset-delete" data-preset-id="' + esc(preset.id) + '" aria-label="' + esc(delAria) + '">' +
+                            '&times;' +
+                        '</button>' +
+                    '</div>';
+                }).join('');
+            }
+
+            function findPresetById(id) {
+                for (let i = 0; i < fleetPresets.length; i++) {
+                    if (fleetPresets[i].id === id) {
+                        return fleetPresets[i];
+                    }
+                }
+                return null;
+            }
+
+            function loadPreset(presetId, autoRun) {
+                const preset = findPresetById(presetId);
+                if (!preset) return;
+                activePresetId = preset.id;
+                applyAttackerUnits(preset.units);
+                if (presetNameInput) {
+                    presetNameInput.value = preset.name;
+                }
+                renderPresetsList();
+                setPresetStatus(
+                    interpolate(loca.presetLoaded, { name: preset.name, count: fmt(preset.total_ships) }),
+                    true
+                );
+                if (autoRun) {
+                    runSimulation();
+                }
+            }
+
+            let savingPreset = false;
+            function saveCurrentPreset() {
+                if (savingPreset || !presetNameInput || !presetSaveBtn) return;
+                const name = presetNameInput.value.trim();
+                if (!name) {
+                    setPresetStatus(loca.presetErrorName, false);
+                    presetNameInput.focus();
+                    return;
+                }
+
+                const units = readAttackerUnits();
+                if (Object.keys(units).length === 0) {
+                    setPresetStatus(loca.presetErrorUnits, false);
+                    return;
+                }
+
+                savingPreset = true;
+                presetSaveBtn.disabled = true;
+                presetSaveBtn.textContent = loca.presetSavingBtn;
+
+                fetch(presetSaveUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                    body: JSON.stringify({
+                        name: name,
+                        units: units,
+                    }),
+                })
+                    .then(function (resp) { return resp.json().then(function (data) { return { ok: resp.ok, data: data }; }); })
+                    .then(function (res) {
+                        if (res.data && res.data.newAjaxToken) {
+                            csrfToken = res.data.newAjaxToken;
+                        }
+                        if (!res.ok || res.data.status !== 'success') {
+                            setPresetStatus((res.data && res.data.message) ? res.data.message : loca.genericError, false);
+                            return;
+                        }
+                        fleetPresets = res.data.presets || [];
+                        activePresetId = res.data.preset ? res.data.preset.id : null;
+                        renderPresetsList();
+                        setPresetStatus(res.data.message || loca.presetSaveBtn, true);
+                    })
+                    .catch(function () {
+                        setPresetStatus(loca.genericError, false);
+                    })
+                    .finally(function () {
+                        savingPreset = false;
+                        presetSaveBtn.disabled = false;
+                        presetSaveBtn.textContent = loca.presetSaveBtn;
+                    });
+            }
+
+            function deletePreset(presetId) {
+                if (!presetId) return;
+                const url = presetDeleteTemplate.replace('__PRESET_ID__', encodeURIComponent(presetId));
+
+                fetch(url, {
+                    method: 'DELETE',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                })
+                    .then(function (resp) { return resp.json().then(function (data) { return { ok: resp.ok, data: data }; }); })
+                    .then(function (res) {
+                        if (res.data && res.data.newAjaxToken) {
+                            csrfToken = res.data.newAjaxToken;
+                        }
+                        if (!res.ok || res.data.status !== 'success') {
+                            setPresetStatus((res.data && res.data.message) ? res.data.message : loca.genericError, false);
+                            return;
+                        }
+                        fleetPresets = res.data.presets || [];
+                        if (activePresetId === presetId) {
+                            activePresetId = null;
+                        }
+                        renderPresetsList();
+                        setPresetStatus(res.data.message || '', true);
+                    })
+                    .catch(function () {
+                        setPresetStatus(loca.genericError, false);
+                    });
+            }
+
+            if (presetSaveBtn) {
+                presetSaveBtn.addEventListener('click', saveCurrentPreset);
+            }
+            if (presetNameInput) {
+                presetNameInput.addEventListener('keydown', function (ev) {
+                    if (ev.key === 'Enter') {
+                        ev.preventDefault();
+                        if (ev.isComposing || ev.keyCode === 229) {
+                            return;
+                        }
+                        saveCurrentPreset();
+                    }
+                });
+            }
+            if (presetsListEl) {
+                presetsListEl.addEventListener('click', function (ev) {
+                    const loadBtn = ev.target.closest('.js-sim-preset-load');
+                    if (loadBtn) {
+                        loadPreset(loadBtn.dataset.presetId || '', false);
+                        return;
+                    }
+                    const runPresetBtn = ev.target.closest('.js-sim-preset-run');
+                    if (runPresetBtn) {
+                        loadPreset(runPresetBtn.dataset.presetId || '', true);
+                        return;
+                    }
+                    const delBtn = ev.target.closest('.js-sim-preset-delete');
+                    if (delBtn) {
+                        deletePreset(delBtn.dataset.presetId || '');
+                    }
+                });
+            }
+
+            function loadStationedPlanetFleet(autoRun) {
+                const total = Number((currentPlanetSummary && currentPlanetSummary.total_ships) || 0);
+                activePresetId = null;
+                applyAttackerUnits(planetShips);
+                renderPresetsList();
+
+                if (total <= 0) {
+                    setPresetStatus(
+                        interpolate(loca.loadPlanetEmpty, {
+                            planet: (currentPlanetSummary && currentPlanetSummary.name) || '',
+                            coords: (currentPlanetSummary && currentPlanetSummary.coords) || '',
+                        }),
+                        false
+                    );
+                    return;
+                }
+
+                setPresetStatus(
+                    interpolate(loca.loadedPlanetFleet, {
+                        count: fmt(total),
+                        planet: (currentPlanetSummary && currentPlanetSummary.name) || '',
+                        coords: (currentPlanetSummary && currentPlanetSummary.coords) || '',
+                    }),
+                    true
+                );
+
+                if (autoRun) {
+                    runSimulation();
+                }
+            }
+
+            if (loadPlanetBtn) {
+                loadPlanetBtn.addEventListener('click', function () {
+                    loadStationedPlanetFleet(false);
+                });
+            }
+            if (loadPlanetRunBtn) {
+                loadPlanetRunBtn.addEventListener('click', function () {
+                    loadStationedPlanetFleet(true);
+                });
+            }
 
             document.getElementById('iaSimClearBtn').addEventListener('click', function () {
                 document.querySelectorAll('[data-sim-atk-ship], [data-sim-def-ship], [data-sim-def-defense]').forEach(function (input) {
@@ -492,20 +852,20 @@
                 document.getElementById('sim_def_deuterium').value = 0;
                 document.getElementById('iaSimResults').style.display = 'none';
                 document.getElementById('iaSimError').style.display = 'none';
+                activePresetId = null;
+                renderPresetsList();
+                setPresetStatus('', true);
                 lastSimResult = null;
                 renderWavePlan(null);
             });
 
-            document.getElementById('iaSimRunBtn').addEventListener('click', function () {
-                const btn = this;
+            function runSimulation() {
+                if (!runBtnEl || runBtnEl.disabled) return;
+                const btn = runBtnEl;
                 const errBox = document.getElementById('iaSimError');
                 errBox.style.display = 'none';
 
-                const attackerUnits = {};
-                document.querySelectorAll('[data-sim-atk-ship]').forEach(function (el) {
-                    const v = parseInt(el.value, 10) || 0;
-                    if (v > 0) attackerUnits[el.getAttribute('data-sim-atk-ship')] = v;
-                });
+                const attackerUnits = readAttackerUnits();
 
                 const defenderShips = {};
                 document.querySelectorAll('[data-sim-def-ship]').forEach(function (el) {
@@ -572,7 +932,11 @@
                     btn.disabled = false;
                     btn.textContent = loca.runButton;
                 });
-            });
+            }
+
+            if (runBtnEl) {
+                runBtnEl.addEventListener('click', runSimulation);
+            }
 
             function renderResults(r) {
                 lastSimResult = r;
