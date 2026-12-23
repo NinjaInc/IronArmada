@@ -59,6 +59,9 @@
             {{ $activity_detail }}
         </div>
     </div>
+
+    @include('ingame.messages.templates.partials.espionage_actions')
+
     <div class="section_title">
         <div class="c-left"></div>
         <div class="c-right"></div>

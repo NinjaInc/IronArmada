@@ -630,4 +630,117 @@ class MessagesTest extends MoonTestCase
         $commResponse->assertDontSee('President Hati2');
         $commResponse->assertDontSee('#TODO');
     }
+
+    /**
+     * Individual espionage report cards and full detail overlays in /messages expose
+     * 1-click Raid (LC/SC), expandable Plan Waves, and Open in Intel Board shortcuts.
+     */
+    public function testEspionageReportCardRendersRaidWaveAndIntelShortcuts(): void
+    {
+        $messageService = resolve(MessageService::class);
+        $foreignPlanet = $this->createForeignPlanet();
+        $foreignPlayer = $foreignPlanet->getPlayer();
+        $viewer = $this->planetService->getPlayer();
+        if ($foreignPlayer === null || $viewer === null) {
+            $this->fail('Player not found.');
+        }
+
+        $coords = $foreignPlanet->getPlanetCoordinates();
+        $coordsString = $coords->asString();
+
+        // 400,000 metal -> Standard 50% loot:
+        // Wave 1 = 200,000 (8 LC / 40 SC), Wave 2 = 100,000 (4 LC / 20 SC), Wave 3 = 50,000 (2 LC / 10 SC)
+        $report = new EspionageReport();
+        $report->planet_galaxy = $coords->galaxy;
+        $report->planet_system = $coords->system;
+        $report->planet_position = $coords->position;
+        $report->planet_type = 1;
+        $report->planet_user_id = $foreignPlayer->getId();
+        $report->resources = ['metal' => 400000, 'crystal' => 0, 'deuterium' => 0, 'energy' => 0];
+        $report->ships = [];
+        $report->defense = [];
+        $report->player_info = ['player_name' => $foreignPlayer->getUsername(), 'activity_minutes' => '75'];
+        $report->counter_espionage_chance = 0;
+        $report->save();
+
+        $messageModel = $messageService->sendEspionageReportMessageToPlayer($viewer, $report->id);
+
+        $expectedRaidLcUrl = route('fleet.index', [
+            'galaxy' => $coords->galaxy,
+            'system' => $coords->system,
+            'position' => $coords->position,
+            'type' => 1,
+            'mission' => 1,
+            'am203' => 8,
+        ]);
+        $expectedRaidScUrl = route('fleet.index', [
+            'galaxy' => $coords->galaxy,
+            'system' => $coords->system,
+            'position' => $coords->position,
+            'type' => 1,
+            'mission' => 1,
+            'am202' => 40,
+        ]);
+        $expectedWave2LcUrl = route('fleet.index', [
+            'galaxy' => $coords->galaxy,
+            'system' => $coords->system,
+            'position' => $coords->position,
+            'type' => 1,
+            'mission' => 1,
+            'am203' => 4,
+        ]);
+        $expectedWave3ScUrl = route('fleet.index', [
+            'galaxy' => $coords->galaxy,
+            'system' => $coords->system,
+            'position' => $coords->position,
+            'type' => 1,
+            'mission' => 1,
+            'am202' => 10,
+        ]);
+        $expectedIntelUrl = route('intel.index', ['search' => $coordsString]);
+
+        // 1. Espionage subtab AJAX response renders inline card shortcuts & Plan Waves disclosure
+        $tabResponse = $this->get(route('messages.ajax.gettabcontents', ['tab' => 'fleets', 'subtab' => 'espionage']));
+        $tabResponse->assertStatus(200);
+        $tabResponse->assertSee('ia-msg-spy-bar', false);
+        $tabResponse->assertSee(__('t_ingame.messages.spy_raid_lc', ['count' => 8]), false);
+        $tabResponse->assertSee(__('t_ingame.messages.spy_raid_sc', ['count' => 40]), false);
+        $tabResponse->assertSee($expectedRaidLcUrl);
+        $tabResponse->assertSee($expectedRaidScUrl);
+        $tabResponse->assertSee(__('t_ingame.messages.spy_open_intel'), false);
+        $tabResponse->assertSee($expectedIntelUrl);
+        $tabResponse->assertSee('<details class="ia-msg-waves-details">', false);
+        $tabResponse->assertSee(__('t_ingame.messages.spy_plan_waves', ['count' => 3, 'pct' => 87.5]), false);
+        $tabResponse->assertSee('W1', false);
+        $tabResponse->assertSee('W2', false);
+        $tabResponse->assertSee('W3', false);
+        $tabResponse->assertSee($expectedWave2LcUrl);
+        $tabResponse->assertSee($expectedWave3ScUrl);
+
+        // 2. Full espionage report overlay endpoint also renders the shortcuts & Plan Waves disclosure
+        $fullResponse = $this->get(route('messages.ajax.getmessage', ['messageId' => $messageModel->id]));
+        $fullResponse->assertStatus(200);
+        $fullResponse->assertSee('ia-msg-spy-bar', false);
+        $fullResponse->assertSee($expectedRaidLcUrl);
+        $fullResponse->assertSee($expectedIntelUrl);
+        $fullResponse->assertSee('<details class="ia-msg-waves-details">', false);
+
+        // 3. Zero-resource report omits Raid LC/SC & Plan Waves while keeping Open in Intel Board & Simulate
+        $emptyReport = new EspionageReport();
+        $emptyReport->planet_galaxy = $coords->galaxy;
+        $emptyReport->planet_system = $coords->system;
+        $emptyReport->planet_position = $coords->position;
+        $emptyReport->planet_type = 1;
+        $emptyReport->planet_user_id = $foreignPlayer->getId();
+        $emptyReport->resources = ['metal' => 0, 'crystal' => 0, 'deuterium' => 0, 'energy' => 0];
+        $emptyReport->player_info = ['player_name' => $foreignPlayer->getUsername(), 'activity_minutes' => '75'];
+        $emptyReport->save();
+
+        $emptyMsg = $messageService->sendEspionageReportMessageToPlayer($viewer, $emptyReport->id);
+        $emptyBody = GameMessageFactory::createGameMessage($emptyMsg)->getBody();
+        $this->assertStringContainsString(__('t_ingame.messages.spy_open_intel'), $emptyBody);
+        $this->assertStringContainsString('/simulator?espionage_report=' . $emptyReport->id, $emptyBody);
+        $this->assertStringNotContainsString('ia-msg-waves-details', $emptyBody);
+        $this->assertStringNotContainsString('is-raid', $emptyBody);
+    }
 }

@@ -2922,3 +2922,168 @@ body#ingamepage #buttonz div.move-box:hover { background-color: var(--ia-amber-h
     outline: 1px solid rgba(245, 185, 66, .85);
     background: rgba(209, 133, 51, .2) !important;
 }
+
+/* ===== Messages Espionage Report Action Shortcuts & Plan Waves ===== */
+.ia-msg-spy-bar {
+    margin: 7px 0 4px;
+    padding: 6px 8px;
+    background: rgba(11, 18, 28, .86);
+    border: 1px solid var(--ia-seam);
+    border-radius: 3px;
+}
+.ia-msg-spy-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+}
+.ia-msg-act-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.45;
+    text-decoration: none !important;
+    background: rgba(20, 34, 50, .92);
+    border: 1px solid var(--ia-seam);
+    color: var(--ia-ink) !important;
+    white-space: nowrap;
+}
+.ia-msg-act-btn:hover {
+    border-color: var(--ia-amber);
+    background: rgba(34, 54, 78, .96);
+    color: #fff !important;
+}
+.ia-msg-act-btn.is-raid {
+    background: rgba(186, 62, 44, .24);
+    border-color: rgba(235, 108, 88, .65);
+    color: #ffd1c7 !important;
+}
+.ia-msg-act-btn.is-raid:hover {
+    background: rgba(186, 62, 44, .44);
+    border-color: #ff9c8c;
+    color: #fff !important;
+}
+.ia-msg-act-btn.is-sim {
+    background: rgba(44, 132, 186, .22);
+    border-color: rgba(102, 188, 240, .62);
+    color: #b4e1ff !important;
+}
+.ia-msg-act-btn.is-sim:hover {
+    background: rgba(44, 132, 186, .4);
+    border-color: #bce4ff;
+    color: #fff !important;
+}
+.ia-msg-act-btn.is-intel {
+    background: rgba(209, 133, 51, .18);
+    border-color: rgba(245, 185, 66, .58);
+    color: #ffe09a !important;
+}
+.ia-msg-act-btn.is-intel:hover {
+    background: rgba(209, 133, 51, .36);
+    border-color: var(--ia-amber-hi);
+    color: #fff !important;
+}
+.ia-msg-act-btn.is-ally {
+    background: rgba(52, 148, 104, .2);
+    border-color: rgba(94, 206, 152, .55);
+    color: #b8f2d4 !important;
+}
+.ia-msg-act-btn.is-ally:hover,
+.ia-msg-act-btn.is-ally.is-shared {
+    background: rgba(52, 148, 104, .36);
+    border-color: #8ee8bc;
+    color: #fff !important;
+}
+.ia-msg-act-btn.is-compact {
+    padding: 1px 6px;
+    font-size: 10px;
+}
+
+.ia-msg-waves-details {
+    margin-top: 6px;
+    border-top: 1px solid rgba(114, 148, 184, .18);
+    padding-top: 5px;
+}
+.ia-msg-waves-summary {
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ia-amber-hi);
+    user-select: none;
+}
+.ia-msg-waves-summary::-webkit-details-marker {
+    display: none;
+}
+.ia-msg-waves-summary::before {
+    content: "";
+    display: inline-block;
+    width: 0;
+    height: 0;
+    border-top: 4px solid transparent;
+    border-bottom: 4px solid transparent;
+    border-left: 6px solid currentColor;
+    transform-origin: 35% 50%;
+}
+.ia-msg-waves-details[open] > .ia-msg-waves-summary::before {
+    rotate: 90deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .ia-msg-waves-summary::before {
+        transition: rotate .18s ease;
+    }
+}
+.ia-msg-waves-summary:hover {
+    color: #fff;
+}
+.ia-msg-waves-body {
+    margin-top: 6px;
+}
+.ia-msg-waves-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+.ia-msg-waves-table th,
+.ia-msg-waves-table td {
+    padding: 3px 6px;
+    border-bottom: 1px solid rgba(114, 148, 184, .14);
+    text-align: left;
+}
+.ia-msg-waves-table th {
+    font-size: 10px;
+    color: var(--ia-ink2);
+    text-transform: uppercase;
+    letter-spacing: .03em;
+}
+.ia-msg-waves-table .ia-num {
+    text-align: right;
+}
+.ia-msg-waves-pct {
+    font-size: 10px;
+    color: var(--ia-ink2);
+    margin-left: 2px;
+}
+.ia-msg-waves-muted {
+    color: var(--ia-ink2);
+}
+.ia-msg-waves-dispatch {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+}
+.ia-msg-waves-foot {
+    margin-top: 5px;
+    font-size: 10px;
+    color: var(--ia-steel-hi);
+    font-variant-numeric: tabular-nums;
+}
+

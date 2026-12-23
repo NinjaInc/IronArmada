@@ -14,6 +14,7 @@ use OGame\Models\Resources;
 use OGame\Models\User;
 use OGame\Services\CharacterClassService;
 use OGame\Services\ObjectService;
+use OGame\Services\RaidWavePlannerService;
 use OGame\ViewModels\UnitViewModel;
 
 class EspionageReport extends GameMessage
@@ -302,6 +303,55 @@ class EspionageReport extends GameMessage
                 ->where('expires_at', '>', Date::now())
                 ->exists();
 
+        $galaxy = (int)$espionageReportModel->planet_galaxy;
+        $system = (int)$espionageReportModel->planet_system;
+        $position = (int)$espionageReportModel->planet_position;
+        $planetType = (int)$espionageReportModel->planet_type;
+        $hasValidCoords = $galaxy > 0 && $system > 0 && $position > 0;
+        $coordsString = $hasValidCoords ? ($galaxy . ':' . $system . ':' . $position) : '';
+
+        $raidScUrl = null;
+        $raidLcUrl = null;
+        $wavePlan = null;
+        if ($hasValidCoords && $lootTotal > 0) {
+            $raidScUrl = route('fleet.index', [
+                'galaxy' => $galaxy,
+                'system' => $system,
+                'position' => $position,
+                'type' => $planetType,
+                'mission' => 1,
+                'am202' => max(1, $smallCargosNeeded),
+            ]);
+            $raidLcUrl = route('fleet.index', [
+                'galaxy' => $galaxy,
+                'system' => $system,
+                'position' => $position,
+                'type' => $planetType,
+                'mission' => 1,
+                'am203' => max(1, $largeCargosNeeded),
+            ]);
+
+            $wavePlan = app(RaidWavePlannerService::class)->buildPlan(
+                (int)floor(max(0, $resources->metal->get())),
+                (int)floor(max(0, $resources->crystal->get())),
+                (int)floor(max(0, $resources->deuterium->get())),
+                $lootPercentage,
+                max(1, (int)$smallCargoCap),
+                max(1, (int)$largeCargoCap),
+                RaidWavePlannerService::DEFAULT_WAVES,
+                [
+                    'galaxy' => $galaxy,
+                    'system' => $system,
+                    'position' => $position,
+                    'planet_type' => $planetType,
+                ]
+            );
+        }
+
+        $intelUrl = $hasValidCoords
+            ? route('intel.index', ['search' => $coordsString])
+            : route('intel.index');
+
         return [
             'subject' => $this->getSubject(),
             'from' => $this->getFrom(),
@@ -327,15 +377,20 @@ class EspionageReport extends GameMessage
             'buildings' => $buildings,
             'research' => $research,
             'counter_espionage_chance' => $espionageReportModel->counter_espionage_chance ?? 0,
-            'galaxy' => $espionageReportModel->planet_galaxy,
-            'system' => $espionageReportModel->planet_system,
-            'position' => $espionageReportModel->planet_position,
-            'planet_type' => $espionageReportModel->planet_type,
+            'galaxy' => $galaxy,
+            'system' => $system,
+            'position' => $position,
+            'planet_type' => $planetType,
+            'coords_string' => $coordsString,
             'report_id' => $espionageReportModel->id,
             'can_share_alliance' => $canShareAlliance,
             'is_shared_alliance' => $isSharedAlliance,
             'share_url' => $espionageReportModel->id ? URL::signedRoute('reports.shared.espionage', ['espionageReport' => $espionageReportModel->id]) : null,
             'simulate_url' => $espionageReportModel->id ? route('simulator.index', ['espionage_report' => $espionageReportModel->id]) : null,
+            'raid_sc_url' => $raidScUrl,
+            'raid_lc_url' => $raidLcUrl,
+            'intel_url' => $intelUrl,
+            'wave_plan' => $wavePlan,
         ];
     }
 }

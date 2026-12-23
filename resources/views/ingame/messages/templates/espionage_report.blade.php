@@ -63,19 +63,6 @@
     <span class="ctn ctn4 fright tooltipRight" title="{{ __('t_ingame.messages.spy_defense') }}: {{ $defense_value !== null ? \OGame\Facades\AppUtil::formatNumberLong($defense_value) : __('t_ingame.messages.spy_not_scanned') }}">{{ __('t_ingame.messages.spy_defense') }}: {{ $defense_value !== null ? \OGame\Facades\AppUtil::formatNumber($defense_value) : __('t_ingame.messages.spy_not_scanned') }}</span>
 </div>
 
-@if (!empty($simulate_url) || !empty($can_share_alliance))
-<div class="compacting" style="margin-top:4px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
-    @if (!empty($simulate_url))
-        <a href="{{ $simulate_url }}" class="txt_link">{{ __('t_ingame.simulator.simulate_report') }}</a>
-    @endif
-    @if (!empty($can_share_alliance) && !empty($report_id))
-        <a href="javascript:void(0);"
-           class="txt_link js-msg-share-alliance-intel {{ !empty($is_shared_alliance) ? 'is-shared' : '' }}"
-           data-report-id="{{ $report_id }}">
-            {{ !empty($is_shared_alliance) ? __('t_ingame.intel.msg_shared_alliance') : __('t_ingame.intel.msg_share_alliance') }}
-        </a>
-    @endif
-</div>
-@endif
+@include('ingame.messages.templates.partials.espionage_actions')
 
 <br>

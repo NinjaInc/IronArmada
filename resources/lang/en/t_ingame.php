@@ -655,6 +655,14 @@ return [
         'spy_defense'         => 'Defense',
         'spy_research'        => 'Research',
         'spy_building'        => 'Building',
+        'spy_raid_lc'         => 'Raid :count LC',
+        'spy_raid_sc'         => 'Raid :count SC',
+        'spy_raid_lc_title'   => 'Open Fleet Dispatch pre-filled with :count Large Cargos for Attack',
+        'spy_raid_sc_title'   => 'Open Fleet Dispatch pre-filled with :count Small Cargos for Attack',
+        'spy_open_intel'      => 'Open in Intel Board',
+        'spy_open_intel_title' => 'Open Target Intel Board filtered to [:coords]',
+        'spy_plan_waves'      => 'Plan Waves (:count waves · :pct% haul)',
+        'spy_waves_summary'   => 'Total :count-wave haul: :total (:pct%) — :lc LC or :sc SC',
 
         // Battle report (brief)
         'battle_attacker'    => 'Attacker',
