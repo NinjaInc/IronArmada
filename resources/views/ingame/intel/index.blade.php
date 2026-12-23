@@ -378,6 +378,64 @@
                                     <a href="{{ $resetUrl }}" class="btn_blue">{{ __('t_ingame.intel.reset_filters') }}</a>
                                 </div>
                             @else
+                                @if ($summary['visible_stale_targets'] > 0)
+                                    @php
+                                        $sweepBlockedReason = '';
+                                        if ($summary['free_slots'] === 0) {
+                                            $sweepBlockedReason = __('t_ingame.intel.sweep_no_slots');
+                                        } elseif ($summary['probes_available'] < $summary['probes_per_mission']) {
+                                            $sweepBlockedReason = __('t_ingame.intel.sweep_no_probes', ['needed' => $summary['probes_per_mission']]);
+                                        }
+                                    @endphp
+                                    <div id="iaIntelSweepBar" class="ia-intel-sweep-bar">
+                                        <div class="ia-intel-sweep-head">
+                                            <div class="ia-intel-sweep-info">
+                                                <span class="ia-intel-sweep-badge">{{ __('t_ingame.intel.sweep_label') }}</span>
+                                                <span id="iaIntelSweepMeta" class="ia-intel-sweep-meta">
+                                                    {{ __('t_ingame.intel.sweep_meta', [
+                                                        'stale' => $summary['visible_stale_targets'],
+                                                        'slots' => $summary['free_slots'],
+                                                        'probes' => number_format($summary['probes_available']),
+                                                        'per' => $summary['probes_per_mission'],
+                                                    ]) }}
+                                                </span>
+                                            </div>
+                                            <div class="ia-intel-sweep-controls">
+                                                <button type="button"
+                                                        id="iaIntelSweepStartBtn"
+                                                        class="ia-intel-sweep-start-btn"
+                                                        data-visible-stale="{{ (int)$summary['visible_stale_targets'] }}"
+                                                        data-free-slots="{{ (int)$summary['free_slots'] }}"
+                                                        data-sweepable="{{ (int)$summary['sweepable_stale_targets'] }}"
+                                                        @if ($summary['sweepable_stale_targets'] === 0) disabled @endif>
+                                                    {{ $summary['sweepable_stale_targets'] > 0
+                                                        ? __('t_ingame.intel.sweep_btn', ['count' => $summary['sweepable_stale_targets']])
+                                                        : __('t_ingame.intel.sweep_btn_empty') }}
+                                                </button>
+                                                <button type="button"
+                                                        id="iaIntelSweepStopBtn"
+                                                        class="ia-intel-sweep-stop-btn"
+                                                        hidden>
+                                                    {{ __('t_ingame.intel.sweep_stop_btn') }}
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div id="iaIntelSweepProgressWrap"
+                                             class="ia-intel-sweep-progress-wrap"
+                                             @if ($sweepBlockedReason === '') hidden @endif>
+                                            <progress id="iaIntelSweepProgress"
+                                                      class="ia-intel-sweep-progress"
+                                                      value="0"
+                                                      max="{{ max(1, (int)$summary['sweepable_stale_targets']) }}"
+                                                      aria-label="{{ __('t_ingame.intel.sweep_progress_aria') }}"
+                                                      hidden></progress>
+                                            <span id="iaIntelSweepStatus"
+                                                  class="ia-intel-sweep-status {{ $sweepBlockedReason !== '' ? 'is-warn' : '' }}"
+                                                  role="status"
+                                                  aria-live="polite">{{ $sweepBlockedReason }}</span>
+                                        </div>
+                                    </div>
+                                @endif
                                 <div class="ia-intel-table-wrap">
                                     <table class="ia-admin-table ia-intel-table">
                                         <thead>
@@ -736,6 +794,19 @@
                 saveProbes: @json(__('t_ingame.intel.save_probes_btn')),
                 savingProbes: @json(__('t_ingame.intel.saving_probes_btn')),
                 probesRangeError: @json(__('t_ingame.intel.probes_range_error', ['max' => \OGame\Services\EspionageIntelService::MAX_PROBE_COUNT])),
+                sweepBtn: @json(__('t_ingame.intel.sweep_btn')),
+                sweepBtnEmpty: @json(__('t_ingame.intel.sweep_btn_empty')),
+                sweepBtnRunning: @json(__('t_ingame.intel.sweep_btn_running')),
+                sweepStopBtn: @json(__('t_ingame.intel.sweep_stop_btn')),
+                sweepStoppingBtn: @json(__('t_ingame.intel.sweep_stopping_btn')),
+                sweepMeta: @json(__('t_ingame.intel.sweep_meta')),
+                sweepNoSlots: @json(__('t_ingame.intel.sweep_no_slots')),
+                sweepNoProbes: @json(__('t_ingame.intel.sweep_no_probes')),
+                sweepNoTargets: @json(__('t_ingame.intel.sweep_no_targets')),
+                sweepProgressSending: @json(__('t_ingame.intel.sweep_progress_sending')),
+                sweepDone: @json(__('t_ingame.intel.sweep_done')),
+                sweepStopped: @json(__('t_ingame.intel.sweep_stopped')),
+                sweepHaltedReason: @json(__('t_ingame.intel.sweep_halted_reason')),
             };
 
             const toastEl = document.getElementById('iaIntelToast');
@@ -746,12 +817,87 @@
             const probeInputEl = document.getElementById('iaIntelProbeCountInput');
             const saveProbesBtn = document.getElementById('iaIntelSaveProbesBtn');
             const probePresetBtns = document.querySelectorAll('.js-intel-probe-preset');
+            const sweepBarEl = document.getElementById('iaIntelSweepBar');
+            const sweepMetaEl = document.getElementById('iaIntelSweepMeta');
+            const sweepStartBtn = document.getElementById('iaIntelSweepStartBtn');
+            const sweepStopBtn = document.getElementById('iaIntelSweepStopBtn');
+            const sweepProgressWrap = document.getElementById('iaIntelSweepProgressWrap');
+            const sweepProgressEl = document.getElementById('iaIntelSweepProgress');
+            const sweepStatusEl = document.getElementById('iaIntelSweepStatus');
+
+            let sweepRunning = false;
+            let sweepStopRequested = false;
+            let sweepSleepCancel = null;
+
+            function interpolate(template, values) {
+                let out = String(template || '');
+                Object.keys(values).forEach(function (key) {
+                    out = out.split(':' + key).join(String(values[key]));
+                });
+                return out;
+            }
 
             function showToast(msg, ok) {
                 if (!toastEl) return;
                 toastEl.textContent = msg;
                 toastEl.className = 'ia-intel-toast ' + (ok ? 'is-ok' : 'is-err');
                 toastEl.style.display = 'block';
+            }
+
+            function getPendingStaleButtons() {
+                return Array.from(document.querySelectorAll('button.js-intel-respy.is-stale-target:not(.is-done):not(:disabled)'));
+            }
+
+            function setSweepStatus(message, tone, showProgressBar) {
+                if (!sweepProgressWrap || !sweepStatusEl) return;
+                sweepProgressWrap.hidden = !message && !showProgressBar;
+                if (sweepProgressEl) {
+                    sweepProgressEl.hidden = !showProgressBar;
+                }
+                sweepStatusEl.textContent = message || '';
+                sweepStatusEl.className = 'ia-intel-sweep-status' + (tone ? ' is-' + tone : '');
+            }
+
+            function refreshSweepUi(keepStatus) {
+                if (!sweepBarEl || !sweepStartBtn) return;
+                const pending = getPendingStaleButtons().length;
+                const freeSlots = Math.max(0, maxSlots - usedSlots);
+                const probeRuns = probesPerMission > 0 ? Math.floor(probesAvailable / probesPerMission) : 0;
+                const sweepable = Math.min(pending, freeSlots, probeRuns);
+
+                if (sweepMetaEl) {
+                    sweepMetaEl.textContent = interpolate(labels.sweepMeta, {
+                        stale: pending,
+                        slots: freeSlots,
+                        probes: probesAvailable.toLocaleString(),
+                        per: probesPerMission,
+                    });
+                }
+
+                sweepStartBtn.dataset.visibleStale = String(pending);
+                sweepStartBtn.dataset.freeSlots = String(freeSlots);
+                sweepStartBtn.dataset.sweepable = String(sweepable);
+
+                if (sweepRunning) {
+                    return;
+                }
+
+                sweepStartBtn.disabled = sweepable <= 0;
+                sweepStartBtn.textContent = sweepable > 0
+                    ? interpolate(labels.sweepBtn, { count: sweepable })
+                    : labels.sweepBtnEmpty;
+
+                if (!keepStatus) {
+                    if (pending === 0) {
+                        setSweepStatus(labels.sweepNoTargets, 'ok', false);
+                    } else if (freeSlots === 0) {
+                        setSweepStatus(labels.sweepNoSlots, 'warn', false);
+                    } else if (probesAvailable < probesPerMission) {
+                        setSweepStatus(interpolate(labels.sweepNoProbes, { needed: probesPerMission }), 'warn', false);
+                    } else {
+                        setSweepStatus('', '', false);
+                    }
+                }
             }
 
             function syncProbePresetState(count) {
@@ -761,9 +907,17 @@
                 });
             }
 
+            function setProbeControlsDisabled(disabled) {
+                if (saveProbesBtn) saveProbesBtn.disabled = disabled;
+                if (probeInputEl) probeInputEl.disabled = disabled;
+                probePresetBtns.forEach(function (btn) {
+                    btn.disabled = disabled;
+                });
+            }
+
             let savingProbePref = false;
             function saveProbeCount(rawValue) {
-                if (savingProbePref) return;
+                if (savingProbePref || sweepRunning) return;
                 const parsed = parseInt(String(rawValue), 10);
                 if (!Number.isFinite(parsed) || parsed < 1 || parsed > maxProbeCount) {
                     showToast(labels.probesRangeError, false);
@@ -800,6 +954,7 @@
                             if (probeInputEl) probeInputEl.value = String(probesPerMission);
                             if (probesPerScanEl) probesPerScanEl.textContent = String(probesPerMission);
                             syncProbePresetState(probesPerMission);
+                            refreshSweepUi(false);
                             showToast(data.message || labels.saveProbes, true);
                         } else {
                             showToast((data && data.message) ? data.message : labels.probesRangeError, false);
@@ -810,7 +965,7 @@
                     })
                     .finally(function () {
                         savingProbePref = false;
-                        if (saveProbesBtn) {
+                        if (saveProbesBtn && !sweepRunning) {
                             saveProbesBtn.disabled = false;
                             saveProbesBtn.textContent = labels.saveProbes;
                         }
@@ -837,61 +992,267 @@
                 });
             });
 
+            function isFatalSweepError(message) {
+                const lower = String(message || '').toLowerCase();
+                return lower.indexOf('slot') !== -1
+                    || lower.indexOf('no ships') !== -1
+                    || lower.indexOf('attack block') !== -1
+                    || lower.indexOf('deuterium') !== -1
+                    || lower.indexOf('fuel') !== -1;
+            }
+
+            function dispatchSpyButton(btn, options) {
+                const opts = options || {};
+                const coords = btn.dataset.coords || '';
+                if (btn.disabled || btn.classList.contains('is-done')) {
+                    return Promise.resolve({ ok: false, skippedAlready: true, message: '', shipsSent: 0, coords: coords, fatal: false });
+                }
+
+                const rowEl = btn.closest('tr');
+                btn.disabled = true;
+                btn.textContent = labels.sending;
+                if (opts.highlightRow && rowEl) {
+                    rowEl.classList.add('is-sweeping');
+                }
+
+                const body = new URLSearchParams({
+                    _token: csrfToken,
+                    mission: '6',
+                    galaxy: btn.dataset.galaxy || '1',
+                    system: btn.dataset.system || '1',
+                    position: btn.dataset.position || '1',
+                    type: btn.dataset.type || '1',
+                    shipCount: String(probesPerMission),
+                    speed: '10',
+                });
+
+                return fetch(spyUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json',
+                    },
+                    body: body.toString(),
+                })
+                    .then(function (res) { return res.json(); })
+                    .then(function (data) {
+                        if (data && data.newAjaxToken) {
+                            csrfToken = data.newAjaxToken;
+                        }
+                        const resp = data && data.response ? data.response : null;
+                        if (resp && resp.success) {
+                            const shipsSent = Math.max(1, parseInt(String(resp.shipsSent || probesPerMission), 10) || probesPerMission);
+                            btn.textContent = labels.sent;
+                            btn.classList.add('is-done');
+                            probesAvailable = Math.max(0, probesAvailable - shipsSent);
+                            usedSlots = Math.min(maxSlots, usedSlots + 1);
+                            if (probesEl) probesEl.textContent = probesAvailable.toLocaleString();
+                            if (slotsEl) slotsEl.textContent = usedSlots + '/' + maxSlots;
+                            if (!opts.quietToast) {
+                                showToast(labels.sentPrefix + ' [' + coords + ']: ' + (resp.message || labels.sent), true);
+                            }
+                            refreshSweepUi(opts.preserveSweepStatus || false);
+                            return { ok: true, message: resp.message || labels.sent, shipsSent: shipsSent, coords: coords, fatal: false };
+                        }
+
+                        const errMsg = (resp && resp.message) ? String(resp.message) : labels.networkError;
+                        btn.disabled = false;
+                        btn.textContent = labels.retry;
+                        if (!opts.quietToast) {
+                            showToast('[' + coords + '] ' + errMsg, false);
+                        }
+                        return { ok: false, message: errMsg, shipsSent: 0, coords: coords, fatal: isFatalSweepError(errMsg) };
+                    })
+                    .catch(function () {
+                        btn.disabled = false;
+                        btn.textContent = labels.retry;
+                        if (!opts.quietToast) {
+                            showToast('[' + coords + '] ' + labels.networkError, false);
+                        }
+                        return { ok: false, message: labels.networkError, shipsSent: 0, coords: coords, fatal: true };
+                    })
+                    .finally(function () {
+                        if (rowEl) {
+                            rowEl.classList.remove('is-sweeping');
+                        }
+                    });
+            }
+
             // 1-click Re-spy AJAX
             document.querySelectorAll('.js-intel-respy').forEach(function (btn) {
                 btn.addEventListener('click', function () {
-                    if (btn.disabled) return;
-                    const coords = btn.dataset.coords || '';
-                    btn.disabled = true;
-                    btn.textContent = labels.sending;
-
-                    const body = new URLSearchParams({
-                        _token: csrfToken,
-                        mission: '6',
-                        galaxy: btn.dataset.galaxy || '1',
-                        system: btn.dataset.system || '1',
-                        position: btn.dataset.position || '1',
-                        type: btn.dataset.type || '1',
-                        shipCount: String(probesPerMission),
-                        speed: '10',
-                    });
-
-                    fetch(spyUrl, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-                            'X-Requested-With': 'XMLHttpRequest',
-                            'Accept': 'application/json',
-                        },
-                        body: body.toString(),
-                    })
-                        .then(function (res) { return res.json(); })
-                        .then(function (data) {
-                            if (data && data.newAjaxToken) {
-                                csrfToken = data.newAjaxToken;
-                            }
-                            const resp = data && data.response ? data.response : null;
-                            if (resp && resp.success) {
-                                btn.textContent = labels.sent;
-                                btn.classList.add('is-done');
-                                probesAvailable = Math.max(0, probesAvailable - probesPerMission);
-                                usedSlots = Math.min(maxSlots, usedSlots + 1);
-                                if (probesEl) probesEl.textContent = probesAvailable.toLocaleString();
-                                if (slotsEl) slotsEl.textContent = usedSlots + '/' + maxSlots;
-                                showToast(labels.sentPrefix + ' [' + coords + ']: ' + (resp.message || labels.sent), true);
-                            } else {
-                                btn.disabled = false;
-                                btn.textContent = labels.retry;
-                                showToast('[' + coords + '] ' + (resp && resp.message ? resp.message : labels.networkError), false);
-                            }
-                        })
-                        .catch(function () {
-                            btn.disabled = false;
-                            btn.textContent = labels.retry;
-                            showToast('[' + coords + '] ' + labels.networkError, false);
-                        });
+                    if (sweepRunning) return;
+                    dispatchSpyButton(btn, { quietToast: false, highlightRow: false, preserveSweepStatus: false });
                 });
             });
+
+            // Sequential Batch Re-Spy Queue (Stale Sweep)
+            function sleepAbortable(ms) {
+                return new Promise(function (resolve) {
+                    const timer = setTimeout(function () {
+                        sweepSleepCancel = null;
+                        resolve();
+                    }, ms);
+                    sweepSleepCancel = function () {
+                        clearTimeout(timer);
+                        sweepSleepCancel = null;
+                        resolve();
+                    };
+                });
+            }
+
+            async function runStaleSweep() {
+                if (sweepRunning || !sweepStartBtn) return;
+
+                const candidates = getPendingStaleButtons();
+                const initialFreeSlots = Math.max(0, maxSlots - usedSlots);
+                const initialProbeRuns = probesPerMission > 0 ? Math.floor(probesAvailable / probesPerMission) : 0;
+                const plannedTotal = Math.min(candidates.length, initialFreeSlots, initialProbeRuns);
+
+                if (plannedTotal <= 0) {
+                    refreshSweepUi(false);
+                    if (candidates.length === 0) {
+                        showToast(labels.sweepNoTargets, true);
+                    } else if (initialFreeSlots === 0) {
+                        showToast(labels.sweepNoSlots, false);
+                    } else {
+                        showToast(interpolate(labels.sweepNoProbes, { needed: probesPerMission }), false);
+                    }
+                    return;
+                }
+
+                sweepRunning = true;
+                sweepStopRequested = false;
+                setProbeControlsDisabled(true);
+                sweepStartBtn.disabled = true;
+                sweepStartBtn.textContent = labels.sweepBtnRunning;
+                if (sweepStopBtn) {
+                    sweepStopBtn.hidden = false;
+                    sweepStopBtn.disabled = false;
+                    sweepStopBtn.textContent = labels.sweepStopBtn;
+                }
+                if (sweepProgressEl) {
+                    sweepProgressEl.max = plannedTotal;
+                    sweepProgressEl.value = 0;
+                }
+
+                let sent = 0;
+                let skipped = 0;
+                let haltReason = '';
+
+                try {
+                    for (let i = 0; i < candidates.length; i++) {
+                        if (sweepStopRequested) {
+                            break;
+                        }
+                        if (maxSlots - usedSlots <= 0) {
+                            haltReason = labels.sweepNoSlots;
+                            break;
+                        }
+                        if (probesAvailable < probesPerMission) {
+                            haltReason = interpolate(labels.sweepNoProbes, { needed: probesPerMission });
+                            break;
+                        }
+
+                        const btn = candidates[i];
+                        if (btn.disabled || btn.classList.contains('is-done')) {
+                            continue;
+                        }
+
+                        const stepIndex = Math.min(plannedTotal, sent + 1);
+                        const coords = btn.dataset.coords || '';
+                        setSweepStatus(
+                            interpolate(labels.sweepProgressSending, {
+                                current: stepIndex,
+                                total: plannedTotal,
+                                coords: coords,
+                                sent: sent,
+                                skipped: skipped,
+                            }),
+                            '',
+                            true
+                        );
+
+                        const result = await dispatchSpyButton(btn, {
+                            quietToast: true,
+                            highlightRow: true,
+                            preserveSweepStatus: true,
+                        });
+
+                        if (result.ok) {
+                            sent += 1;
+                            if (sweepProgressEl) {
+                                sweepProgressEl.value = Math.min(plannedTotal, sent);
+                            }
+                        } else if (!result.skippedAlready) {
+                            skipped += 1;
+                            if (result.fatal) {
+                                haltReason = result.message || labels.networkError;
+                                break;
+                            }
+                        }
+
+                        if (sent >= plannedTotal || maxSlots - usedSlots <= 0 || probesAvailable < probesPerMission) {
+                            break;
+                        }
+
+                        if (!sweepStopRequested && i + 1 < candidates.length) {
+                            await sleepAbortable(250);
+                        }
+                    }
+                } finally {
+                    sweepRunning = false;
+                    setProbeControlsDisabled(false);
+                    if (sweepStopBtn) {
+                        sweepStopBtn.hidden = true;
+                        sweepStopBtn.disabled = false;
+                        sweepStopBtn.textContent = labels.sweepStopBtn;
+                    }
+
+                    let finalMessage;
+                    let finalTone;
+                    if (sweepStopRequested) {
+                        finalMessage = interpolate(labels.sweepStopped, { sent: sent, skipped: skipped });
+                        finalTone = 'warn';
+                    } else if (haltReason) {
+                        finalMessage = interpolate(labels.sweepHaltedReason, {
+                            reason: haltReason,
+                            sent: sent,
+                            skipped: skipped,
+                        });
+                        finalTone = 'warn';
+                    } else {
+                        finalMessage = interpolate(labels.sweepDone, { sent: sent, skipped: skipped });
+                        finalTone = sent > 0 ? 'ok' : 'warn';
+                        if (sweepProgressEl) {
+                            sweepProgressEl.value = sweepProgressEl.max;
+                        }
+                    }
+
+                    setSweepStatus(finalMessage, finalTone, true);
+                    showToast(finalMessage, !haltReason && !sweepStopRequested && sent > 0);
+                    refreshSweepUi(true);
+                }
+            }
+
+            if (sweepStartBtn) {
+                sweepStartBtn.addEventListener('click', function () {
+                    runStaleSweep();
+                });
+            }
+
+            if (sweepStopBtn) {
+                sweepStopBtn.addEventListener('click', function () {
+                    if (!sweepRunning) return;
+                    sweepStopRequested = true;
+                    sweepStopBtn.disabled = true;
+                    sweepStopBtn.textContent = labels.sweepStoppingBtn;
+                    if (sweepSleepCancel) {
+                        sweepSleepCancel();
+                    }
+                });
+            }
 
             // Share-to-Alliance Drawer (Personal tab)
             const drawer = document.getElementById('iaIntelShareDrawer');

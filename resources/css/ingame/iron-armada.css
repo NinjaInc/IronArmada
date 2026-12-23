@@ -2794,5 +2794,131 @@ body#ingamepage #buttonz div.move-box:hover { background-color: var(--ia-amber-h
     box-shadow: 0 0 0 1px rgba(245, 185, 66, .25);
 }
 
-
-
+/* ===== Intel Batch Re-Spy Queue (Stale Sweep) ===== */
+.ia-intel-sweep-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 10px;
+    padding: 7px 10px;
+    background: linear-gradient(90deg, rgba(196, 122, 24, .14), rgba(14, 24, 38, .92));
+    border: 1px solid rgba(245, 185, 66, .48);
+    border-radius: 3px;
+    font-size: 11px;
+    color: var(--ia-ink2);
+}
+.ia-intel-sweep-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.ia-intel-sweep-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+}
+.ia-intel-sweep-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    background: rgba(209, 133, 51, .28);
+    border: 1px solid rgba(245, 185, 66, .75);
+    color: #ffe29e;
+}
+.ia-intel-sweep-meta {
+    font-size: 11px;
+    color: var(--ia-ink2);
+    font-variant-numeric: tabular-nums;
+}
+.ia-intel-sweep-controls {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.ia-intel-sweep-start-btn {
+    padding: 4px 10px;
+    border-radius: 2px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    background: rgba(209, 133, 51, .34);
+    border: 1px solid rgba(245, 185, 66, .85);
+    color: #fff2cc;
+}
+.ia-intel-sweep-start-btn:hover:not(:disabled) {
+    background: rgba(209, 133, 51, .52);
+    color: #fff;
+}
+.ia-intel-sweep-start-btn:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+.ia-intel-sweep-stop-btn {
+    padding: 4px 9px;
+    border-radius: 2px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    background: rgba(186, 44, 44, .32);
+    border: 1px solid rgba(240, 102, 102, .8);
+    color: #ffd0d0;
+}
+.ia-intel-sweep-stop-btn:hover:not(:disabled) {
+    background: rgba(186, 44, 44, .52);
+    color: #fff;
+}
+.ia-intel-sweep-stop-btn:disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}
+.ia-intel-sweep-progress-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.ia-intel-sweep-progress {
+    appearance: none;
+    border: 0 solid;
+    overflow: clip;
+    width: 100%;
+    height: 7px;
+    border-radius: 1e5px;
+    background: rgba(8, 14, 22, .85);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, .45);
+}
+.ia-intel-sweep-progress::-webkit-progress-bar {
+    background: transparent;
+}
+.ia-intel-sweep-progress::-webkit-progress-value {
+    background: linear-gradient(90deg, #d18533, #f5b942);
+    border-radius: 1e5px;
+    transition: inline-size .2s ease;
+}
+.ia-intel-sweep-progress::-moz-progress-bar {
+    background: linear-gradient(90deg, #d18533, #f5b942);
+    border-radius: 1e5px;
+    transition: inline-size .2s ease;
+}
+.ia-intel-sweep-status {
+    font-size: 10px;
+    color: var(--ia-steel-hi);
+    font-variant-numeric: tabular-nums;
+}
+.ia-intel-sweep-status.is-warn {
+    color: #ffd98a;
+}
+.ia-intel-sweep-status.is-ok {
+    color: #9ae6b4;
+}
+.ia-intel-table tbody tr.is-sweeping {
+    outline: 1px solid rgba(245, 185, 66, .85);
+    background: rgba(209, 133, 51, .2) !important;
+}

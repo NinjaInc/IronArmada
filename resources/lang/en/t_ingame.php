@@ -2563,5 +2563,22 @@ return [
         'stale_preset_btn'          => 'Stale Targets (>24h): :count',
         'stale_badge'               => 'STALE',
         'stale_badge_title'         => 'Scan is over 24 hours old — click Re-spy to refresh',
+
+        // Batch Re-Spy Queue (Stale Sweep)
+        'sweep_label'               => 'Stale Sweep',
+        'sweep_btn'                 => 'Re-spy Stale (up to :count)',
+        'sweep_btn_empty'           => 'Re-spy Stale (up to free slots)',
+        'sweep_btn_running'         => 'Sweeping Stale...',
+        'sweep_stop_btn'            => 'Stop Sweep',
+        'sweep_stopping_btn'        => 'Stopping...',
+        'sweep_meta'                => ':stale stale visible · :slots free slots · :probes probes (:per/scan)',
+        'sweep_no_slots'            => 'No free fleet slots available for stale sweep.',
+        'sweep_no_probes'           => 'Not enough espionage probes (:needed per scan) for stale sweep.',
+        'sweep_no_targets'          => 'All visible stale targets have already been re-spied.',
+        'sweep_progress_sending'    => 'Sweeping :current/:total — [:coords] (:sent sent, :skipped skipped)',
+        'sweep_done'                => 'Stale sweep complete: :sent sent, :skipped skipped.',
+        'sweep_stopped'             => 'Stale sweep stopped: :sent sent, :skipped skipped.',
+        'sweep_halted_reason'       => 'Stale sweep halted (:reason): :sent sent, :skipped skipped.',
+        'sweep_progress_aria'       => 'Stale sweep dispatch progress',
     ],
 ];

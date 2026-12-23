@@ -717,12 +717,21 @@ class EspionageIntelService
         );
 
         $filteredLootTotal = 0;
+        $visibleStaleCount = 0;
         foreach ($filtered as $row) {
             $filteredLootTotal += (int)$row['loot_total'];
+            if (!empty($row['is_stale'])) {
+                $visibleStaleCount++;
+            }
         }
 
         $probesAvailable = $currentPlanet->getObjectAmount('espionage_probe');
         $probesPerMission = max(1, $player->getEspionageProbesAmount() ?? 1);
+        $usedSlots = $player->getFleetSlotsInUse();
+        $maxSlots = $player->getFleetSlotsMax();
+        $freeSlots = max(0, $maxSlots - $usedSlots);
+        $probeSupportedRuns = intdiv(max(0, $probesAvailable), $probesPerMission);
+        $sweepableStaleTargets = min($visibleStaleCount, $freeSlots, $probeSupportedRuns);
         $currentCoords = $currentPlanet->getPlanetCoordinates();
 
         $filteredTargetAlliance = null;
@@ -753,10 +762,13 @@ class EspionageIntelService
                 'undefended_targets' => $undefendedCount,
                 'cold_targets' => $coldCount,
                 'stale_targets' => $staleCount,
+                'visible_stale_targets' => $visibleStaleCount,
                 'probes_available' => $probesAvailable,
                 'probes_per_mission' => $probesPerMission,
-                'used_slots' => $player->getFleetSlotsInUse(),
-                'max_slots' => $player->getFleetSlotsMax(),
+                'used_slots' => $usedSlots,
+                'max_slots' => $maxSlots,
+                'free_slots' => $freeSlots,
+                'sweepable_stale_targets' => $sweepableStaleTargets,
                 'loot_percentage' => $lootPercentage,
                 'small_cargo_cap' => $smallCargoCap,
                 'large_cargo_cap' => $largeCargoCap,

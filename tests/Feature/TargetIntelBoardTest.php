@@ -11,6 +11,7 @@ use OGame\Models\AllianceSharedIntel;
 use OGame\Models\Enums\PlanetType;
 use OGame\Models\EspionageReport;
 use OGame\Models\Message;
+use OGame\Models\Resources;
 use OGame\Models\User;
 use OGame\Services\AllianceDiplomacyService;
 use OGame\Services\AllianceService;
@@ -652,6 +653,160 @@ class TargetIntelBoardTest extends IsolatedAccountTestCase
         $stalePage->assertSee('ia-intel-stale-preset-btn is-active', false);
         $stalePage->assertSee('data-report-row="' . $staleReport->id . '"', false);
         $stalePage->assertDontSee('data-report-row="' . $freshReport->id . '"', false);
+    }
+
+    public function testStaleSweepActionBarCapacityAndSequentialMiniFleetDispatch(): void
+    {
+        $viewer = User::findOrFail($this->currentUserId);
+
+        // Create 3 stale targets (>24h) + 1 fresh target (2h)
+        $staleTargets = [];
+        for ($i = 0; $i < 3; $i++) {
+            $planet = $this->createForeignPlanet();
+            $coords = $planet->getPlanetCoordinates();
+            $targetUser = $this->planetUser($planet);
+            $this->createOwnedEspionageReport(
+                ownerUserId: $viewer->id,
+                targetUserId: $targetUser->id,
+                galaxy: $coords->galaxy,
+                system: $coords->system,
+                position: $coords->position,
+                planetType: PlanetType::Planet->value,
+                resources: ['metal' => 100000 * ($i + 1), 'crystal' => 0, 'deuterium' => 0],
+                ships: [],
+                defense: [],
+                activityMinutes: 80,
+                ageMinutes: 1600 + ($i * 120),
+            );
+            $staleTargets[] = [
+                'coords' => $coords,
+                'username' => $targetUser->username,
+            ];
+        }
+
+        $freshPlanet = $this->createForeignPlanet();
+        $freshCoords = $freshPlanet->getPlanetCoordinates();
+        $this->createOwnedEspionageReport(
+            ownerUserId: $viewer->id,
+            targetUserId: $this->planetUser($freshPlanet)->id,
+            galaxy: $freshCoords->galaxy,
+            system: $freshCoords->system,
+            position: $freshCoords->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 500000, 'crystal' => 0, 'deuterium' => 0],
+            ships: [],
+            defense: [],
+            activityMinutes: 70,
+            ageMinutes: 120,
+        );
+
+        // 1. With 0 probes on current planet: sweep bar renders disabled with insufficient-probes warning
+        $this->switchActingUser($viewer->id);
+        $intelService = resolve(EspionageIntelService::class);
+        $zeroProbeBoard = $intelService->getTargetIntelBoard(
+            resolve(PlayerServiceFactory::class)->make($viewer->id)
+        );
+        $this->assertSame(3, $zeroProbeBoard['summary']['visible_stale_targets']);
+        $this->assertSame(0, $zeroProbeBoard['summary']['sweepable_stale_targets']);
+
+        $zeroProbePage = $this->get(route('intel.index'));
+        $zeroProbePage->assertStatus(200);
+        $zeroProbePage->assertSee('id="iaIntelSweepBar"', false);
+        $zeroProbePage->assertSee('id="iaIntelSweepStartBtn"', false);
+        $zeroProbePage->assertSee('data-sweepable="0"', false);
+        $zeroProbePage->assertSee('disabled', false);
+        $zeroProbePage->assertSee('id="iaIntelSweepStopBtn"', false);
+        $zeroProbePage->assertSee('<progress id="iaIntelSweepProgress"', false);
+        $zeroProbePage->assertSee(__('t_ingame.intel.sweep_no_probes', ['needed' => 1]), false);
+
+        // 2. Filtering out all stale targets (max_age_hours=6) hides the Stale Sweep bar completely
+        $freshOnlyPage = $this->get(route('intel.index', ['max_age_hours' => 6]));
+        $freshOnlyPage->assertStatus(200);
+        $freshOnlyPage->assertDontSee('id="iaIntelSweepBar"', false);
+
+        // 3. Equip 5 probes, Computer Tech 2 (3 fleet slots), and 2 probes/scan -> 2 sweepable runs out of 3 stale visible
+        $this->planetAddUnit('espionage_probe', 5);
+        $this->planetAddResources(new Resources(0, 0, 50000, 0));
+        $this->playerSetResearchLevel('computer_technology', 2);
+        $this->postJson(route('intel.probes'), ['espionage_probes_amount' => 2])->assertStatus(200);
+
+        $this->switchActingUser($viewer->id);
+        $readyBoard = $intelService->getTargetIntelBoard(
+            resolve(PlayerServiceFactory::class)->make($viewer->id)
+        );
+        $this->assertSame(3, $readyBoard['summary']['stale_targets']);
+        $this->assertSame(3, $readyBoard['summary']['visible_stale_targets']);
+        $this->assertSame(3, $readyBoard['summary']['free_slots']);
+        $this->assertSame(2, $readyBoard['summary']['sweepable_stale_targets']);
+
+        // Searching for a single stale target narrows visible_stale_targets & sweepable_stale_targets to 1
+        $narrowBoard = $intelService->getTargetIntelBoard(
+            resolve(PlayerServiceFactory::class)->make($viewer->id),
+            'loot',
+            'desc',
+            ['search' => $staleTargets[0]['username']]
+        );
+        $this->assertSame(3, $narrowBoard['summary']['stale_targets']);
+        $this->assertSame(1, $narrowBoard['summary']['visible_stale_targets']);
+        $this->assertSame(1, $narrowBoard['summary']['sweepable_stale_targets']);
+
+        // Action bar renders enabled with exact sweepable count ("Re-spy Stale (up to 2)")
+        $readyPage = $this->get(route('intel.index'));
+        $readyPage->assertStatus(200);
+        $readyPage->assertSee('data-visible-stale="3"', false);
+        $readyPage->assertSee('data-free-slots="3"', false);
+        $readyPage->assertSee('data-sweepable="2"', false);
+        $readyPage->assertSee(__('t_ingame.intel.sweep_btn', ['count' => 2]), false);
+
+        // 4. Sequential quick-spy dispatches across the 3 stale targets respect probe & slot limits
+        $first = $this->postJson(route('fleet.dispatch.sendminifleet'), [
+            'mission' => 6,
+            'galaxy' => $staleTargets[0]['coords']->galaxy,
+            'system' => $staleTargets[0]['coords']->system,
+            'position' => $staleTargets[0]['coords']->position,
+            'type' => PlanetType::Planet->value,
+            'shipCount' => 2,
+            'speed' => 10,
+        ]);
+        $first->assertStatus(200);
+        $first->assertJsonPath('response.success', true);
+        $first->assertJsonPath('response.shipsSent', 2);
+
+        $second = $this->postJson(route('fleet.dispatch.sendminifleet'), [
+            'mission' => 6,
+            'galaxy' => $staleTargets[1]['coords']->galaxy,
+            'system' => $staleTargets[1]['coords']->system,
+            'position' => $staleTargets[1]['coords']->position,
+            'type' => PlanetType::Planet->value,
+            'shipCount' => 2,
+            'speed' => 10,
+        ]);
+        $second->assertStatus(200);
+        $second->assertJsonPath('response.success', true);
+        $second->assertJsonPath('response.shipsSent', 2);
+
+        // 3rd dispatch fails cleanly since only 1 probe remains (2 needed per scan)
+        $third = $this->postJson(route('fleet.dispatch.sendminifleet'), [
+            'mission' => 6,
+            'galaxy' => $staleTargets[2]['coords']->galaxy,
+            'system' => $staleTargets[2]['coords']->system,
+            'position' => $staleTargets[2]['coords']->position,
+            'type' => PlanetType::Planet->value,
+            'shipCount' => 2,
+            'speed' => 10,
+        ]);
+        $third->assertStatus(200);
+        $third->assertJsonPath('response.success', false);
+
+        // Re-fetching board reflects 2 used slots, 1 free slot, 1 probe remaining, 0 sweepable
+        $this->switchActingUser($viewer->id);
+        $afterSweepBoard = $intelService->getTargetIntelBoard(
+            resolve(PlayerServiceFactory::class)->make($viewer->id)
+        );
+        $this->assertSame(2, $afterSweepBoard['summary']['used_slots']);
+        $this->assertSame(1, $afterSweepBoard['summary']['free_slots']);
+        $this->assertSame(1, $afterSweepBoard['summary']['probes_available']);
+        $this->assertSame(0, $afterSweepBoard['summary']['sweepable_stale_targets']);
     }
 
     private function switchActingUser(int $userId): void
