@@ -99,6 +99,7 @@
 @endforeach
         </ul>
         <br class="clearfloat">
+        @include('ingame.messages.templates.partials.battle_actions')
         <!-- Loot -->
         <div class="resourcedisplay loot">
             <div class="section_title">

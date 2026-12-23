@@ -743,4 +743,179 @@ class MessagesTest extends MoonTestCase
         $this->assertStringNotContainsString('ia-msg-waves-details', $emptyBody);
         $this->assertStringNotContainsString('is-raid', $emptyBody);
     }
+
+    /**
+     * Battle Report cards and full overlays in /messages expose 1-click Dispatch Recyclers
+     * (mission=8, type=2, exact am209 count for remaining debris), inline AJAX Re-spy, and
+     * Open in Intel Board shortcuts while respecting own-planet and expedition edge cases.
+     */
+    public function testBattleReportCardAndFullOverlayRenderRecyclerRespyAndIntelShortcuts(): void
+    {
+        $messageService = resolve(MessageService::class);
+        $foreignPlanet = $this->createForeignPlanet();
+        $foreignPlayer = $foreignPlanet->getPlayer();
+        $viewer = $this->planetService->getPlayer();
+        if ($foreignPlayer === null || $viewer === null) {
+            $this->fail('Player not found.');
+        }
+
+        $targetCoords = $foreignPlanet->getPlanetCoordinates();
+        $targetCoordsStr = $targetCoords->asString();
+
+        // 1. Attacker battle report with 95,000 total debris (15,000 collected by Reapers -> 80,000 remaining -> 4 Recyclers at 20k cap)
+        $report = new BattleReport();
+        $report->planet_galaxy = $targetCoords->galaxy;
+        $report->planet_system = $targetCoords->system;
+        $report->planet_position = $targetCoords->position;
+        $report->planet_type = 1;
+        $report->planet_user_id = $foreignPlayer->getId();
+        $report->general = ['moon_existed' => false, 'moon_chance' => 1];
+        $report->attacker = [
+            'player_id' => $viewer->getId(),
+            'planet_id' => $this->planetService->getPlanetId(),
+            'resource_loss' => 10000,
+            'units' => ['battle_ship' => 20],
+        ];
+        $report->defender = [
+            'player_id' => $foreignPlayer->getId(),
+            'resource_loss' => 300000,
+            'units' => ['light_fighter' => 25],
+        ];
+        $report->loot = ['percentage' => 50, 'metal' => 10000, 'crystal' => 5000, 'deuterium' => 0];
+        $report->debris = [
+            'metal' => 65000,
+            'crystal' => 30000,
+            'deuterium' => 0,
+            'collected_metal' => 10000,
+            'collected_crystal' => 5000,
+            'collected_deuterium' => 0,
+        ];
+        $report->repaired_defenses = [];
+        $report->wreckage = [];
+        $report->rounds = [];
+        $report->save();
+
+        $messageModel = $messageService->sendBattleReportMessageToPlayer($viewer, $report->id);
+
+        $expectedRecycleUrl = route('fleet.index', [
+            'galaxy' => $targetCoords->galaxy,
+            'system' => $targetCoords->system,
+            'position' => $targetCoords->position,
+            'type' => 2,
+            'mission' => 8,
+            'am209' => 4,
+        ]);
+        $expectedIntelUrl = route('intel.index', ['search' => $targetCoordsStr]);
+
+        // Inline combat_reports subtab card renders Recycler, Re-spy, and Intel Board shortcuts
+        $tabResponse = $this->get(route('messages.ajax.gettabcontents', ['tab' => 'fleets', 'subtab' => 'combat_reports']));
+        $tabResponse->assertStatus(200);
+        $tabResponse->assertSee('ia-msg-battle-bar', false);
+        $tabResponse->assertSee(__('t_ingame.messages.battle_dispatch_recyclers', ['count' => '4']), false);
+        $tabResponse->assertSee($expectedRecycleUrl);
+        $tabResponse->assertSee('js-msg-quick-respy', false);
+        $tabResponse->assertSee('data-coords="' . $targetCoordsStr . '"', false);
+        $tabResponse->assertSee(__('t_ingame.messages.spy_open_intel'), false);
+        $tabResponse->assertSee($expectedIntelUrl);
+
+        // Full detail overlay endpoint also renders the exact same shortcuts
+        $fullResponse = $this->get(route('messages.ajax.getmessage', ['messageId' => $messageModel->id]));
+        $fullResponse->assertStatus(200);
+        $fullResponse->assertSee('ia-msg-battle-bar', false);
+        $fullResponse->assertSee($expectedRecycleUrl);
+        $fullResponse->assertSee('js-msg-quick-respy', false);
+        $fullResponse->assertSee($expectedIntelUrl);
+
+        // Following the Recycler dispatch URL on /fleet pre-selects exact am209=4
+        $this->moonService->addUnit('recycler', 10);
+        $fleetResponse = $this->get($expectedRecycleUrl);
+        $fleetResponse->assertStatus(200);
+        $fleetResponse->assertViewHas('shipsToSend', [
+            ['id' => 209, 'number' => 4],
+        ]);
+        $fleetResponse->assertSee('"id":209,"number":4', false);
+
+        // 2. Battle with 100% Reaper-collected debris (0 remaining) omits Dispatch Recyclers while keeping Re-spy & Intel
+        $collectedReport = new BattleReport();
+        $collectedReport->planet_galaxy = $targetCoords->galaxy;
+        $collectedReport->planet_system = $targetCoords->system;
+        $collectedReport->planet_position = $targetCoords->position;
+        $collectedReport->planet_type = 1;
+        $collectedReport->planet_user_id = $foreignPlayer->getId();
+        $collectedReport->general = ['moon_existed' => false, 'moon_chance' => 0];
+        $collectedReport->attacker = ['player_id' => $viewer->getId(), 'resource_loss' => 0, 'units' => ['reaper' => 5]];
+        $collectedReport->defender = ['player_id' => $foreignPlayer->getId(), 'resource_loss' => 20000, 'units' => []];
+        $collectedReport->loot = ['percentage' => 50, 'metal' => 0, 'crystal' => 0, 'deuterium' => 0];
+        $collectedReport->debris = [
+            'metal' => 10000,
+            'crystal' => 10000,
+            'deuterium' => 0,
+            'collected_metal' => 10000,
+            'collected_crystal' => 10000,
+            'collected_deuterium' => 0,
+        ];
+        $collectedReport->repaired_defenses = [];
+        $collectedReport->wreckage = [];
+        $collectedReport->rounds = [];
+        $collectedReport->save();
+
+        $collectedMsg = $messageService->sendBattleReportMessageToPlayer($viewer, $collectedReport->id);
+        $collectedBody = GameMessageFactory::createGameMessage($collectedMsg)->getBody();
+        $this->assertStringNotContainsString('is-recycle', $collectedBody);
+        $this->assertStringContainsString('js-msg-quick-respy', $collectedBody);
+        $this->assertStringContainsString(__('t_ingame.messages.spy_open_intel'), $collectedBody);
+
+        // 3. Defender viewing report on their OWN planet sees Dispatch Recyclers (1 Recycler) & attacker Intel link, NOT Re-spy
+        $ownCoords = $this->planetService->getPlanetCoordinates();
+        $defenseReport = new BattleReport();
+        $defenseReport->planet_galaxy = $ownCoords->galaxy;
+        $defenseReport->planet_system = $ownCoords->system;
+        $defenseReport->planet_position = $ownCoords->position;
+        $defenseReport->planet_type = 1;
+        $defenseReport->planet_user_id = $viewer->getId();
+        $defenseReport->general = ['moon_existed' => false, 'moon_chance' => 0];
+        $defenseReport->attacker = [
+            'player_id' => $foreignPlayer->getId(),
+            'planet_id' => $foreignPlanet->getPlanetId(),
+            'resource_loss' => 40000,
+            'units' => ['cruiser' => 5],
+        ];
+        $defenseReport->defender = ['player_id' => $viewer->getId(), 'resource_loss' => 0, 'units' => []];
+        $defenseReport->loot = ['percentage' => 50, 'metal' => 0, 'crystal' => 0, 'deuterium' => 0];
+        $defenseReport->debris = ['metal' => 12000, 'crystal' => 3000, 'deuterium' => 0];
+        $defenseReport->repaired_defenses = [];
+        $defenseReport->wreckage = [];
+        $defenseReport->rounds = [];
+        $defenseReport->save();
+
+        $defenseMsg = $messageService->sendBattleReportMessageToPlayer($viewer, $defenseReport->id);
+        $defenseBody = GameMessageFactory::createGameMessage($defenseMsg)->getBody();
+        $this->assertStringContainsString(__('t_ingame.messages.battle_dispatch_recyclers_one'), $defenseBody);
+        $this->assertStringContainsString('am209=1', $defenseBody);
+        $this->assertStringContainsString('type=2', $defenseBody);
+        $this->assertStringContainsString('mission=8', $defenseBody);
+        $this->assertStringNotContainsString('js-msg-quick-respy', $defenseBody);
+        $this->assertStringContainsString(e($expectedIntelUrl), $defenseBody);
+
+        // 4. Expedition battle at position 16 omits planet Re-spy, Recycler, and Intel shortcuts
+        $expReport = new BattleReport();
+        $expReport->planet_galaxy = $ownCoords->galaxy;
+        $expReport->planet_system = $ownCoords->system;
+        $expReport->planet_position = 16;
+        $expReport->planet_type = 1;
+        $expReport->planet_user_id = null;
+        $expReport->general = ['expedition_battle' => true, 'moon_existed' => false, 'moon_chance' => 0];
+        $expReport->attacker = ['player_id' => $viewer->getId(), 'resource_loss' => 10000, 'units' => ['light_fighter' => 10]];
+        $expReport->defender = ['player_id' => -1, 'resource_loss' => 10000, 'units' => []];
+        $expReport->loot = ['percentage' => 0, 'metal' => 0, 'crystal' => 0, 'deuterium' => 0];
+        $expReport->debris = ['metal' => 30000, 'crystal' => 10000, 'deuterium' => 0];
+        $expReport->repaired_defenses = [];
+        $expReport->wreckage = [];
+        $expReport->rounds = [];
+        $expReport->save();
+
+        $expMsg = $messageService->sendBattleReportMessageToPlayer($viewer, $expReport->id);
+        $expBody = GameMessageFactory::createGameMessage($expMsg)->getBody();
+        $this->assertStringNotContainsString('ia-msg-battle-bar', $expBody);
+    }
 }

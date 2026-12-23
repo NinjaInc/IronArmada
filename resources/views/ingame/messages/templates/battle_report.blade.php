@@ -24,3 +24,5 @@
 @endif
         </div>
     </div>
+
+@include('ingame.messages.templates.partials.battle_actions')

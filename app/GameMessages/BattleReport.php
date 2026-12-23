@@ -4,6 +4,7 @@ namespace OGame\GameMessages;
 
 use Illuminate\Support\Facades\URL;
 use OGame\Facades\AppUtil;
+use OGame\GameConstants\UniverseConstants;
 use OGame\GameMessages\Abstracts\GameMessage;
 use OGame\GameMissions\BattleEngine\Models\BattleResultRound;
 use OGame\GameObjects\Models\Units\UnitCollection;
@@ -414,7 +415,46 @@ class BattleReport extends GameMessage
 
         // Determine if the message recipient is the attacker or the defender.
         // This is used to show only the relevant wreckage section to each player.
-        $viewerIsAttacker = (int)$this->message->user_id === (int)($battleReportModel->attacker['player_id'] ?? 0);
+        $viewerUserId = (int)$this->message->user_id;
+        $viewerIsAttacker = $viewerUserId === (int)($battleReportModel->attacker['player_id'] ?? 0);
+
+        $defenderPlanetType = $battleReportModel->planet_type ?: PlanetType::Planet->value;
+        $isExpeditionBattle = !empty($battleReportModel->general['expedition_battle'])
+            || $defenderPlanetPos === UniverseConstants::EXPEDITION_POSITION;
+        $hasValidBattleCoords = $defenderPlanetGalaxy > 0
+            && $defenderPlanetSystem > 0
+            && $defenderPlanetPos > 0
+            && !$isExpeditionBattle;
+        $isOwnTargetPlanet = $viewerUserId > 0
+            && $battleReportModel->planet_user_id !== null
+            && (int)$battleReportModel->planet_user_id === $viewerUserId;
+
+        $remainingDebrisSum = max(0, (int)floor($remainingDebrisResources->sum()));
+        $recycleRecyclersNeeded = ($hasValidBattleCoords && $remainingDebrisSum > 0 && $remainingDebrisRecyclersNeeded > 0)
+            ? max(1, (int)$remainingDebrisRecyclersNeeded)
+            : 0;
+        $recycleDispatchUrl = $recycleRecyclersNeeded > 0
+            ? route('fleet.index', [
+                'galaxy' => $defenderPlanetGalaxy,
+                'system' => $defenderPlanetSystem,
+                'position' => $defenderPlanetPos,
+                'type' => PlanetType::DebrisField->value,
+                'mission' => 8,
+                'am209' => $recycleRecyclersNeeded,
+            ])
+            : null;
+
+        $canRespyTarget = $hasValidBattleCoords && $planet !== null && !$isOwnTargetPlanet;
+
+        $intelSearchCoords = null;
+        $intelUrl = null;
+        if ($hasValidBattleCoords && !$isOwnTargetPlanet) {
+            $intelSearchCoords = $defenderPlanetCoords;
+            $intelUrl = route('intel.index', ['search' => $defenderPlanetCoords]);
+        } elseif ($isOwnTargetPlanet && !$isExpeditionBattle && $attackerPlayerId > 0 && $attacker_planet_coords !== '') {
+            $intelSearchCoords = $attacker_planet_coords;
+            $intelUrl = route('intel.index', ['search' => $attacker_planet_coords]);
+        }
 
         return [
             'subject' => $this->getSubject(),
@@ -435,9 +475,14 @@ class BattleReport extends GameMessage
             'defender_planet_galaxy' => $defenderPlanetGalaxy,
             'defender_planet_system' => $defenderPlanetSystem,
             'defender_planet_position' => $defenderPlanetPos,
-            'defender_planet_type' => $battleReportModel->planet_type ?: 1,
+            'defender_planet_type' => $defenderPlanetType,
             'defender_planet_link' => route('galaxy.index', ['galaxy' => $defenderPlanetGalaxy, 'system' => $defenderPlanetSystem, 'position' => $defenderPlanetPos]),
             'share_url' => $battleReportModel->id ? URL::signedRoute('reports.shared.battle', ['battleReport' => $battleReportModel->id]) : null,
+            'recycle_dispatch_url' => $recycleDispatchUrl,
+            'recycle_recyclers_needed' => $recycleRecyclersNeeded,
+            'can_respy_target' => $canRespyTarget,
+            'intel_url' => $intelUrl,
+            'intel_search_coords' => $intelSearchCoords,
             'attacker_losses' => AppUtil::formatNumberLong($attackerLosses),
             'defender_losses' => AppUtil::formatNumberLong($defenderLosses),
             'loot' => AppUtil::formatNumberShort($lootResources->sum()),

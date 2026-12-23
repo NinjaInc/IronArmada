@@ -3247,4 +3247,61 @@ body#ingamepage #buttonz div.move-box:hover { background-color: var(--ia-amber-h
     color: #ffb3a7;
 }
 
+/* ===== Messages Battle Report Action Shortcuts ===== */
+.ia-msg-battle-bar {
+    margin: 7px 0 6px;
+    padding: 6px 8px;
+    background: rgba(11, 18, 28, .86);
+    border: 1px solid var(--ia-seam);
+    border-radius: 3px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.ia-msg-act-btn.is-recycle {
+    background: rgba(44, 132, 186, .24);
+    border-color: rgba(102, 188, 240, .68);
+    color: #a6dcff !important;
+}
+.ia-msg-act-btn.is-recycle:hover {
+    background: rgba(44, 132, 186, .42);
+    border-color: #bce4ff;
+    color: #fff !important;
+}
+button.ia-msg-act-btn {
+    cursor: pointer;
+    font-family: inherit;
+}
+.ia-msg-act-btn.is-spy {
+    background: rgba(94, 72, 178, .26);
+    border-color: rgba(154, 132, 238, .64);
+    color: #dcd0ff !important;
+}
+.ia-msg-act-btn.is-spy:hover:not(:disabled) {
+    background: rgba(94, 72, 178, .44);
+    border-color: #c9b8ff;
+    color: #fff !important;
+}
+.ia-msg-act-btn.is-spy.is-done,
+.ia-msg-act-btn.is-spy:disabled {
+    opacity: .75;
+    cursor: default;
+}
+.ia-msg-act-btn.is-spy.is-done {
+    background: rgba(52, 148, 104, .28);
+    border-color: rgba(94, 206, 152, .65);
+    color: #b8f2d4 !important;
+}
+.ia-msg-battle-status {
+    font-size: 10px;
+    color: var(--ia-steel-hi);
+}
+.ia-msg-battle-status.is-ok {
+    color: #9ae6b4;
+}
+.ia-msg-battle-status.is-err {
+    color: #ffb3a7;
+}
+
+
 

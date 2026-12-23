@@ -467,9 +467,15 @@
                 requestsReady();
 
                 var intelShareUrl = @json(route('intel.share'));
+                var msgSpyUrl = @json(route('fleet.dispatch.sendminifleet'));
                 var intelCsrf = @json(csrf_token());
                 var intelLabelShared = @json(__('t_ingame.intel.msg_shared_alliance'));
                 var intelLabelSharing = @json(__('t_ingame.intel.sharing_btn'));
+                var msgSpySending = @json(__('t_ingame.intel.respy_sending'));
+                var msgSpySent = @json(__('t_ingame.intel.respy_sent'));
+                var msgSpyRetry = @json(__('t_ingame.messages.battle_respy'));
+                var msgSpyError = @json(__('t_ingame.intel.respy_error'));
+                var msgSpySentPrefix = @json(__('t_ingame.intel.respy_toast_sent'));
 
                 $(document).on('click', '.js-msg-share-alliance-intel', function (e) {
                     e.preventDefault();
@@ -507,6 +513,62 @@
                         $link.text(originalText);
                     }).always(function () {
                         $link.data('busy', false);
+                    });
+                });
+
+                $(document).on('click', '.js-msg-quick-respy', function (e) {
+                    e.preventDefault();
+                    var $btn = $(this);
+                    if ($btn.prop('disabled') || $btn.data('busy')) {
+                        return;
+                    }
+                    var coords = $btn.data('coords') || '';
+                    var $status = $btn.closest('.ia-msg-battle-bar').find('.js-msg-battle-status');
+                    $btn.data('busy', true).prop('disabled', true).text(msgSpySending);
+
+                    $.ajax({
+                        url: msgSpyUrl,
+                        method: 'POST',
+                        dataType: 'json',
+                        data: {
+                            _token: intelCsrf,
+                            mission: 6,
+                            galaxy: $btn.data('galaxy') || 1,
+                            system: $btn.data('system') || 1,
+                            position: $btn.data('position') || 1,
+                            type: $btn.data('type') || 1,
+                            shipCount: 1,
+                            speed: 10
+                        }
+                    }).done(function (data) {
+                        if (data && data.newAjaxToken) {
+                            intelCsrf = data.newAjaxToken;
+                        }
+                        var resp = data && data.response ? data.response : null;
+                        if (resp && resp.success) {
+                            $btn.addClass('is-done').text(msgSpySent);
+                            if ($status.length) {
+                                $status.removeClass('is-err').addClass('is-ok')
+                                    .text(msgSpySentPrefix + ' [' + coords + ']: ' + (resp.message || msgSpySent))
+                                    .prop('hidden', false);
+                            }
+                        } else {
+                            $btn.prop('disabled', false).text(msgSpyRetry);
+                            if ($status.length) {
+                                $status.removeClass('is-ok').addClass('is-err')
+                                    .text('[' + coords + '] ' + (resp && resp.message ? resp.message : msgSpyError))
+                                    .prop('hidden', false);
+                            }
+                        }
+                    }).fail(function () {
+                        $btn.prop('disabled', false).text(msgSpyRetry);
+                        if ($status.length) {
+                            $status.removeClass('is-ok').addClass('is-err')
+                                .text('[' + coords + '] ' + msgSpyError)
+                                .prop('hidden', false);
+                        }
+                    }).always(function () {
+                        $btn.data('busy', false);
                     });
                 });
             })(jQuery);
