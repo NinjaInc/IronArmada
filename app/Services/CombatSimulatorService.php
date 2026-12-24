@@ -431,9 +431,12 @@ class CombatSimulatorService
             ])
             : null;
 
+        $launchDispatchUrl = $this->buildLaunchDispatchUrl($attackerCollection, $targetCoords);
+
         return [
             'iterations' => $iterations,
             'engine' => $usePhpEngine ? 'php' : 'rust',
+            'launch_dispatch_url' => $launchDispatchUrl,
             'outcomes' => [
                 'attacker_wins' => $attackerWins,
                 'defender_wins' => $defenderWins,
@@ -482,6 +485,36 @@ class CombatSimulatorService
             'defender_breakdown' => $defenderBreakdown,
             'sample_rounds' => $sampleRounds,
         ];
+    }
+
+    /**
+     * Build a 1-click Fleet Dispatch URL pre-filled with all configured attacker ships
+     * (am{shipId}) and optional target coordinates + Attack mission.
+     *
+     * @param array{galaxy: int, system: int, position: int, planet_type: int}|null $targetCoords
+     */
+    public function buildLaunchDispatchUrl(UnitCollection $attackerUnits, array|null $targetCoords = null): string|null
+    {
+        if ($attackerUnits->getAmount() <= 0) {
+            return null;
+        }
+
+        $query = [];
+        if ($targetCoords !== null) {
+            $query['galaxy'] = $targetCoords['galaxy'];
+            $query['system'] = $targetCoords['system'];
+            $query['position'] = $targetCoords['position'];
+            $query['type'] = $targetCoords['planet_type'];
+            $query['mission'] = 1;
+        }
+
+        foreach ($attackerUnits->units as $entry) {
+            if ($entry->amount > 0) {
+                $query['am' . $entry->unitObject->id] = $entry->amount;
+            }
+        }
+
+        return route('fleet.index', $query);
     }
 
     private function clampInt(mixed $value, int $min, int $max): int

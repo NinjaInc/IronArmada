@@ -2097,6 +2097,11 @@ return [
         'preset_error_units'       => 'Add at least one attacking ship before saving a preset.',
         'preset_error_limit'       => 'Maximum of :max fleet presets reached. Delete one or overwrite an existing preset name.',
         'preset_error_not_found'   => 'Fleet preset not found.',
+        'dispatch_this_fleet'      => 'Dispatch This Fleet',
+        'dispatch_this_fleet_count' => 'Dispatch This Fleet (:count)',
+        'dispatch_this_fleet_title_coords' => 'Open Fleet Dispatch pre-filled with :count attacking ships targeting [:coords]',
+        'dispatch_this_fleet_title_ships_only' => 'Open Fleet Dispatch pre-filled with :count attacking ships (enter target coords to also pre-fill destination)',
+        'dispatch_this_fleet_empty' => 'Add at least one attacking ship to dispatch this fleet.',
     ],
 
     'events' => [

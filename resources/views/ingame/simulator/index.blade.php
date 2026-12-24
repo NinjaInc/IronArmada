@@ -21,7 +21,7 @@
                                     {{ __('t_ingame.simulator.loaded_from_spy') }}:
                                     <strong>{{ $prefill['target_label'] }}</strong>
                                 </span>
-                                <a class="btn_blue" href="{{ route('fleet.index', [
+                                <a id="iaSimPrefillLaunchBtn" class="btn_blue" href="{{ route('fleet.index', [
                                     'galaxy' => $prefill['galaxy'],
                                     'system' => $prefill['system'],
                                     'position' => $prefill['position'],
@@ -33,8 +33,10 @@
 
                         @php
                             $attackerShipTitles = [];
+                            $attackerShipIds = [];
                             foreach ($attacker_ships_catalog as $s) {
                                 $attackerShipTitles[$s['machine_name']] = $s['title'];
+                                $attackerShipIds[$s['machine_name']] = (int)$s['id'];
                             }
                             $stationedShipCount = (int)($current_planet_summary['total_ships'] ?? 0);
                         @endphp
@@ -65,6 +67,13 @@
                                     <option value="10">10</option>
                                 </select>
                                 <button type="button" id="iaSimRunBtn" class="btn_blue ia-sim-run-btn">{{ __('t_ingame.simulator.run_button') }}</button>
+                                <a id="iaSimDispatchFleetBtn"
+                                   href="#"
+                                   class="ia-sim-dispatch-btn is-disabled"
+                                   aria-disabled="true"
+                                   title="{{ __('t_ingame.simulator.dispatch_this_fleet_empty') }}">
+                                    {{ __('t_ingame.simulator.dispatch_this_fleet') }}
+                                </a>
                             </div>
                         </div>
 
@@ -226,6 +235,7 @@
                                                 <td style="text-align:right;">
                                                     <input type="number" min="0" max="500000" value="0"
                                                            data-sim-atk-ship="{{ $ship['machine_name'] }}"
+                                                           data-ship-id="{{ $ship['id'] }}"
                                                            class="textInput ia-sim-unit-input">
                                                 </td>
                                             </tr>
@@ -356,6 +366,11 @@
             'presetLoaded' => __('t_ingame.simulator.preset_loaded'),
             'presetErrorName' => __('t_ingame.simulator.preset_error_name'),
             'presetErrorUnits' => __('t_ingame.simulator.preset_error_units'),
+            'dispatchThisFleet' => __('t_ingame.simulator.dispatch_this_fleet'),
+            'dispatchThisFleetCount' => __('t_ingame.simulator.dispatch_this_fleet_count'),
+            'dispatchThisFleetTitleCoords' => __('t_ingame.simulator.dispatch_this_fleet_title_coords'),
+            'dispatchThisFleetTitleShipsOnly' => __('t_ingame.simulator.dispatch_this_fleet_title_ships_only'),
+            'dispatchThisFleetEmpty' => __('t_ingame.simulator.dispatch_this_fleet_empty'),
         ];
     @endphp
 
@@ -364,6 +379,7 @@
             const planetShips = @json($attacker_defaults['planet_ships']);
             const currentPlanetSummary = @json($current_planet_summary);
             const attackerShipTitles = @json($attackerShipTitles);
+            const attackerShipIds = @json($attackerShipIds);
             const runUrl = @json(route('simulator.run'));
             const presetSaveUrl = @json(route('simulator.presets.save'));
             const presetDeleteTemplate = @json(route('simulator.presets.delete', ['presetId' => '__PRESET_ID__']));
@@ -554,7 +570,7 @@
             ['sim_def_galaxy', 'sim_def_system', 'sim_def_position', 'sim_def_moon'].forEach(function (id) {
                 const el = document.getElementById(id);
                 if (el) {
-                    el.addEventListener('change', function () {
+                    const onCoordChange = function () {
                         if (currentWavePlan) {
                             renderWavePlan(currentWavePlan);
                         }
@@ -562,7 +578,10 @@
                         if (recycleSlot && lastSimResult && lastSimResult.debris) {
                             recycleSlot.innerHTML = renderRecycleActionHtml(lastSimResult.debris);
                         }
-                    });
+                        syncLaunchDispatchButtons();
+                    };
+                    el.addEventListener('change', onCoordChange);
+                    el.addEventListener('input', onCoordChange);
                 }
             });
 
@@ -576,6 +595,9 @@
             const presetCountEl = document.getElementById('iaSimPresetCount');
             const presetStatusEl = document.getElementById('iaSimPresetStatus');
             const runBtnEl = document.getElementById('iaSimRunBtn');
+            const dispatchFleetBtn = document.getElementById('iaSimDispatchFleetBtn');
+            const prefillLaunchBtn = document.getElementById('iaSimPrefillLaunchBtn');
+            const prefillLaunchBaseHref = prefillLaunchBtn ? prefillLaunchBtn.getAttribute('href') : null;
             const loadPlanetBtn = document.getElementById('iaSimLoadPlanetBtn');
             const loadPlanetRunBtn = document.getElementById('iaSimLoadPlanetRunBtn');
 
@@ -609,13 +631,106 @@
                 return units;
             }
 
+            function buildLaunchFleetUrl() {
+                const units = readAttackerUnits();
+                const keys = Object.keys(units);
+                let totalShips = 0;
+                const params = new URLSearchParams();
+                const coords = getManualTargetCoords();
+
+                if (coords) {
+                    params.set('galaxy', String(coords.galaxy));
+                    params.set('system', String(coords.system));
+                    params.set('position', String(coords.position));
+                    params.set('type', String(coords.type));
+                    params.set('mission', '1');
+                }
+
+                keys.forEach(function (machineName) {
+                    const shipId = attackerShipIds[machineName];
+                    const amount = units[machineName];
+                    if (shipId && amount > 0) {
+                        params.set('am' + shipId, String(amount));
+                        totalShips += amount;
+                    }
+                });
+
+                return {
+                    url: totalShips > 0 ? (fleetBaseUrl + '?' + params.toString()) : null,
+                    totalShips: totalShips,
+                    coords: coords,
+                };
+            }
+
+            function syncLaunchDispatchButtons() {
+                const info = buildLaunchFleetUrl();
+                const coordStr = info.coords
+                    ? (info.coords.galaxy + ':' + info.coords.system + ':' + info.coords.position)
+                    : '';
+
+                if (dispatchFleetBtn) {
+                    if (info.url && info.totalShips > 0) {
+                        dispatchFleetBtn.setAttribute('href', info.url);
+                        dispatchFleetBtn.classList.remove('is-disabled');
+                        dispatchFleetBtn.removeAttribute('aria-disabled');
+                        dispatchFleetBtn.textContent = interpolate(loca.dispatchThisFleetCount, {
+                            count: fmt(info.totalShips),
+                        });
+                        dispatchFleetBtn.title = info.coords
+                            ? interpolate(loca.dispatchThisFleetTitleCoords, {
+                                count: fmt(info.totalShips),
+                                coords: coordStr,
+                            })
+                            : interpolate(loca.dispatchThisFleetTitleShipsOnly, {
+                                count: fmt(info.totalShips),
+                            });
+                    } else {
+                        dispatchFleetBtn.setAttribute('href', '#');
+                        dispatchFleetBtn.classList.add('is-disabled');
+                        dispatchFleetBtn.setAttribute('aria-disabled', 'true');
+                        dispatchFleetBtn.textContent = loca.dispatchThisFleet;
+                        dispatchFleetBtn.title = loca.dispatchThisFleetEmpty;
+                    }
+                }
+
+                if (prefillLaunchBtn) {
+                    if (info.url && info.totalShips > 0) {
+                        prefillLaunchBtn.setAttribute('href', info.url);
+                    } else if (prefillLaunchBaseHref) {
+                        prefillLaunchBtn.setAttribute('href', prefillLaunchBaseHref);
+                    }
+                }
+
+                const outcomeDispatchBtn = document.getElementById('iaSimResultsDispatchBtn');
+                if (outcomeDispatchBtn && info.url && info.totalShips > 0) {
+                    outcomeDispatchBtn.setAttribute('href', info.url);
+                }
+            }
+
+            if (dispatchFleetBtn) {
+                dispatchFleetBtn.addEventListener('click', function (ev) {
+                    if (dispatchFleetBtn.classList.contains('is-disabled')) {
+                        ev.preventDefault();
+                        setPresetStatus(loca.dispatchThisFleetEmpty, false);
+                    }
+                });
+            }
+
+            document.querySelectorAll('[data-sim-atk-ship]').forEach(function (input) {
+                input.addEventListener('input', syncLaunchDispatchButtons);
+                input.addEventListener('change', syncLaunchDispatchButtons);
+            });
+
             function applyAttackerUnits(unitsMap) {
                 const map = unitsMap || {};
                 document.querySelectorAll('[data-sim-atk-ship]').forEach(function (input) {
                     const key = input.getAttribute('data-sim-atk-ship');
                     input.value = map[key] ? map[key] : 0;
                 });
+                syncLaunchDispatchButtons();
             }
+
+            syncLaunchDispatchButtons();
 
             function formatPresetTooltip(units) {
                 return Object.keys(units || {}).map(function (key) {
@@ -857,6 +972,7 @@
                 setPresetStatus('', true);
                 lastSimResult = null;
                 renderWavePlan(null);
+                syncLaunchDispatchButtons();
             });
 
             function runSimulation() {
@@ -943,12 +1059,21 @@
                 const wrap = document.getElementById('iaSimResults');
                 wrap.style.display = 'block';
 
+                const liveLaunch = buildLaunchFleetUrl();
+                const launchUrl = liveLaunch.url || r.launch_dispatch_url || null;
+                const launchHtml = launchUrl
+                    ? '<a id="iaSimResultsDispatchBtn" href="' + esc(launchUrl) + '" class="ia-sim-outcome-dispatch-btn">' +
+                        esc(loca.dispatchThisFleet) + ' &rarr;' +
+                      '</a>'
+                    : '';
+
                 document.getElementById('iaSimOutcomeBar').innerHTML =
                     '<span class="ia-sim-pill is-win">' + esc(loca.attackerWins) + ': <strong>' + r.outcomes.attacker_win_pct + '%</strong></span>' +
                     '<span class="ia-sim-pill is-draw">' + esc(loca.draws) + ': <strong>' + r.outcomes.draw_pct + '%</strong></span>' +
                     '<span class="ia-sim-pill is-loss">' + esc(loca.defenderWins) + ': <strong>' + r.outcomes.defender_win_pct + '%</strong></span>' +
                     '<span class="ia-sim-meta">' + esc(loca.avgRounds) + ': <strong>' + r.avg_rounds + '</strong> &middot; ' +
-                    esc(loca.supremacy) + ': <strong>1:' + r.supremacy_ratio + '</strong> (' + r.iterations + 'x ' + esc(r.engine) + ')</span>';
+                    esc(loca.supremacy) + ': <strong>1:' + r.supremacy_ratio + '</strong> (' + r.iterations + 'x ' + esc(r.engine) + ')</span>' +
+                    launchHtml;
 
                 const profitNoDebrisCls = r.profit.without_debris >= 0 ? 'is-pos' : 'is-neg';
                 const profitWithDebrisCls = r.profit.with_debris >= 0 ? 'is-pos' : 'is-neg';

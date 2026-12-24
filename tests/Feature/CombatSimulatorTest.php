@@ -343,4 +343,83 @@ class CombatSimulatorTest extends IsolatedAccountTestCase
             'units' => ['light_fighter' => 100],
         ])->assertStatus(422)->assertJsonPath('status', 'error');
     }
+
+    public function testSimulatorLaunchThisFleetDispatchUrlCarriesAllShipsAndCoordsToFleetDispatch(): void
+    {
+        // 1. Simulator page exposes Dispatch This Fleet toolbar button and OGame ship IDs (202..219)
+        $page = $this->get(route('simulator.index'));
+        $page->assertStatus(200);
+        $page->assertSee('id="iaSimDispatchFleetBtn"', false);
+        $page->assertSee('data-ship-id="202"', false);
+        $page->assertSee('data-ship-id="203"', false);
+        $page->assertSee('data-ship-id="206"', false);
+        $page->assertSee('data-ship-id="207"', false);
+        $page->assertSee('data-ship-id="219"', false);
+
+        // 2. Running simulation with multi-ship fleet + Moon target coordinates returns complete launch_dispatch_url
+        $runWithCoords = $this->postJson('/simulator/run', [
+            'iterations' => 1,
+            'attacker_units' => [
+                'large_cargo' => 15,
+                'light_fighter' => 50,
+                'cruiser' => 20,
+                'battle_ship' => 10,
+                'pathfinder' => 5,
+            ],
+            'defender_is_moon' => true,
+            'defender_ships' => ['light_fighter' => 5],
+            'defender_defenses' => [],
+            'target_galaxy' => 2,
+            'target_system' => 77,
+            'target_position' => 9,
+        ]);
+
+        $runWithCoords->assertStatus(200);
+        $launchUrl = (string)$runWithCoords->json('result.launch_dispatch_url');
+        $this->assertNotEmpty($launchUrl);
+        $this->assertStringContainsString('galaxy=2', $launchUrl);
+        $this->assertStringContainsString('system=77', $launchUrl);
+        $this->assertStringContainsString('position=9', $launchUrl);
+        $this->assertStringContainsString('type=3', $launchUrl);
+        $this->assertStringContainsString('mission=1', $launchUrl);
+        $this->assertStringContainsString('am203=15', $launchUrl);
+        $this->assertStringContainsString('am204=50', $launchUrl);
+        $this->assertStringContainsString('am206=20', $launchUrl);
+        $this->assertStringContainsString('am207=10', $launchUrl);
+        $this->assertStringContainsString('am219=5', $launchUrl);
+
+        // 3. Navigating to launch_dispatch_url on /fleet pre-selects all stationed ships (clamping to stationed amounts)
+        $this->planetAddUnit('large_cargo', 20);
+        $this->planetAddUnit('light_fighter', 40); // less than 50 -> clamped to 40
+        $this->planetAddUnit('cruiser', 25);
+        $this->planetAddUnit('battle_ship', 10);
+        $this->planetAddUnit('pathfinder', 8);
+
+        $fleetRes = $this->get($launchUrl);
+        $fleetRes->assertStatus(200);
+        $fleetRes->assertSee('"id":203,"number":15', false);
+        $fleetRes->assertSee('"id":204,"number":40', false);
+        $fleetRes->assertSee('"id":206,"number":20', false);
+        $fleetRes->assertSee('"id":207,"number":10', false);
+        $fleetRes->assertSee('"id":219,"number":5', false);
+
+        // 4. Running simulation WITHOUT target coordinates returns ships-only launch_dispatch_url
+        $runNoCoords = $this->postJson('/simulator/run', [
+            'iterations' => 1,
+            'attacker_units' => [
+                'cruiser' => 12,
+                'large_cargo' => 6,
+            ],
+            'defender_ships' => [],
+            'defender_defenses' => [],
+        ]);
+
+        $runNoCoords->assertStatus(200);
+        $shipsOnlyUrl = (string)$runNoCoords->json('result.launch_dispatch_url');
+        $this->assertNotEmpty($shipsOnlyUrl);
+        $this->assertStringContainsString('am203=6', $shipsOnlyUrl);
+        $this->assertStringContainsString('am206=12', $shipsOnlyUrl);
+        $this->assertStringNotContainsString('galaxy=', $shipsOnlyUrl);
+        $this->assertStringNotContainsString('mission=', $shipsOnlyUrl);
+    }
 }
