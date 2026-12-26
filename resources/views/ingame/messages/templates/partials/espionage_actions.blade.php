@@ -2,6 +2,7 @@
     $hasWavePlan = !empty($wave_plan) && !empty($wave_plan['waves']) && ($loot_total ?? 0) > 0;
     $hasAnyAction = !empty($raid_lc_url)
         || !empty($raid_sc_url)
+        || !empty($can_respy_target)
         || !empty($simulate_url)
         || !empty($intel_url)
         || (!empty($can_share_alliance) && !empty($report_id))
@@ -25,6 +26,20 @@
                     {{ __('t_ingame.messages.spy_raid_sc', ['count' => max(1, (int)$small_cargos_needed)]) }}
                 </a>
             @endif
+            @if (!empty($can_respy_target))
+                <button type="button"
+                        class="ia-msg-act-btn is-spy js-msg-quick-respy {{ !empty($is_stale_report) ? 'is-stale-target' : '' }}"
+                        data-galaxy="{{ $galaxy }}"
+                        data-system="{{ $system }}"
+                        data-position="{{ $position }}"
+                        data-type="{{ $planet_type }}"
+                        data-coords="{{ $coords_string ?? '' }}"
+                        title="{{ !empty($is_stale_report)
+                            ? __('t_ingame.intel.stale_badge_title')
+                            : __('t_ingame.messages.battle_respy_title', ['coords' => $coords_string ?? '']) }}">
+                    {{ __('t_ingame.messages.battle_respy') }}
+                </button>
+            @endif
             @if (!empty($simulate_url))
                 <a href="{{ $simulate_url }}" class="ia-msg-act-btn is-sim">
                     {{ __('t_ingame.simulator.simulate_report') }}
@@ -45,6 +60,9 @@
                 </a>
             @endif
         </div>
+        @if (!empty($can_respy_target))
+            <span class="ia-msg-battle-status js-msg-respy-status" role="status" aria-live="polite" hidden></span>
+        @endif
 
         @if ($hasWavePlan)
             <details class="ia-msg-waves-details">

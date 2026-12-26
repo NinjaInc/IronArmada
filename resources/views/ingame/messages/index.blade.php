@@ -523,7 +523,7 @@
                         return;
                     }
                     var coords = $btn.data('coords') || '';
-                    var $status = $btn.closest('.ia-msg-battle-bar').find('.js-msg-battle-status');
+                    var $status = $btn.closest('.ia-msg-battle-bar, .ia-msg-spy-bar').find('.js-msg-battle-status, .js-msg-respy-status');
                     $btn.data('busy', true).prop('disabled', true).text(msgSpySending);
 
                     $.ajax({

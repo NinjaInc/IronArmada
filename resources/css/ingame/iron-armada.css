@@ -3302,6 +3302,14 @@ button.ia-msg-act-btn {
 .ia-msg-battle-status.is-err {
     color: #ffb3a7;
 }
+.ia-msg-spy-bar .ia-msg-battle-status {
+    display: block;
+    margin-top: 4px;
+}
+.ia-msg-act-btn.is-spy.is-stale-target {
+    border-color: rgba(245, 185, 66, .85);
+    box-shadow: 0 0 0 1px rgba(245, 185, 66, .25);
+}
 
 /* ===== Combat Simulator Dispatch This Fleet Shortcut ===== */
 .ia-sim-dispatch-btn {

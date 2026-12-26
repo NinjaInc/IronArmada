@@ -13,6 +13,7 @@ use OGame\Models\Planet\Coordinate;
 use OGame\Models\Resources;
 use OGame\Models\User;
 use OGame\Services\CharacterClassService;
+use OGame\Services\EspionageIntelService;
 use OGame\Services\ObjectService;
 use OGame\Services\RaidWavePlannerService;
 use OGame\ViewModels\UnitViewModel;
@@ -352,6 +353,16 @@ class EspionageReport extends GameMessage
             ? route('intel.index', ['search' => $coordsString])
             : route('intel.index');
 
+        $viewerUserId = (int)$this->message->user_id;
+        $isOwnTargetPlanet = $viewerUserId > 0
+            && (
+                (int)$espionageReportModel->planet_user_id === $viewerUserId
+                || ($planetPlayer !== null && $planetPlayer->getId() === $viewerUserId)
+            );
+        $canRespyTarget = $hasValidCoords && $planet !== null && !$isOwnTargetPlanet;
+        $isStaleReport = $espionageReportModel->created_at !== null
+            && ((int)Date::now()->timestamp - (int)$espionageReportModel->created_at->timestamp) >= EspionageIntelService::STALE_AGE_SECONDS;
+
         return [
             'subject' => $this->getSubject(),
             'from' => $this->getFrom(),
@@ -385,6 +396,8 @@ class EspionageReport extends GameMessage
             'report_id' => $espionageReportModel->id,
             'can_share_alliance' => $canShareAlliance,
             'is_shared_alliance' => $isSharedAlliance,
+            'can_respy_target' => $canRespyTarget,
+            'is_stale_report' => $isStaleReport,
             'share_url' => $espionageReportModel->id ? URL::signedRoute('reports.shared.espionage', ['espionageReport' => $espionageReportModel->id]) : null,
             'simulate_url' => $espionageReportModel->id ? route('simulator.index', ['espionage_report' => $espionageReportModel->id]) : null,
             'raid_sc_url' => $raidScUrl,

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Support\Facades\Date;
 use Lang;
 use OGame\Enums\CharacterClass;
 use OGame\Factories\GameMessageFactory;
@@ -917,5 +918,138 @@ class MessagesTest extends MoonTestCase
         $expMsg = $messageService->sendBattleReportMessageToPlayer($viewer, $expReport->id);
         $expBody = GameMessageFactory::createGameMessage($expMsg)->getBody();
         $this->assertStringNotContainsString('ia-msg-battle-bar', $expBody);
+    }
+
+    /**
+     * Espionage report cards and full detail overlays in /messages expose an inline AJAX
+     * 1-click Re-spy button (highlighting stale >24h scans) alongside existing actions,
+     * keeping Re-spy on zero-resource reports, omitting it for the commander's own world,
+     * and dispatching probes via the mini-fleet endpoint.
+     */
+    public function testEspionageReportCardAndFullOverlayRenderQuickRespyShortcut(): void
+    {
+        $messageService = resolve(MessageService::class);
+        $foreignPlanet = $this->createForeignPlanet();
+        $foreignPlayer = $foreignPlanet->getPlayer();
+        $viewer = $this->planetService->getPlayer();
+        if ($foreignPlayer === null || $viewer === null) {
+            $this->fail('Player not found.');
+        }
+
+        $coords = $foreignPlanet->getPlanetCoordinates();
+        $coordsStr = $coords->asString();
+
+        // 1. Fresh (<24h) foreign espionage report renders .js-msg-quick-respy without stale highlight
+        $freshReport = new EspionageReport();
+        $freshReport->planet_galaxy = $coords->galaxy;
+        $freshReport->planet_system = $coords->system;
+        $freshReport->planet_position = $coords->position;
+        $freshReport->planet_type = 1;
+        $freshReport->planet_user_id = $foreignPlayer->getId();
+        $freshReport->resources = ['metal' => 120000, 'crystal' => 60000, 'deuterium' => 0, 'energy' => 0];
+        $freshReport->ships = [];
+        $freshReport->defense = [];
+        $freshReport->player_info = ['player_name' => $foreignPlayer->getUsername(), 'activity_minutes' => '70'];
+        $freshReport->counter_espionage_chance = 0;
+        $freshReport->save();
+
+        $freshMsg = $messageService->sendEspionageReportMessageToPlayer($viewer, $freshReport->id);
+
+        $tabResponse = $this->get(route('messages.ajax.gettabcontents', ['tab' => 'fleets', 'subtab' => 'espionage']));
+        $tabResponse->assertStatus(200);
+        $tabResponse->assertSee('ia-msg-spy-bar', false);
+        $tabResponse->assertSee('js-msg-quick-respy', false);
+        $tabResponse->assertSee('data-galaxy="' . $coords->galaxy . '"', false);
+        $tabResponse->assertSee('data-system="' . $coords->system . '"', false);
+        $tabResponse->assertSee('data-position="' . $coords->position . '"', false);
+        $tabResponse->assertSee('data-type="1"', false);
+        $tabResponse->assertSee('data-coords="' . $coordsStr . '"', false);
+        $tabResponse->assertSee(__('t_ingame.messages.battle_respy'), false);
+        $tabResponse->assertSee(__('t_ingame.messages.battle_respy_title', ['coords' => $coordsStr]), false);
+        $tabResponse->assertSee('js-msg-respy-status', false);
+        $tabResponse->assertDontSee('is-stale-target', false);
+
+        $fullResponse = $this->get(route('messages.ajax.getmessage', ['messageId' => $freshMsg->id]));
+        $fullResponse->assertStatus(200);
+        $fullResponse->assertSee('js-msg-quick-respy', false);
+        $fullResponse->assertSee('data-coords="' . $coordsStr . '"', false);
+        $fullResponse->assertSee('js-msg-respy-status', false);
+        $fullResponse->assertDontSee('is-stale-target', false);
+
+        // 2. Stale (>24h) foreign espionage report highlights the Re-spy button as stale
+        $staleReport = new EspionageReport();
+        $staleReport->planet_galaxy = $coords->galaxy;
+        $staleReport->planet_system = $coords->system;
+        $staleReport->planet_position = $coords->position;
+        $staleReport->planet_type = 1;
+        $staleReport->planet_user_id = $foreignPlayer->getId();
+        $staleReport->resources = ['metal' => 50000, 'crystal' => 25000, 'deuterium' => 0, 'energy' => 0];
+        $staleReport->player_info = ['player_name' => $foreignPlayer->getUsername(), 'activity_minutes' => '90'];
+        $staleReport->counter_espionage_chance = 0;
+        $staleReport->save();
+        EspionageReport::where('id', $staleReport->id)->update([
+            'created_at' => Date::now()->subHours(30),
+        ]);
+
+        $staleMsg = $messageService->sendEspionageReportMessageToPlayer($viewer, $staleReport->id);
+        $staleGameMsg = GameMessageFactory::createGameMessage($staleMsg);
+        $staleBody = $staleGameMsg->getBody();
+        $this->assertStringContainsString('js-msg-quick-respy is-stale-target', $staleBody);
+        $this->assertStringContainsString(__('t_ingame.intel.stale_badge_title'), $staleBody);
+
+        $staleFullResponse = $this->get(route('messages.ajax.getmessage', ['messageId' => $staleMsg->id]));
+        $staleFullResponse->assertStatus(200);
+        $staleFullResponse->assertSee('js-msg-quick-respy is-stale-target', false);
+        $staleFullResponse->assertSee(__('t_ingame.intel.stale_badge_title'), false);
+
+        // 3. Zero-resource foreign report keeps Re-spy while omitting Raid LC/SC & Plan Waves
+        $emptyReport = new EspionageReport();
+        $emptyReport->planet_galaxy = $coords->galaxy;
+        $emptyReport->planet_system = $coords->system;
+        $emptyReport->planet_position = $coords->position;
+        $emptyReport->planet_type = 1;
+        $emptyReport->planet_user_id = $foreignPlayer->getId();
+        $emptyReport->resources = ['metal' => 0, 'crystal' => 0, 'deuterium' => 0, 'energy' => 0];
+        $emptyReport->player_info = ['player_name' => $foreignPlayer->getUsername(), 'activity_minutes' => '70'];
+        $emptyReport->save();
+
+        $emptyMsg = $messageService->sendEspionageReportMessageToPlayer($viewer, $emptyReport->id);
+        $emptyBody = GameMessageFactory::createGameMessage($emptyMsg)->getBody();
+        $this->assertStringContainsString('js-msg-quick-respy', $emptyBody);
+        $this->assertStringNotContainsString('is-raid', $emptyBody);
+        $this->assertStringNotContainsString('ia-msg-waves-details', $emptyBody);
+
+        // 4. Own-planet espionage report omits the Re-spy shortcut
+        $ownCoords = $this->planetService->getPlanetCoordinates();
+        $ownReport = new EspionageReport();
+        $ownReport->planet_galaxy = $ownCoords->galaxy;
+        $ownReport->planet_system = $ownCoords->system;
+        $ownReport->planet_position = $ownCoords->position;
+        $ownReport->planet_type = 1;
+        $ownReport->planet_user_id = $viewer->getId();
+        $ownReport->resources = ['metal' => 10000, 'crystal' => 5000, 'deuterium' => 0, 'energy' => 0];
+        $ownReport->player_info = ['player_name' => $viewer->getUsername(), 'activity_minutes' => '5'];
+        $ownReport->save();
+
+        $ownMsg = $messageService->sendEspionageReportMessageToPlayer($viewer, $ownReport->id);
+        $ownBody = GameMessageFactory::createGameMessage($ownMsg)->getBody();
+        $this->assertStringNotContainsString('js-msg-quick-respy', $ownBody);
+        $this->assertStringNotContainsString('js-msg-respy-status', $ownBody);
+
+        // 5. Submitting the inline Re-spy payload to the mini-fleet endpoint dispatches probes cleanly
+        $this->moonService->addUnit('espionage_probe', 5);
+        $this->moonService->addResources(new Resources(0, 0, 50000, 0));
+
+        $spyDispatch = $this->postJson(route('fleet.dispatch.sendminifleet'), [
+            'mission' => 6,
+            'galaxy' => $coords->galaxy,
+            'system' => $coords->system,
+            'position' => $coords->position,
+            'type' => 1,
+            'shipCount' => 1,
+            'speed' => 10,
+        ]);
+        $spyDispatch->assertStatus(200);
+        $spyDispatch->assertJsonPath('response.success', true);
     }
 }
