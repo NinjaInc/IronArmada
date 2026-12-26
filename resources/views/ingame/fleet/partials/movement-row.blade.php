@@ -8,9 +8,14 @@ if ($fleet_event->is_return_trip) {
 } else {
     $fleetIconClass = 'fleet_icon_forward';
 }
+$showRecallClock = $fleet_event->is_recallable && !$fleet_event->is_return_trip && !$fleet_event->is_at_destination && $fleet_event->active_recall_time > 0;
+$showTargetActions = !$fleet_event->is_return_trip && $fleet_event->can_respy_target;
+$hasQuickbar = $showRecallClock || $showTargetActions;
+$recallReturnUtc = $showRecallClock ? \Illuminate\Support\Facades\Date::createFromTimestamp($fleet_event->active_recall_time, 'UTC') : null;
+$destCoordsStr = $fleet_event->destination_planet_coords->asString();
 @endphp
 
-<div id="fleet{{ $fleet_event->id }}" class="fleetDetails detailsOpened"
+<div id="fleet{{ $fleet_event->id }}" class="fleetDetails detailsOpened{{ $hasQuickbar ? ' ia-has-quickbar' : '' }}"
      data-mission-type="{{ $fleet_event->mission_type }}"
      data-return-flight="{{ $fleet_event->is_return_trip ? '1' : '' }}"
      data-arrival-time="{{ $fleet_event->mission_time_arrival }}">
@@ -194,4 +199,45 @@ if ($fleet_event->is_return_trip) {
             <img src="/img/icons/577565fadab7780b0997a76d0dca9b.gif" height="16" width="16">
         </a>
     </span>
+
+    @if ($hasQuickbar)
+        <div class="ia-mv-quickbar">
+            @if ($showRecallClock && $recallReturnUtc !== null)
+                <span class="ia-mv-recall-clock"
+                      data-recall-title-tpl="{{ __('t_ingame.fleet.recall_return_clock_title', ['time' => ':time']) }}"
+                      title="{{ __('t_ingame.fleet.recall_return_clock_title', ['time' => $recallReturnUtc->format('Y-m-d H:i:s') . ' UTC']) }}">
+                    <span class="ia-mv-recall-clock-label">{{ __('t_ingame.fleet.recall_return_label') }}:</span>
+                    <time class="ia-mv-recall-clock-val js-recall-return-clock"
+                          datetime="{{ $recallReturnUtc->toIso8601String() }}"
+                          data-departure="{{ $fleet_event->time_departure }}"
+                          data-physical-arrival="{{ $fleet_event->physical_arrival_time }}">
+                        {{ $recallReturnUtc->format('H:i:s') }} UTC
+                    </time>
+                </span>
+            @endif
+
+            @if ($showTargetActions)
+                <span class="ia-mv-actions-group">
+                    <button type="button"
+                            class="ia-mv-act-btn is-spy js-fleet-quick-respy"
+                            data-galaxy="{{ $fleet_event->destination_planet_coords->galaxy }}"
+                            data-system="{{ $fleet_event->destination_planet_coords->system }}"
+                            data-position="{{ $fleet_event->destination_planet_coords->position }}"
+                            data-type="{{ $fleet_event->destination_planet_type->value }}"
+                            data-coords="{{ $destCoordsStr }}"
+                            title="{{ __('t_ingame.fleet.quick_respy_title', ['coords' => $destCoordsStr]) }}">
+                        {{ __('t_ingame.fleet.quick_respy') }}
+                    </button>
+                    @if (!empty($fleet_event->intel_url))
+                        <a href="{{ $fleet_event->intel_url }}"
+                           class="ia-mv-act-btn is-intel"
+                           title="{{ __('t_ingame.fleet.quick_open_intel_title', ['coords' => $destCoordsStr]) }}">
+                            {{ __('t_ingame.fleet.quick_open_intel') }}
+                        </a>
+                    @endif
+                    <span class="ia-mv-spy-status js-fleet-respy-status" role="status" aria-live="polite" hidden></span>
+                </span>
+            @endif
+        </div>
+    @endif
 </div>

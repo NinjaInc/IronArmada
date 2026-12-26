@@ -6,6 +6,7 @@ use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Date;
 use Illuminate\View\View;
 use OGame\Factories\GameMissionFactory;
 use OGame\Factories\PlanetServiceFactory;
@@ -234,6 +235,11 @@ class FleetController extends OGameController
                         $eventRowViewModel->destination_planet_coords = $planetToService->getPlanetCoordinates();
                         $eventRowViewModel->destination_planet_image_type = $planetToService->getPlanetImageType();
                         $eventRowViewModel->destination_planet_biome_type = $planetToService->getPlanetBiomeType();
+                        $destPlayer = $planetToService->getPlayer();
+                        if ($destPlayer !== null) {
+                            $eventRowViewModel->destination_player_id = $destPlayer->getId();
+                            $eventRowViewModel->destination_player_name = $destPlayer->getUsername(false);
+                        }
                     }
                 }
             }
@@ -242,7 +248,17 @@ class FleetController extends OGameController
             $eventRowViewModel->fleet_units = $fleetMissionService->getFleetUnits($row);
             $eventRowViewModel->resources = $fleetMissionService->getResources($row);
 
-            $eventRowViewModel->active_recall_time = time() + (time() - $row->time_departure);
+            $currentTime = (int)Date::now()->timestamp;
+            $actualHoldingTime = $row->time_holding ?? 0;
+            $physicalArrivalTime = ($row->mission_type === 5)
+                ? $row->time_arrival - $actualHoldingTime
+                : $row->time_arrival;
+            $elapsedOutbound = min(
+                max(0, $currentTime - $row->time_departure),
+                max(0, $physicalArrivalTime - $row->time_departure)
+            );
+            $eventRowViewModel->physical_arrival_time = $physicalArrivalTime;
+            $eventRowViewModel->active_recall_time = $currentTime + $elapsedOutbound;
 
             // Determine friendly status based on mission type for styling
             $mission = GameMissionFactory::getMissionById($row->mission_type, []);
@@ -251,6 +267,28 @@ class FleetController extends OGameController
             // Planet relocation ship transfers (deployment to self) cannot be recalled.
             $isRelocationTransfer = ($row->mission_type === 4 && $row->planet_id_from === $row->planet_id_to);
             $eventRowViewModel->is_recallable = ($row->mission_type !== 10 && !$isRelocationTransfer);
+
+            // Quick Re-spy & Intel Board eligibility on active outbound missions targeting a foreign planet/moon
+            $isSpyableWorldType = in_array(
+                $eventRowViewModel->destination_planet_type,
+                [PlanetType::Planet, PlanetType::Moon],
+                true
+            );
+            $destCoords = $eventRowViewModel->destination_planet_coords;
+            $hasSpyableCoords = $destCoords->galaxy > 0
+                && $destCoords->system > 0
+                && $destCoords->position >= 1
+                && $destCoords->position <= 15;
+            $isForeignDestination = $eventRowViewModel->destination_player_id !== null
+                && $eventRowViewModel->destination_player_id !== $player->getId();
+            $eventRowViewModel->can_respy_target = !$eventRowViewModel->is_return_trip
+                && $row->user_id === $player->getId()
+                && $isSpyableWorldType
+                && $hasSpyableCoords
+                && $isForeignDestination;
+            $eventRowViewModel->intel_url = $eventRowViewModel->can_respy_target
+                ? route('intel.index', ['search' => $destCoords->asString()])
+                : null;
 
             // Track union membership for ACS Attack grouping
             $eventRowViewModel->union_id = $row->union_id;
@@ -278,7 +316,6 @@ class FleetController extends OGameController
             }
 
             // Calculate timer values
-            $currentTime = time();
             $eventRowViewModel->is_at_destination = $eventRowViewModel->has_return_trip && $eventRowViewModel->mission_time_arrival <= $currentTime;
 
             // For expeditions at destination, use expedition end time for the main timer
@@ -314,6 +351,7 @@ class FleetController extends OGameController
             'fleetSlotsMax' => $player->getFleetSlotsMax(),
             'expeditionSlotsInUse' => $player->getExpeditionSlotsInUse(),
             'expeditionSlotsMax' => $player->getExpeditionSlotsMax(),
+            'server_now' => (int)Date::now()->timestamp,
         ]);
     }
 

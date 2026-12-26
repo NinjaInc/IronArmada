@@ -391,6 +391,15 @@ return [
         'tactical_retreat_admiral_tooltip' => 'Tactical retreat|Use the Admiral to enable your fleets to retreat from forces three times bigger than your own.',
         'tactical_retreat_full_tooltip'    => "Tactical retreat|Fleets are able to automatically retreat if they are attacked by a superior force five times stronger than themselves. The crucial factor in this are the attacker&amp;#96;s fleet points in comparison to your fleet points. Defense facilities are not considered.<br />\n<br />\nCivil ships only count 25%, solar satellites and espionage probes are not considered. <br />\n<br />\nSelect the option *never* if you would like to deactivate the automatic retreat.<br />\n<br />\nHeld fleets are in principle not able to retreat. Death Stars, Espionage Probes and Solar Satellites are also unable to retreat.<br />\n<br />\nUse the Admiral to enable your fleets to retreat from forces three times bigger than your own.<br />\n<br />\nThe &amp;#96;tactical retreat&amp;#96; option ends with 500,000 points.",
         'tactical_retreat_label'           => 'Tactical retreat:',
+        'recall_return_label'              => 'If recalled now',
+        'recall_return_short'              => 'Recall',
+        'recall_return_clock_title'        => 'Exact UTC return time if you recall this fleet right now: :time',
+        'quick_respy'                      => 'Re-spy Target',
+        'quick_respy_short'                => 'Re-spy',
+        'quick_respy_title'                => 'Launch espionage probes to [:coords] using your default probe count',
+        'quick_open_intel'                 => 'Open in Intel Board',
+        'quick_open_intel_short'           => 'Intel',
+        'quick_open_intel_title'           => 'Open [:coords] in Target Intel Board',
     ],
 
     // -------------------------------------------------------------------------

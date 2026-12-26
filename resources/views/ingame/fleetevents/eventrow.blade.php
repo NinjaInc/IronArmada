@@ -136,7 +136,25 @@
                     load...
         </span>
         </td>
-        <td class="arrivalTime">{{ date('H:i:s', $fleet_event_row->mission_time_arrival) }} Clock</td>
+        <td class="arrivalTime">
+            {{ date('H:i:s', $fleet_event_row->mission_time_arrival) }} Clock
+            @if ($fleet_event_row->is_recallable && $fleet_event_row->active_recall_time > 0)
+                @php
+                    $evRecallUtc = \Illuminate\Support\Facades\Date::createFromTimestamp($fleet_event_row->active_recall_time, 'UTC');
+                @endphp
+                <span class="ia-ev-recall-clock"
+                      data-recall-title-tpl="{{ __('t_ingame.fleet.recall_return_clock_title', ['time' => ':time']) }}"
+                      title="{{ __('t_ingame.fleet.recall_return_clock_title', ['time' => $evRecallUtc->format('Y-m-d H:i:s') . ' UTC']) }}">
+                    &#8617;
+                    <time class="js-recall-return-clock"
+                          datetime="{{ $evRecallUtc->toIso8601String() }}"
+                          data-departure="{{ $fleet_event_row->time_departure }}"
+                          data-physical-arrival="{{ $fleet_event_row->physical_arrival_time }}">
+                        {{ $evRecallUtc->format('H:i:s') }} UTC
+                    </time>
+                </span>
+            @endif
+        </td>
         <td class="missionFleet">
             @if ($fleet_event_row->is_pirate)
                 <img src="/img/iron-armada/ui/mission_pirate.webp" width="18" height="18" class="tooltipHTML ia-mission-icon"
@@ -246,16 +264,41 @@
         </td>
         <td class="sendMail">
             @if ($fleet_event_row->is_recallable)
+                @php
+                    $evRecallTipUtc = \Illuminate\Support\Facades\Date::createFromTimestamp($fleet_event_row->active_recall_time, 'UTC');
+                @endphp
                 <span class="reversal reversal_time" ref="{{ $fleet_event_row->id }}">
                     <a class="icon_link tooltipHTML recallFleet" data-fleet-id="{{ $fleet_event_row->real_mission_id }}"
-                       title="Recall:| {{ \Carbon\Carbon::parse($fleet_event_row->active_recall_time)->format('d.m.Y') }}<br>
-                                            {{ \Carbon\Carbon::parse($fleet_event_row->active_recall_time)->format('H:i:s') }}">
+                       title="{{ __('t_ingame.fleet.recall') }}:| {{ $evRecallTipUtc->format('d.m.Y') }}<br>{{ $evRecallTipUtc->format('H:i:s') }} UTC">
                         <img src="/img/iron-armada/ui/mission_return.webp" height="16" width="16" class="ia-mission-icon" alt=""/>
                     </a>
                 </span>
             @endif
         </td>
         <td class="sendProbe">
+            @if ($fleet_event_row->can_respy_target)
+                @php $evCoordsStr = $fleet_event_row->destination_planet_coords->asString(); @endphp
+                <span class="ia-ev-quick-actions">
+                    <button type="button"
+                            class="ia-ev-act-btn is-spy js-fleet-quick-respy"
+                            data-galaxy="{{ $fleet_event_row->destination_planet_coords->galaxy }}"
+                            data-system="{{ $fleet_event_row->destination_planet_coords->system }}"
+                            data-position="{{ $fleet_event_row->destination_planet_coords->position }}"
+                            data-type="{{ $fleet_event_row->destination_planet_type->value }}"
+                            data-coords="{{ $evCoordsStr }}"
+                            title="{{ __('t_ingame.fleet.quick_respy_title', ['coords' => $evCoordsStr]) }}">
+                        {{ __('t_ingame.fleet.quick_respy_short') }}
+                    </button>
+                    @if (!empty($fleet_event_row->intel_url))
+                        <a href="{{ $fleet_event_row->intel_url }}"
+                           target="_top"
+                           class="ia-ev-act-btn is-intel"
+                           title="{{ __('t_ingame.fleet.quick_open_intel_title', ['coords' => $evCoordsStr]) }}">
+                            {{ __('t_ingame.fleet.quick_open_intel_short') }}
+                        </a>
+                    @endif
+                </span>
+            @endif
         </td>
         <td class="sendMail">
             @if ($fleet_event_row->destination_player_id !== null && $fleet_event_row->destination_player_id !== auth()->id())

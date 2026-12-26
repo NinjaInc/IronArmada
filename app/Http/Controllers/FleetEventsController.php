@@ -278,8 +278,19 @@ class FleetEventsController extends OGameController
             $eventRowViewModel->fleet_units = $fleetMissionService->getFleetUnits($row);
             $eventRowViewModel->resources = $fleetMissionService->getResources($row);
 
+            $currentTime = (int)Date::now()->timestamp;
+            $actualHoldingTime = $row->time_holding ?? 0;
+            $physicalArrivalTime = ($row->mission_type === 5)
+                ? $row->time_arrival - $actualHoldingTime
+                : $row->time_arrival;
+            $elapsedOutbound = min(
+                max(0, $currentTime - $row->time_departure),
+                max(0, $physicalArrivalTime - $row->time_departure)
+            );
+
             $eventRowViewModel->time_departure = $row->time_departure;
-            $eventRowViewModel->active_recall_time = time() + (time() - $row->time_departure);
+            $eventRowViewModel->physical_arrival_time = $physicalArrivalTime;
+            $eventRowViewModel->active_recall_time = $currentTime + $elapsedOutbound;
 
             // Track union membership, slot and user for ACS Attack grouping
             $eventRowViewModel->union_id = $row->union_id;
@@ -299,28 +310,39 @@ class FleetEventsController extends OGameController
                 }
             }
 
-            // Calculate holding time for display and logic
-            // - ACS Defend (type 5): time_arrival includes hold time
-            // - Expeditions (type 15): time_arrival is physical arrival, add holding time
-            // Holding time is always real time (not affected by fleet speed)
-            $actualHoldingTime = $row->time_holding ?? 0;
-            $displayHoldingTime = $actualHoldingTime;
-
-            if ($row->mission_type === 5) {
-                $physicalArrivalTime = $row->time_arrival - $actualHoldingTime;
-            } else {
-                $physicalArrivalTime = $row->time_arrival;
-            }
+            // Quick Re-spy & Intel Board eligibility on active outbound friendly missions targeting a foreign planet/moon
+            $isSpyableWorldType = in_array(
+                $eventRowViewModel->destination_planet_type,
+                [PlanetType::Planet, PlanetType::Moon],
+                true
+            );
+            $destCoords = $eventRowViewModel->destination_planet_coords;
+            $hasSpyableCoords = $destCoords->galaxy > 0
+                && $destCoords->system > 0
+                && $destCoords->position >= 1
+                && $destCoords->position <= 15;
+            $isForeignDestination = $eventRowViewModel->destination_player_id !== null
+                && $eventRowViewModel->destination_player_id !== $player->getId();
+            $eventRowViewModel->can_respy_target = $friendlyStatus === FleetMissionStatus::Friendly
+                && !$eventRowViewModel->is_return_trip
+                && $isSpyableWorldType
+                && $hasSpyableCoords
+                && $isForeignDestination;
+            $eventRowViewModel->intel_url = $eventRowViewModel->can_respy_target
+                ? route('intel.index', ['search' => $destCoords->asString()])
+                : null;
 
             // Determine if mission is currently in hold period
+            // - ACS Defend (type 5): hold from physical arrival to time_arrival
+            // - Expeditions (type 15): hold from time_arrival to time_arrival + actualHoldingTime
             $isInHoldPeriod = false;
             if ($actualHoldingTime > 0) {
                 if ($row->mission_type === 5) {
                     // ACS Defend: hold from physical arrival to time_arrival
-                    $isInHoldPeriod = ($physicalArrivalTime <= Date::now()->timestamp && $row->time_arrival > Date::now()->timestamp);
+                    $isInHoldPeriod = ($physicalArrivalTime <= $currentTime && $row->time_arrival > $currentTime);
                 } else {
                     // Expeditions: hold from time_arrival to time_arrival + actualHoldingTime
-                    $isInHoldPeriod = ($row->time_arrival <= Date::now()->timestamp && ($row->time_arrival + $actualHoldingTime) > Date::now()->timestamp);
+                    $isInHoldPeriod = ($row->time_arrival <= $currentTime && ($row->time_arrival + $actualHoldingTime) > $currentTime);
                 }
             }
 
@@ -349,6 +371,7 @@ class FleetEventsController extends OGameController
                 // For other missions, add hold time to time_arrival
                 $waitEndRow->mission_time_arrival = ($row->mission_type === 5) ? $row->time_arrival : $row->time_arrival + $actualHoldingTime;
                 $waitEndRow->time_departure = $row->time_departure;
+                $waitEndRow->physical_arrival_time = $physicalArrivalTime;
                 $waitEndRow->active_recall_time = $eventRowViewModel->active_recall_time;
                 $waitEndRow->origin_planet_name = $eventRowViewModel->origin_planet_name;
                 $waitEndRow->origin_planet_coords = $eventRowViewModel->origin_planet_coords;
@@ -356,6 +379,10 @@ class FleetEventsController extends OGameController
                 $waitEndRow->destination_planet_name = $eventRowViewModel->destination_planet_name;
                 $waitEndRow->destination_planet_coords = $eventRowViewModel->destination_planet_coords;
                 $waitEndRow->destination_planet_type = $eventRowViewModel->destination_planet_type;
+                $waitEndRow->destination_player_id = $eventRowViewModel->destination_player_id;
+                $waitEndRow->destination_player_name = $eventRowViewModel->destination_player_name;
+                $waitEndRow->can_respy_target = $eventRowViewModel->can_respy_target;
+                $waitEndRow->intel_url = $eventRowViewModel->intel_url;
                 $waitEndRow->fleet_unit_count = $eventRowViewModel->fleet_unit_count;
                 $waitEndRow->fleet_units = $eventRowViewModel->fleet_units;
                 $waitEndRow->resources = $eventRowViewModel->resources;
@@ -518,6 +545,8 @@ class FleetEventsController extends OGameController
             $summaryRow->destination_planet_name = $initiator->destination_planet_name;
             $summaryRow->destination_planet_coords = $initiator->destination_planet_coords;
             $summaryRow->destination_planet_type = $initiator->destination_planet_type;
+            $summaryRow->can_respy_target = $initiator->can_respy_target;
+            $summaryRow->intel_url = $initiator->intel_url;
             $summaryRow->origin_planet_name = '';
             $summaryRow->origin_planet_coords = $initiator->origin_planet_coords;
             $summaryRow->origin_planet_type = $initiator->origin_planet_type;
@@ -584,6 +613,7 @@ class FleetEventsController extends OGameController
             [
                 'fleet_events' => $fleet_events,
                 'espionage_probe_count' => $player->getEspionageProbesAmount() ?? 3,
+                'server_now' => (int)Date::now()->timestamp,
             ]
         );
     }

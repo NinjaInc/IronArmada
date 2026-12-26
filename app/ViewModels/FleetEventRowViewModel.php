@@ -130,4 +130,19 @@ class FleetEventRowViewModel
      * @var string The username of the destination planet owner (for chat button).
      */
     public string $destination_player_name = '';
+
+    /**
+     * @var int Physical outbound arrival timestamp (excluding hold period) used for exact recall return clock math.
+     */
+    public int $physical_arrival_time = 0;
+
+    /**
+     * @var bool Whether this active outbound row targets a valid foreign planet/moon that can be quick-spied.
+     */
+    public bool $can_respy_target = false;
+
+    /**
+     * @var string|null Pre-filtered Target Intel Board URL for the destination coordinates when applicable.
+     */
+    public string|null $intel_url = null;
 }

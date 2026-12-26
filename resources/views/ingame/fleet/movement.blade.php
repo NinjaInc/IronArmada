@@ -143,6 +143,116 @@
                     return false;
                 });
 
+                // Live UTC Recall Return Clock ticker (exact outbound elapsed mirror)
+                window.__iaServerOffsetSec = {{ (int)($server_now ?? time()) }} - Math.floor(Date.now() / 1000);
+                function iaPad2(n) { return n < 10 ? '0' + n : String(n); }
+                function iaFormatUtcTime(tsSec) {
+                    var d = new Date(tsSec * 1000);
+                    return iaPad2(d.getUTCHours()) + ':' + iaPad2(d.getUTCMinutes()) + ':' + iaPad2(d.getUTCSeconds()) + ' UTC';
+                }
+                function iaFormatUtcFull(tsSec) {
+                    var d = new Date(tsSec * 1000);
+                    return d.getUTCFullYear() + '-' + iaPad2(d.getUTCMonth() + 1) + '-' + iaPad2(d.getUTCDate()) + ' ' + iaFormatUtcTime(tsSec);
+                }
+                function iaTickRecallClocks() {
+                    var nowSec = Math.floor(Date.now() / 1000) + (window.__iaServerOffsetSec || 0);
+                    document.querySelectorAll('.js-recall-return-clock').forEach(function (el) {
+                        var dep = parseInt(el.getAttribute('data-departure') || '0', 10);
+                        var arr = parseInt(el.getAttribute('data-physical-arrival') || '0', 10);
+                        if (!dep) return;
+                        var elapsed = Math.max(0, nowSec - dep);
+                        if (arr > dep) {
+                            elapsed = Math.min(elapsed, arr - dep);
+                        }
+                        var retTs = nowSec + elapsed;
+                        var timeStr = iaFormatUtcTime(retTs);
+                        if (el.textContent !== timeStr) {
+                            el.textContent = timeStr;
+                            el.setAttribute('datetime', new Date(retTs * 1000).toISOString());
+                            var wrap = el.closest('[data-recall-title-tpl]');
+                            if (wrap) {
+                                wrap.setAttribute('title', wrap.getAttribute('data-recall-title-tpl').replace(':time', iaFormatUtcFull(retTs)));
+                            }
+                        }
+                    });
+                }
+                iaTickRecallClocks();
+                if (window.__iaRecallClockTimer) {
+                    clearInterval(window.__iaRecallClockTimer);
+                }
+                window.__iaRecallClockTimer = setInterval(iaTickRecallClocks, 1000);
+
+                // Inline 1-click AJAX Re-spy Target handler
+                var iaFleetSpyUrl = @json(route('fleet.dispatch.sendminifleet'));
+                var iaFleetSpyCsrf = @json(csrf_token());
+                var iaSpySending = @json(__('t_ingame.intel.respy_sending'));
+                var iaSpySent = @json(__('t_ingame.intel.respy_sent'));
+                var iaSpySentPrefix = @json(__('t_ingame.intel.respy_toast_sent'));
+                var iaSpyRetry = @json(__('t_ingame.fleet.quick_respy'));
+                var iaSpyError = @json(__('t_ingame.intel.respy_error'));
+
+                $(document).off('click.iaFleetRespy', '.js-fleet-quick-respy').on('click.iaFleetRespy', '.js-fleet-quick-respy', function (e) {
+                    e.preventDefault();
+                    var $btn = $(this);
+                    if ($btn.prop('disabled') || $btn.data('busy')) {
+                        return;
+                    }
+                    var coords = $btn.data('coords') || '';
+                    var $status = $btn.closest('.ia-mv-quickbar').find('.js-fleet-respy-status');
+                    if (!$status.length) {
+                        $status = $('#iaEventListSpyStatus');
+                    }
+                    $btn.data('busy', true).prop('disabled', true).text(iaSpySending);
+
+                    $.ajax({
+                        url: iaFleetSpyUrl,
+                        method: 'POST',
+                        dataType: 'json',
+                        data: {
+                            _token: iaFleetSpyCsrf,
+                            mission: 6,
+                            galaxy: $btn.data('galaxy') || 1,
+                            system: $btn.data('system') || 1,
+                            position: $btn.data('position') || 1,
+                            type: $btn.data('type') || 1,
+                            shipCount: 1,
+                            speed: 10
+                        }
+                    }).done(function (data) {
+                        if (data && data.newAjaxToken) {
+                            iaFleetSpyCsrf = data.newAjaxToken;
+                        }
+                        var resp = data && data.response ? data.response : null;
+                        if (resp && resp.success) {
+                            $btn.addClass('is-done').text(iaSpySent);
+                            if ($status.length) {
+                                $status.removeClass('is-err').addClass('is-ok')
+                                    .text(iaSpySentPrefix + ' [' + coords + ']: ' + (resp.message || iaSpySent))
+                                    .prop('hidden', false);
+                            }
+                            if (typeof getAjaxEventbox === 'function') {
+                                getAjaxEventbox();
+                            }
+                        } else {
+                            $btn.prop('disabled', false).text(iaSpyRetry);
+                            if ($status.length) {
+                                $status.removeClass('is-ok').addClass('is-err')
+                                    .text('[' + coords + '] ' + (resp && resp.message ? resp.message : iaSpyError))
+                                    .prop('hidden', false);
+                            }
+                        }
+                    }).fail(function () {
+                        $btn.prop('disabled', false).text(iaSpyRetry);
+                        if ($status.length) {
+                            $status.removeClass('is-ok').addClass('is-err')
+                                .text('[' + coords + '] ' + iaSpyError)
+                                .prop('hidden', false);
+                        }
+                    }).always(function () {
+                        $btn.data('busy', false);
+                    });
+                });
+
             });
         </script>
     </div>

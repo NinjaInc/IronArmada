@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Support\Facades\Date;
 use OGame\GameObjects\Models\Units\UnitCollection;
 use OGame\Models\Enums\PlanetType;
 use OGame\Models\Resources;
@@ -363,5 +364,168 @@ class FleetMovementTest extends FleetDispatchTestCase
         $response->assertStatus(200);
         $response->assertSee('Moon Destruction');
         $response->assertSee('hostile', false);
+    }
+
+    /**
+     * Active outbound missions targeting a foreign planet render Re-spy Target, Open in Intel Board,
+     * and an exact UTC Recall Return Clock on both /fleet/movement and the Fleet Events widget,
+     * and the Recall Return Clock matches the exact DB return arrival time upon recall.
+     */
+    public function testFleetMovementAndEventListQuickActionsForForeignOutboundMission(): void
+    {
+        $this->basicSetup();
+        $this->playerSetResearchLevel('computer_technology', 3);
+        $this->planetAddUnit('light_fighter', 5);
+
+        $foreignPlanet = $this->createForeignPlanet();
+        $foreignCoords = $foreignPlanet->getPlanetCoordinates();
+        $foreignCoordsStr = $foreignCoords->asString();
+        $lightFighter = ObjectService::getUnitObjectByMachineName('light_fighter');
+
+        $startAt = Date::create(2026, 6, 15, 12, 0, 0, 'UTC');
+        Date::setTestNow($startAt);
+
+        try {
+            $post = $this->post('/ajax/fleet/dispatch/send-fleet', [
+                'galaxy' => $foreignCoords->galaxy,
+                'system' => $foreignCoords->system,
+                'position' => $foreignCoords->position,
+                'type' => PlanetType::Planet->value,
+                'mission' => 1, // Attack
+                'metal' => 0,
+                'crystal' => 0,
+                'deuterium' => 0,
+                '_token' => csrf_token(),
+                'speed' => 10,
+                'am' . $lightFighter->id => 5,
+            ]);
+            $post->assertStatus(200);
+
+            $fleetMissionService = resolve(FleetMissionService::class, ['player' => $this->planetService->getPlayer()]);
+            $outbound = $fleetMissionService->getActiveFleetMissionsForCurrentPlayer()->first();
+            $this->assertNotNull($outbound);
+
+            // Advance 90 seconds into the flight -> recalling now must return at now + 90s = 12:03:00 UTC
+            $elapsedSec = min(90, max(10, (int)floor(($outbound->time_arrival - $outbound->time_departure) / 2)));
+            $nowAtCheck = $startAt->copy()->addSeconds($elapsedSec);
+            Date::setTestNow($nowAtCheck);
+
+            $expectedRecallReturnTs = (int)$nowAtCheck->timestamp + ((int)$nowAtCheck->timestamp - $outbound->time_departure);
+            $expectedRecallUtc = Date::createFromTimestamp($expectedRecallReturnTs, 'UTC')->format('H:i:s') . ' UTC';
+            $expectedIntelUrl = route('intel.index', ['search' => $foreignCoordsStr]);
+
+            // 1. /fleet/movement displays quickbar with live UTC Recall Return Clock, Re-spy Target & Open in Intel Board
+            $movementRes = $this->get('/fleet/movement');
+            $movementRes->assertStatus(200);
+            $movementRes->assertSee('ia-mv-quickbar', false);
+            $movementRes->assertSee('js-recall-return-clock', false);
+            $movementRes->assertSee($expectedRecallUtc, false);
+            $movementRes->assertSee('data-departure="' . $outbound->time_departure . '"', false);
+            $movementRes->assertSee('data-physical-arrival="' . $outbound->time_arrival . '"', false);
+            $movementRes->assertSee('js-fleet-quick-respy', false);
+            $movementRes->assertSee('data-coords="' . $foreignCoordsStr . '"', false);
+            $movementRes->assertSee(__('t_ingame.fleet.quick_respy'), false);
+            $movementRes->assertSee(__('t_ingame.fleet.quick_open_intel'), false);
+            $movementRes->assertSee($expectedIntelUrl);
+
+            // 2. Fleet Events widget (/ajax/fleet/eventlist/fetch) displays UTC Recall Return Clock, Re-spy & Intel links
+            $eventListRes = $this->get(route('fleet.eventlist.fetch'));
+            $eventListRes->assertStatus(200);
+            $eventListRes->assertSee('id="iaEventListSpyStatus"', false);
+            $eventListRes->assertSee('ia-ev-recall-clock', false);
+            $eventListRes->assertSee($expectedRecallUtc, false);
+            $eventListRes->assertSee('js-fleet-quick-respy', false);
+            $eventListRes->assertSee('data-coords="' . $foreignCoordsStr . '"', false);
+            $eventListRes->assertSee(__('t_ingame.fleet.quick_respy_short'), false);
+            $eventListRes->assertSee(__('t_ingame.fleet.quick_open_intel_short'), false);
+            $eventListRes->assertSee($expectedIntelUrl);
+
+            // 3. Inline AJAX Re-spy dispatches probes cleanly via sendminifleet
+            $spyRes = $this->postJson(route('fleet.dispatch.sendminifleet'), [
+                'mission' => 6,
+                'galaxy' => $foreignCoords->galaxy,
+                'system' => $foreignCoords->system,
+                'position' => $foreignCoords->position,
+                'type' => PlanetType::Planet->value,
+                'shipCount' => 1,
+                'speed' => 10,
+            ]);
+            $spyRes->assertStatus(200);
+            $spyRes->assertJsonPath('response.success', true);
+
+            // 4. Recalling the outbound attack creates a return mission arriving at the exact Recall Return Clock timestamp
+            $recallRes = $this->post('/ajax/fleet/dispatch/recall-fleet', [
+                'fleet_mission_id' => $outbound->id,
+                '_token' => csrf_token(),
+            ]);
+            $recallRes->assertStatus(200);
+            $recallRes->assertJson(['success' => true]);
+
+            $returnMission = $fleetMissionService->getActiveFleetMissionsForCurrentPlayer()
+                ->firstWhere('parent_id', $outbound->id);
+            $this->assertNotNull($returnMission);
+            $this->assertSame($expectedRecallReturnTs, (int)$returnMission->time_arrival);
+        } finally {
+            Date::setTestNow();
+        }
+    }
+
+    /**
+     * Outbound missions to one of the commander's own planets show the live UTC Recall Return Clock
+     * while omitting Re-spy Target and Open in Intel Board shortcuts.
+     */
+    public function testFleetMovementAndEventListQuickActionsForOwnPlanetMission(): void
+    {
+        $this->basicSetup();
+
+        $startAt = Date::create(2026, 6, 15, 14, 0, 0, 'UTC');
+        Date::setTestNow($startAt);
+
+        try {
+            $unitCollection = new UnitCollection();
+            $unitCollection->addUnit(ObjectService::getUnitObjectByMachineName('small_cargo'), 1);
+            $this->sendMissionToSecondPlanet($unitCollection, new Resources(100, 100, 0, 0));
+
+            $fleetMissionService = resolve(FleetMissionService::class, ['player' => $this->planetService->getPlayer()]);
+            $outbound = $fleetMissionService->getActiveFleetMissionsForCurrentPlayer()->first();
+            $this->assertNotNull($outbound);
+
+            $elapsedSec = min(60, max(10, (int)floor(($outbound->time_arrival - $outbound->time_departure) / 2)));
+            $nowAtCheck = $startAt->copy()->addSeconds($elapsedSec);
+            Date::setTestNow($nowAtCheck);
+
+            $expectedRecallReturnTs = (int)$nowAtCheck->timestamp + ((int)$nowAtCheck->timestamp - $outbound->time_departure);
+            $expectedRecallUtc = Date::createFromTimestamp($expectedRecallReturnTs, 'UTC')->format('H:i:s') . ' UTC';
+
+            // /fleet/movement shows Recall Return Clock but omits Re-spy & Intel Board
+            $movementRes = $this->get('/fleet/movement');
+            $movementRes->assertStatus(200);
+            $movementRes->assertSee('ia-mv-quickbar', false);
+            $movementRes->assertSee('ia-mv-recall-clock-val js-recall-return-clock', false);
+            $movementRes->assertSee($expectedRecallUtc, false);
+            $movementRes->assertDontSee('ia-mv-act-btn is-spy js-fleet-quick-respy', false);
+            $movementRes->assertDontSee(__('t_ingame.fleet.quick_open_intel'), false);
+
+            // Fleet Events widget shows Recall Return Clock but omits Re-spy & Intel Board
+            $eventListRes = $this->get(route('fleet.eventlist.fetch'));
+            $eventListRes->assertStatus(200);
+            $eventListRes->assertSee('ia-ev-recall-clock', false);
+            $eventListRes->assertSee($expectedRecallUtc, false);
+            $eventListRes->assertDontSee('ia-ev-act-btn is-spy js-fleet-quick-respy', false);
+            $eventListRes->assertDontSee(__('t_ingame.fleet.quick_open_intel_short'), false);
+
+            // After recall, the returning mission row omits the Recall Return Clock completely
+            $this->post('/ajax/fleet/dispatch/recall-fleet', [
+                'fleet_mission_id' => $outbound->id,
+                '_token' => csrf_token(),
+            ])->assertStatus(200);
+
+            $afterRecallRes = $this->get('/fleet/movement');
+            $afterRecallRes->assertStatus(200);
+            $afterRecallRes->assertDontSee('ia-mv-recall-clock-val js-recall-return-clock', false);
+            $afterRecallRes->assertDontSee('class="ia-mv-quickbar"', false);
+        } finally {
+            Date::setTestNow();
+        }
     }
 }
