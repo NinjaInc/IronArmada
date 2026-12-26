@@ -10,6 +10,7 @@ use OGame\GameMissions\BattleEngine\PhpBattleEngine;
 use OGame\GameMissions\BattleEngine\RustBattleEngine;
 use OGame\GameObjects\Models\Units\UnitCollection;
 use OGame\Models\Enums\PlanetType;
+use OGame\Models\Planet\Coordinate;
 use OGame\Models\Resources;
 
 /**
@@ -433,6 +434,63 @@ class CombatSimulatorService
 
         $launchDispatchUrl = $this->buildLaunchDispatchUrl($attackerCollection, $targetCoords);
 
+        $attackFuel = 0;
+        $recyclerFuel = 0;
+        $totalFuel = 0;
+        $flightDurationSeconds = null;
+        $fuelEstimated = false;
+        $contextPlayer = $contextPlanet->getPlayer();
+
+        if ($targetCoords !== null && $contextPlayer !== null && $attackerCollection->getAmount() > 0) {
+            $targetCoordinate = new Coordinate(
+                $targetCoords['galaxy'],
+                $targetCoords['system'],
+                $targetCoords['position'],
+            );
+            $fleetMissionService = app()->makeWith(FleetMissionService::class, ['player' => $contextPlayer]);
+            $attackFuel = max(0, (int)$fleetMissionService->calculateConsumption(
+                $contextPlanet,
+                $attackerCollection,
+                $targetCoordinate,
+                0,
+                10.0,
+            ));
+            $flightDurationSeconds = $fleetMissionService->calculateFleetMissionDuration(
+                $contextPlanet,
+                $targetCoordinate,
+                $attackerCollection,
+                null,
+                10.0,
+            );
+
+            if ($avgDebrisTotal > 0 && $recyclersNeeded > 0) {
+                $recyclerCollection = new UnitCollection();
+                $recyclerCollection->addUnit($recyclerObj, $recyclersNeeded);
+                $recyclerFuel = max(0, (int)$fleetMissionService->calculateConsumption(
+                    $contextPlanet,
+                    $recyclerCollection,
+                    $targetCoordinate,
+                    0,
+                    10.0,
+                ));
+            }
+
+            $totalFuel = $attackFuel + $recyclerFuel;
+            $fuelEstimated = true;
+        }
+
+        /** @var array<string, int> $attackerUnitsSummary */
+        $attackerUnitsSummary = [];
+        foreach ($attackerCollection->units as $entry) {
+            if ($entry->amount > 0) {
+                $attackerUnitsSummary[$entry->unitObject->machine_name] = $entry->amount;
+            }
+        }
+
+        $targetCoordsString = $targetCoords !== null
+            ? ($targetCoords['galaxy'] . ':' . $targetCoords['system'] . ':' . $targetCoords['position'])
+            : null;
+
         return [
             'iterations' => $iterations,
             'engine' => $usePhpEngine ? 'php' : 'rust',
@@ -475,10 +533,40 @@ class CombatSimulatorService
                 'recyclers_needed' => $recyclersNeeded,
                 'recycle_dispatch_url' => $recycleDispatchUrl,
             ],
+            'fuel' => [
+                'estimated' => $fuelEstimated,
+                'origin_coords' => $contextPlanet->getPlanetCoordinates()->asString(),
+                'target_coords' => $targetCoordsString,
+                'attack' => $attackFuel,
+                'recycler' => $recyclerFuel,
+                'total' => $totalFuel,
+                'flight_duration_seconds' => $flightDurationSeconds,
+            ],
             'moon_chance' => (int)round($moonChanceSum / $iterations),
             'profit' => [
                 'without_debris' => $avgLootTotal - $avgAttackerLossTotal,
                 'with_debris' => $avgLootTotal + $avgDebrisTotal - $avgAttackerLossTotal,
+                'without_debris_after_fuel' => $avgLootTotal - $avgAttackerLossTotal - $attackFuel,
+                'with_debris_after_fuel' => $avgLootTotal + $avgDebrisTotal - $avgAttackerLossTotal - $totalFuel,
+            ],
+            'input_summary' => [
+                'attacker_tech' => [
+                    'weapon' => $attackerWeapon,
+                    'shield' => $attackerShield,
+                    'armor' => $attackerArmor,
+                    'hyperspace' => $attackerHyperspace,
+                    'class' => $attackerClass,
+                ],
+                'defender_tech' => [
+                    'weapon' => $defenderWeapon,
+                    'shield' => $defenderShield,
+                    'armor' => $defenderArmor,
+                    'class' => $defenderClass,
+                    'is_moon' => $defenderIsMoon,
+                ],
+                'attacker_total_ships' => $attackerCollection->getAmount(),
+                'attacker_units' => $attackerUnitsSummary,
+                'target_coords' => $targetCoordsString,
             ],
             'raid_waves' => $raidWaves,
             'attacker_breakdown' => $attackerBreakdown,

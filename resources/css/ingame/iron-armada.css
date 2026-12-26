@@ -3354,6 +3354,372 @@ button.ia-msg-act-btn {
     color: #fff !important;
 }
 
+/* ===== Combat Simulator Scenario Comparison & Quick Round Diff ===== */
+.ia-sim-outcome-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-left: auto;
+}
+.ia-sim-outcome-actions .ia-sim-outcome-dispatch-btn {
+    margin-left: 0;
+}
+.ia-sim-compare-act-btn {
+    padding: 3px 9px;
+    border-radius: 2px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    border: 1px solid rgba(98, 166, 224, .65);
+    background: rgba(34, 84, 134, .32);
+    color: #cde8ff;
+}
+.ia-sim-compare-act-btn:hover {
+    background: rgba(34, 84, 134, .52);
+    border-color: #8cc9ff;
+    color: #fff;
+}
+.ia-sim-compare-act-btn.is-pin {
+    border-color: rgba(235, 168, 72, .75);
+    background: rgba(209, 133, 51, .24);
+    color: #ffe3b8;
+}
+.ia-sim-compare-act-btn.is-pin:hover,
+.ia-sim-compare-act-btn.is-pin.is-pinned {
+    background: rgba(209, 133, 51, .42);
+    border-color: #f6c26b;
+    color: #fff;
+}
+.ia-sim-compare-panel {
+    margin-bottom: 14px;
+    padding: 10px 12px;
+    background: linear-gradient(180deg, rgba(14, 24, 38, .92), rgba(9, 15, 24, .95));
+    border: 1px solid rgba(98, 166, 224, .45);
+    border-top: 2px solid var(--ia-amber);
+    border-radius: 2px;
+}
+.ia-sim-compare-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+}
+.ia-sim-compare-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.ia-sim-compare-title-wrap h4 {
+    margin: 0;
+    font-family: "Barlow Condensed", sans-serif;
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--ia-amber-hi);
+}
+.ia-sim-compare-badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 2px;
+    font-size: 11px;
+    background: rgba(209, 133, 51, .18);
+    border: 1px solid rgba(209, 133, 51, .55);
+    color: #ffdca6;
+}
+.ia-sim-compare-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.ia-sim-compare-ctrl-btn {
+    padding: 3px 8px;
+    border-radius: 2px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    background: rgba(26, 44, 68, .75);
+    border: 1px solid var(--ia-seam);
+    color: var(--ia-ink2);
+}
+.ia-sim-compare-ctrl-btn:hover {
+    background: rgba(38, 66, 102, .85);
+    border-color: var(--ia-steel-hi);
+    color: #fff;
+}
+.ia-sim-compare-ctrl-btn.is-danger {
+    border-color: rgba(224, 96, 63, .55);
+    color: #ffc2b0;
+}
+.ia-sim-compare-ctrl-btn.is-danger:hover {
+    background: rgba(186, 62, 44, .35);
+    border-color: #ff9c87;
+    color: #fff;
+}
+.ia-sim-saved-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 6px 0 8px;
+    padding: 6px 8px;
+    background: rgba(10, 17, 27, .72);
+    border: 1px solid var(--ia-seam-dim);
+    border-radius: 2px;
+}
+.ia-sim-saved-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ia-steel-hi);
+    text-transform: uppercase;
+    letter-spacing: .05em;
+}
+.ia-sim-saved-list {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.ia-sim-saved-chip {
+    display: inline-flex;
+    align-items: stretch;
+    border: 1px solid var(--ia-seam);
+    border-radius: 2px;
+    background: rgba(18, 30, 48, .82);
+    overflow: hidden;
+}
+.ia-sim-saved-chip.is-baseline {
+    border-color: var(--ia-amber);
+    box-shadow: 0 0 0 1px rgba(209, 133, 51, .28);
+}
+.ia-sim-saved-select,
+.ia-sim-saved-restore,
+.ia-sim-saved-del {
+    border: 0;
+    background: transparent;
+    color: var(--ia-ink2);
+    font-size: 11px;
+    cursor: pointer;
+    padding: 3px 7px;
+}
+.ia-sim-saved-select {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-weight: 600;
+}
+.ia-sim-saved-select:hover {
+    background: rgba(45, 76, 114, .45);
+    color: #fff;
+}
+.ia-sim-saved-meta {
+    font-size: 10px;
+    color: var(--ia-ink3);
+    font-weight: 400;
+}
+.ia-sim-saved-restore {
+    border-left: 1px solid var(--ia-seam-dim);
+    color: #a4d1f7;
+}
+.ia-sim-saved-restore:hover {
+    background: rgba(45, 76, 114, .55);
+    color: #fff;
+}
+.ia-sim-saved-del {
+    border-left: 1px solid var(--ia-seam-dim);
+    color: #d68b7a;
+    font-weight: 700;
+}
+.ia-sim-saved-del:hover {
+    background: rgba(186, 62, 44, .45);
+    color: #fff;
+}
+.ia-sim-compare-waiting {
+    padding: 8px 10px;
+    font-size: 11px;
+    color: var(--ia-ink3);
+    background: rgba(15, 24, 38, .65);
+    border: 1px dashed rgba(98, 166, 224, .35);
+    border-radius: 2px;
+}
+.ia-sim-compare-tweaks {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+    font-size: 11px;
+}
+.ia-sim-tweaks-label {
+    font-weight: 700;
+    color: var(--ia-steel-hi);
+}
+.ia-sim-tweaks-same {
+    color: var(--ia-ink3);
+    font-style: italic;
+}
+.ia-sim-tweak-pill {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 2px;
+    background: rgba(54, 114, 178, .22);
+    border: 1px solid rgba(98, 166, 224, .48);
+    color: #cfe8ff;
+    font-size: 11px;
+}
+.ia-sim-compare-table-wrap {
+    overflow-x: auto;
+    max-inline-size: 100%;
+    container-type: inline-size;
+}
+.ia-sim-compare-table,
+.ia-sim-round-diff-table {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+.ia-sim-compare-table thead th,
+.ia-sim-round-diff-table thead th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    text-align: right;
+    padding: 5px 8px;
+}
+.ia-sim-compare-table thead th:first-child,
+.ia-sim-round-diff-table thead th:first-child {
+    text-align: left;
+}
+.ia-sim-compare-table tbody th,
+.ia-sim-round-diff-table tbody th {
+    text-align: left;
+    font-weight: 600;
+    color: var(--ia-ink2);
+    padding: 5px 8px;
+    white-space: nowrap;
+}
+.ia-sim-compare-table tbody td,
+.ia-sim-round-diff-table tbody td {
+    text-align: right;
+    padding: 5px 8px;
+    white-space: nowrap;
+}
+.ia-sim-compare-table tbody tr.is-highlight th,
+.ia-sim-compare-table tbody tr.is-highlight td {
+    background: rgba(209, 133, 51, .1);
+    border-top: 1px solid rgba(209, 133, 51, .45);
+}
+.ia-sim-compare-sub {
+    font-size: 10px;
+    color: var(--ia-ink3);
+}
+.ia-sim-compare-table .is-pos-txt { color: #8be38b; }
+.ia-sim-compare-table .is-neg-txt { color: #ff9b85; }
+.ia-sim-delta {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 2px;
+    font-size: 11px;
+    font-weight: 700;
+}
+.ia-sim-delta.is-better {
+    color: #b8f2cc;
+    background: rgba(52, 148, 104, .24);
+    border: 1px solid rgba(111, 207, 151, .5);
+}
+.ia-sim-delta.is-worse {
+    color: #ffc5b8;
+    background: rgba(186, 62, 44, .26);
+    border: 1px solid rgba(235, 108, 88, .55);
+}
+.ia-sim-delta.is-neutral {
+    color: var(--ia-ink3);
+    background: rgba(80, 104, 132, .18);
+    border: 1px solid rgba(120, 148, 180, .3);
+    font-weight: 500;
+}
+.ia-sim-round-diff-details {
+    margin-top: 10px;
+    border: 1px solid var(--ia-seam-dim);
+    border-radius: 2px;
+    background: rgba(8, 14, 22, .7);
+}
+.ia-sim-round-diff-details > summary {
+    cursor: pointer;
+    padding: 6px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ia-steel-hi);
+    user-select: none;
+}
+.ia-sim-round-diff-details > summary:hover {
+    color: #fff;
+}
+.ia-sim-round-diff-details[open] > summary {
+    border-bottom: 1px solid var(--ia-seam-dim);
+}
+@container (width < 540px) {
+    .ia-sim-compare-table,
+    .ia-sim-compare-table thead,
+    .ia-sim-compare-table tbody,
+    .ia-sim-compare-table tr,
+    .ia-sim-compare-table th,
+    .ia-sim-compare-table td,
+    .ia-sim-round-diff-table,
+    .ia-sim-round-diff-table thead,
+    .ia-sim-round-diff-table tbody,
+    .ia-sim-round-diff-table tr,
+    .ia-sim-round-diff-table th,
+    .ia-sim-round-diff-table td {
+        display: block;
+    }
+    .ia-sim-compare-table thead,
+    .ia-sim-round-diff-table thead {
+        display: none;
+    }
+    .ia-sim-compare-table tbody tr,
+    .ia-sim-round-diff-table tbody tr {
+        margin-block-end: 8px;
+        border: 1px solid var(--ia-seam-dim);
+        border-radius: 2px;
+        padding: 4px 6px;
+    }
+    .ia-sim-compare-table tbody th,
+    .ia-sim-round-diff-table tbody th {
+        border-bottom: 1px solid var(--ia-seam-dim);
+        margin-bottom: 4px;
+        color: var(--ia-amber-hi);
+    }
+    .ia-sim-compare-table tbody td,
+    .ia-sim-round-diff-table tbody td {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        text-align: right;
+        white-space: normal;
+        padding: 3px 4px;
+    }
+    .ia-sim-compare-table td:nth-child(2)::before { content: var(--col-base) ": "; color: var(--ia-ink3); font-weight: 600; }
+    .ia-sim-compare-table td:nth-child(3)::before { content: var(--col-curr) ": "; color: var(--ia-ink3); font-weight: 600; }
+    .ia-sim-compare-table td:nth-child(4)::before { content: var(--col-delta) ": "; color: var(--ia-ink3); font-weight: 600; }
+    .ia-sim-round-diff-table td:nth-child(2)::before { content: var(--col-atk-rem) ": "; color: var(--ia-ink3); font-weight: 600; }
+    .ia-sim-round-diff-table td:nth-child(3)::before { content: var(--col-def-rem) ": "; color: var(--ia-ink3); font-weight: 600; }
+    .ia-sim-round-diff-table td:nth-child(4)::before { content: var(--col-atk-pwr) ": "; color: var(--ia-ink3); font-weight: 600; }
+    .ia-sim-round-diff-table td:nth-child(5)::before { content: var(--col-def-pwr) ": "; color: var(--ia-ink3); font-weight: 600; }
+}
+@media (max-width: 720px) {
+    .ia-sim-outcome-actions {
+        margin-left: 0;
+    }
+}
+
+
 
 
 

@@ -422,4 +422,128 @@ class CombatSimulatorTest extends IsolatedAccountTestCase
         $this->assertStringNotContainsString('galaxy=', $shipsOnlyUrl);
         $this->assertStringNotContainsString('mission=', $shipsOnlyUrl);
     }
+
+    public function testSimulatorComputesFuelProfitScenarioSummaryAndRendersComparePanel(): void
+    {
+        // 1. Simulator page renders Scenario Comparison & Quick Round Diff panel & controls
+        $page = $this->get(route('simulator.index'));
+        $page->assertStatus(200);
+        $page->assertSee('id="iaSimComparePanel"', false);
+        $page->assertSee('id="iaSimCompareTable"', false);
+        $page->assertSee('id="iaSimRoundDiffDetails"', false);
+        $page->assertSee('id="iaSimRoundDiffTable"', false);
+        $page->assertSee('id="iaSimRestoreBaselineBtn"', false);
+        $page->assertSee('id="iaSimPromoteBaselineBtn"', false);
+        $page->assertSee('id="iaSimClearCompareBtn"', false);
+        $page->assertSee('id="iaSimSavedScenariosList"', false);
+        $page->assertSee(__('t_ingame.simulator.compare_title'));
+
+        // Ensure target coordinates differ from origin planet so flight distance > 0
+        $originCoords = $this->planetService->getPlanetCoordinates();
+        $targetSystem = $originCoords->system === 250 ? 251 : 250;
+
+        // 2. Baseline run WITH target coordinates computes exact attack + recycler fuel & fuel-adjusted profit
+        $baselineRes = $this->postJson('/simulator/run', [
+            'iterations' => 1,
+            'attacker_weapon' => 8,
+            'attacker_shield' => 7,
+            'attacker_armor' => 9,
+            'attacker_hyperspace' => 4,
+            'attacker_units' => [
+                'battle_ship' => 15,
+                'large_cargo' => 5,
+            ],
+            'defender_weapon' => 4,
+            'defender_shield' => 4,
+            'defender_armor' => 4,
+            'defender_metal' => 150000,
+            'defender_crystal' => 80000,
+            'defender_deuterium' => 20000,
+            'defender_ships' => ['light_fighter' => 40],
+            'defender_defenses' => ['rocket_launcher' => 20],
+            'target_galaxy' => $originCoords->galaxy,
+            'target_system' => $targetSystem,
+            'target_position' => 7,
+        ]);
+
+        $baselineRes->assertStatus(200);
+        $base = $baselineRes->json('result');
+
+        $this->assertTrue($base['fuel']['estimated']);
+        $this->assertSame($originCoords->asString(), $base['fuel']['origin_coords']);
+        $this->assertSame($originCoords->galaxy . ':' . $targetSystem . ':7', $base['fuel']['target_coords']);
+        $this->assertGreaterThan(0, $base['fuel']['attack']);
+        $this->assertGreaterThan(0, $base['fuel']['recycler']);
+        $this->assertSame($base['fuel']['attack'] + $base['fuel']['recycler'], $base['fuel']['total']);
+        $this->assertGreaterThan(0, $base['fuel']['flight_duration_seconds']);
+
+        $this->assertSame(
+            $base['profit']['without_debris'] - $base['fuel']['attack'],
+            $base['profit']['without_debris_after_fuel']
+        );
+        $this->assertSame(
+            $base['profit']['with_debris'] - $base['fuel']['total'],
+            $base['profit']['with_debris_after_fuel']
+        );
+
+        $this->assertSame(20, $base['input_summary']['attacker_total_ships']);
+        $this->assertSame(['battle_ship' => 15, 'large_cargo' => 5], $base['input_summary']['attacker_units']);
+        $this->assertSame(8, $base['input_summary']['attacker_tech']['weapon']);
+        $this->assertSame(7, $base['input_summary']['attacker_tech']['shield']);
+        $this->assertSame(9, $base['input_summary']['attacker_tech']['armor']);
+        $this->assertSame(4, $base['input_summary']['attacker_tech']['hyperspace']);
+
+        // 3. Tweaked run with larger fleet & higher weapon tech reflects higher attack fuel & updated summary
+        $tweakedRes = $this->postJson('/simulator/run', [
+            'iterations' => 1,
+            'attacker_weapon' => 10,
+            'attacker_shield' => 7,
+            'attacker_armor' => 9,
+            'attacker_hyperspace' => 4,
+            'attacker_units' => [
+                'battle_ship' => 30,
+                'large_cargo' => 5,
+            ],
+            'defender_weapon' => 4,
+            'defender_shield' => 4,
+            'defender_armor' => 4,
+            'defender_metal' => 150000,
+            'defender_crystal' => 80000,
+            'defender_deuterium' => 20000,
+            'defender_ships' => ['light_fighter' => 40],
+            'defender_defenses' => ['rocket_launcher' => 20],
+            'target_galaxy' => $originCoords->galaxy,
+            'target_system' => $targetSystem,
+            'target_position' => 7,
+        ]);
+
+        $tweakedRes->assertStatus(200);
+        $tweaked = $tweakedRes->json('result');
+        $this->assertGreaterThan($base['fuel']['attack'], $tweaked['fuel']['attack']);
+        $this->assertSame(35, $tweaked['input_summary']['attacker_total_ships']);
+        $this->assertSame(10, $tweaked['input_summary']['attacker_tech']['weapon']);
+        $this->assertSame(
+            $tweaked['profit']['with_debris'] - $tweaked['fuel']['total'],
+            $tweaked['profit']['with_debris_after_fuel']
+        );
+
+        // 4. Run WITHOUT target coordinates leaves fuel unestimated (0) and preserves base profit
+        $noCoordsRes = $this->postJson('/simulator/run', [
+            'iterations' => 1,
+            'attacker_units' => ['battle_ship' => 15],
+            'defender_ships' => ['light_fighter' => 10],
+            'defender_defenses' => [],
+        ]);
+
+        $noCoordsRes->assertStatus(200);
+        $noCoords = $noCoordsRes->json('result');
+        $this->assertFalse($noCoords['fuel']['estimated']);
+        $this->assertSame(0, $noCoords['fuel']['attack']);
+        $this->assertSame(0, $noCoords['fuel']['recycler']);
+        $this->assertSame(0, $noCoords['fuel']['total']);
+        $this->assertNull($noCoords['fuel']['flight_duration_seconds']);
+        $this->assertNull($noCoords['input_summary']['target_coords']);
+        $this->assertSame($noCoords['profit']['without_debris'], $noCoords['profit']['without_debris_after_fuel']);
+        $this->assertSame($noCoords['profit']['with_debris'], $noCoords['profit']['with_debris_after_fuel']);
+    }
 }

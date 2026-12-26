@@ -172,6 +172,74 @@
                             </div>
                         </div>
 
+                        {{-- Scenario Comparison & Quick Round Diff --}}
+                        <section id="iaSimComparePanel" class="ia-sim-compare-panel" aria-labelledby="iaSimCompareHeading" style="display:none;">
+                            <div class="ia-sim-compare-head">
+                                <div class="ia-sim-compare-title-wrap">
+                                    <h4 id="iaSimCompareHeading">{{ __('t_ingame.simulator.compare_title') }}</h4>
+                                    <span id="iaSimCompareBaselineLabel" class="ia-sim-compare-badge"></span>
+                                </div>
+                                <div class="ia-sim-compare-controls">
+                                    <button type="button" id="iaSimRestoreBaselineBtn" class="ia-sim-compare-ctrl-btn">
+                                        {{ __('t_ingame.simulator.compare_restore_baseline') }}
+                                    </button>
+                                    <button type="button" id="iaSimPromoteBaselineBtn" class="ia-sim-compare-ctrl-btn" style="display:none;">
+                                        {{ __('t_ingame.simulator.compare_promote_current') }}
+                                    </button>
+                                    <button type="button" id="iaSimClearCompareBtn" class="ia-sim-compare-ctrl-btn is-danger">
+                                        {{ __('t_ingame.simulator.compare_clear_btn') }}
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div id="iaSimCompareStatus" class="ia-sim-preset-status" role="status" aria-live="polite" hidden></div>
+
+                            <div id="iaSimSavedScenariosBar" class="ia-sim-saved-bar" style="display:none;">
+                                <span class="ia-sim-saved-title">{{ __('t_ingame.simulator.compare_saved_title') }}:</span>
+                                <div id="iaSimSavedScenariosList" class="ia-sim-saved-list"></div>
+                            </div>
+
+                            <div id="iaSimCompareWaiting" class="ia-sim-compare-waiting" style="display:none;">
+                                {{ __('t_ingame.simulator.compare_waiting_hint') }}
+                            </div>
+
+                            <div id="iaSimCompareDiffBody" style="display:none;">
+                                <div id="iaSimCompareTweaks" class="ia-sim-compare-tweaks"></div>
+
+                                <div tabindex="0" role="region" aria-labelledby="iaSimCompareHeading" class="ia-sim-compare-table-wrap">
+                                    <table class="members bborder ia-sim-table ia-sim-compare-table" id="iaSimCompareTable">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">{{ __('t_ingame.simulator.compare_metric_col') }}</th>
+                                                <th scope="col" id="iaSimCompareBaseColHead">{{ __('t_ingame.simulator.compare_baseline_tag') }}</th>
+                                                <th scope="col" id="iaSimCompareCurrColHead">{{ __('t_ingame.simulator.compare_current_tag') }}</th>
+                                                <th scope="col">{{ __('t_ingame.simulator.compare_delta_col') }}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody></tbody>
+                                    </table>
+                                </div>
+
+                                <details id="iaSimRoundDiffDetails" class="ia-sim-round-diff-details" style="display:none;">
+                                    <summary id="iaSimRoundDiffSummary"></summary>
+                                    <div tabindex="0" role="region" aria-labelledby="iaSimRoundDiffSummary" class="ia-sim-compare-table-wrap">
+                                        <table class="members bborder ia-sim-table ia-sim-round-diff-table" id="iaSimRoundDiffTable">
+                                            <thead>
+                                                <tr>
+                                                    <th scope="col">{{ __('t_ingame.simulator.col_round') }}</th>
+                                                    <th scope="col">{{ __('t_ingame.simulator.compare_col_atk_rem') }}</th>
+                                                    <th scope="col">{{ __('t_ingame.simulator.compare_col_def_rem') }}</th>
+                                                    <th scope="col">{{ __('t_ingame.simulator.compare_col_atk_pwr') }}</th>
+                                                    <th scope="col">{{ __('t_ingame.simulator.compare_col_def_pwr') }}</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody></tbody>
+                                        </table>
+                                    </div>
+                                </details>
+                            </div>
+                        </section>
+
                         {{-- Multi-Wave Raid Follow-Up Planner --}}
                         <div id="iaSimWavesWrap" class="ia-waves-panel ia-sim-waves-panel" style="{{ $prefill_wave_plan !== null ? '' : 'display:none;' }}">
                             <div class="ia-waves-head">
@@ -371,6 +439,51 @@
             'dispatchThisFleetTitleCoords' => __('t_ingame.simulator.dispatch_this_fleet_title_coords'),
             'dispatchThisFleetTitleShipsOnly' => __('t_ingame.simulator.dispatch_this_fleet_title_ships_only'),
             'dispatchThisFleetEmpty' => __('t_ingame.simulator.dispatch_this_fleet_empty'),
+            'weapons' => __('t_ingame.simulator.weapons'),
+            'shielding' => __('t_ingame.simulator.shielding'),
+            'armour' => __('t_ingame.simulator.armour'),
+            'hyperspace' => __('t_ingame.simulator.hyperspace'),
+            'fuelCost' => __('t_ingame.simulator.fuel_cost'),
+            'fuelBreakdown' => __('t_ingame.simulator.fuel_breakdown'),
+            'fuelEnterCoords' => __('t_ingame.simulator.fuel_enter_coords'),
+            'profitAfterFuel' => __('t_ingame.simulator.profit_after_fuel'),
+            'profitLootAfterFuel' => __('t_ingame.simulator.profit_loot_after_fuel'),
+            'profitDebrisAfterFuel' => __('t_ingame.simulator.profit_debris_after_fuel'),
+            'pinBaselineBtn' => __('t_ingame.simulator.pin_baseline_btn'),
+            'updateBaselineBtn' => __('t_ingame.simulator.update_baseline_btn'),
+            'saveScenarioBtn' => __('t_ingame.simulator.save_scenario_btn'),
+            'compareBaselineTag' => __('t_ingame.simulator.compare_baseline_tag'),
+            'compareCurrentTag' => __('t_ingame.simulator.compare_current_tag'),
+            'compareDeltaCol' => __('t_ingame.simulator.compare_delta_col'),
+            'compareSetBaselineTitle' => __('t_ingame.simulator.compare_set_baseline_title'),
+            'compareRestoreTitle' => __('t_ingame.simulator.compare_restore_title'),
+            'compareRemoveAria' => __('t_ingame.simulator.compare_remove_aria'),
+            'compareChangesLabel' => __('t_ingame.simulator.compare_changes_label'),
+            'compareNoInputChanges' => __('t_ingame.simulator.compare_no_input_changes'),
+            'compareMetricWinRate' => __('t_ingame.simulator.compare_metric_win_rate'),
+            'compareMetricRounds' => __('t_ingame.simulator.compare_metric_rounds'),
+            'compareMetricAtkLoss' => __('t_ingame.simulator.compare_metric_atk_loss'),
+            'compareMetricDefLoss' => __('t_ingame.simulator.compare_metric_def_loss'),
+            'compareMetricLoot' => __('t_ingame.simulator.compare_metric_loot'),
+            'compareMetricDebris' => __('t_ingame.simulator.compare_metric_debris'),
+            'compareMetricFuel' => __('t_ingame.simulator.compare_metric_fuel'),
+            'compareMetricProfitLoot' => __('t_ingame.simulator.compare_metric_profit_loot'),
+            'compareMetricProfitTotal' => __('t_ingame.simulator.compare_metric_profit_total'),
+            'compareRoundDiffSummary' => __('t_ingame.simulator.compare_round_diff_summary'),
+            'compareColAtkRem' => __('t_ingame.simulator.compare_col_atk_rem'),
+            'compareColDefRem' => __('t_ingame.simulator.compare_col_def_rem'),
+            'compareColAtkPwr' => __('t_ingame.simulator.compare_col_atk_pwr'),
+            'compareColDefPwr' => __('t_ingame.simulator.compare_col_def_pwr'),
+            'compareRoundEnded' => __('t_ingame.simulator.compare_round_ended'),
+            'compareStatusPinned' => __('t_ingame.simulator.compare_status_pinned'),
+            'compareStatusSaved' => __('t_ingame.simulator.compare_status_saved'),
+            'compareStatusRestored' => __('t_ingame.simulator.compare_status_restored'),
+            'compareStatusCleared' => __('t_ingame.simulator.compare_status_cleared'),
+            'compareStatusLimit' => __('t_ingame.simulator.compare_status_limit'),
+            'compareRunLabel' => __('t_ingame.simulator.compare_run_label'),
+            'compareShipsShort' => __('t_ingame.simulator.compare_ships_short'),
+            'compareSameLabel' => __('t_ingame.simulator.compare_same_label'),
+            'colRound' => __('t_ingame.simulator.col_round'),
         ];
     @endphp
 
@@ -973,6 +1086,9 @@
                 lastSimResult = null;
                 renderWavePlan(null);
                 syncLaunchDispatchButtons();
+                if (typeof renderComparePanel === 'function') {
+                    renderComparePanel();
+                }
             });
 
             function runSimulation() {
@@ -1054,8 +1170,626 @@
                 runBtnEl.addEventListener('click', runSimulation);
             }
 
+            const COMPARE_STORAGE_KEY = 'ia_sim_compare_v1';
+            const MAX_SAVED_SCENARIOS = 6;
+            let runCounterSeq = 0;
+            let currentRunSnap = null;
+            let compareState = loadCompareState();
+
+            function loadCompareState() {
+                try {
+                    const raw = window.sessionStorage ? window.sessionStorage.getItem(COMPARE_STORAGE_KEY) : null;
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        if (parsed && typeof parsed === 'object') {
+                            return {
+                                nextRunNum: Number(parsed.nextRunNum || 1),
+                                baseline: parsed.baseline || null,
+                                saved: Array.isArray(parsed.saved) ? parsed.saved.slice(0, MAX_SAVED_SCENARIOS) : [],
+                            };
+                        }
+                    }
+                } catch (e) {
+                    // Ignore storage errors (private mode / quota)
+                }
+                return { nextRunNum: 1, baseline: null, saved: [] };
+            }
+
+            function persistCompareState() {
+                try {
+                    if (window.sessionStorage) {
+                        window.sessionStorage.setItem(COMPARE_STORAGE_KEY, JSON.stringify(compareState));
+                    }
+                } catch (e) {
+                    // Ignore storage errors
+                }
+            }
+
+            function signedFmtShort(val) {
+                const v = Number(val || 0);
+                const abs = Math.abs(v);
+                const sign = v > 0 ? '+' : (v < 0 ? '-' : '');
+                if (abs >= 1000000000) return sign + (abs / 1000000000).toFixed(2) + 'B';
+                if (abs >= 1000000) return sign + (abs / 1000000).toFixed(2) + 'M';
+                if (abs >= 1000) return sign + (abs / 1000).toFixed(1) + 'K';
+                return (v > 0 ? '+' : '') + v.toLocaleString();
+            }
+
+            function setCompareStatus(msg, ok) {
+                const statusEl = document.getElementById('iaSimCompareStatus');
+                if (!statusEl) return;
+                if (!msg) {
+                    statusEl.hidden = true;
+                    statusEl.textContent = '';
+                    statusEl.className = 'ia-sim-preset-status';
+                    return;
+                }
+                statusEl.hidden = false;
+                statusEl.textContent = msg;
+                statusEl.className = 'ia-sim-preset-status ' + (ok ? 'is-ok' : 'is-err');
+            }
+
+            function readCurrentScenarioInputs(result) {
+                const summary = (result && result.input_summary) ? result.input_summary : null;
+                const atkUnits = summary && summary.attacker_units
+                    ? Object.assign({}, summary.attacker_units)
+                    : readAttackerUnits();
+                const atkTech = summary && summary.attacker_tech
+                    ? Object.assign({}, summary.attacker_tech)
+                    : {
+                        weapon: parseInt((document.getElementById('sim_atk_weapon') || {}).value || '0', 10) || 0,
+                        shield: parseInt((document.getElementById('sim_atk_shield') || {}).value || '0', 10) || 0,
+                        armor: parseInt((document.getElementById('sim_atk_armor') || {}).value || '0', 10) || 0,
+                        hyperspace: parseInt((document.getElementById('sim_atk_hyperspace') || {}).value || '0', 10) || 0,
+                        class: (document.getElementById('sim_atk_class') || {}).value || null,
+                    };
+                const defTech = summary && summary.defender_tech
+                    ? Object.assign({}, summary.defender_tech)
+                    : {
+                        weapon: parseInt((document.getElementById('sim_def_weapon') || {}).value || '0', 10) || 0,
+                        shield: parseInt((document.getElementById('sim_def_shield') || {}).value || '0', 10) || 0,
+                        armor: parseInt((document.getElementById('sim_def_armor') || {}).value || '0', 10) || 0,
+                        class: (document.getElementById('sim_def_class') || {}).value || null,
+                        is_moon: !!(document.getElementById('sim_def_moon') || {}).checked,
+                    };
+                let totalShips = 0;
+                Object.keys(atkUnits).forEach(function (k) { totalShips += Number(atkUnits[k] || 0); });
+                return {
+                    attacker_units: atkUnits,
+                    attacker_total_ships: summary ? Number(summary.attacker_total_ships || totalShips) : totalShips,
+                    attacker_tech: atkTech,
+                    defender_tech: defTech,
+                };
+            }
+
+            function buildScenarioSnapshot(result) {
+                const inputs = readCurrentScenarioInputs(result);
+                const runNum = compareState.nextRunNum++;
+                const activePreset = activePresetId ? findPresetById(activePresetId) : null;
+                const baseName = activePreset
+                    ? activePreset.name
+                    : interpolate(loca.compareRunLabel, { num: runNum });
+                const techTag = 'W' + inputs.attacker_tech.weapon + '/S' + inputs.attacker_tech.shield + '/A' + inputs.attacker_tech.armor;
+                const shipsTag = interpolate(loca.compareShipsShort, { count: fmt(inputs.attacker_total_ships) });
+
+                return {
+                    id: 'scn_' + Date.now() + '_' + (++runCounterSeq),
+                    runUid: result._runUid || runCounterSeq,
+                    label: baseName + ' · ' + shipsTag + ' · ' + techTag,
+                    shortLabel: baseName,
+                    inputs: inputs,
+                    result: {
+                        iterations: result.iterations,
+                        outcomes: result.outcomes,
+                        avg_rounds: result.avg_rounds,
+                        attacker_loss: result.attacker_loss,
+                        defender_loss: result.defender_loss,
+                        loot: result.loot,
+                        debris: result.debris,
+                        fuel: result.fuel || { estimated: false, attack: 0, recycler: 0, total: 0 },
+                        profit: result.profit,
+                        sample_rounds: Array.isArray(result.sample_rounds) ? result.sample_rounds : [],
+                    },
+                };
+            }
+
+            function upsertSavedScenario(snap) {
+                let replaced = false;
+                let existingIdx = -1;
+                for (let i = 0; i < compareState.saved.length; i++) {
+                    if (compareState.saved[i].id === snap.id || compareState.saved[i].runUid === snap.runUid) {
+                        existingIdx = i;
+                        break;
+                    }
+                }
+                if (existingIdx >= 0) {
+                    compareState.saved[existingIdx] = snap;
+                } else {
+                    if (compareState.saved.length >= MAX_SAVED_SCENARIOS) {
+                        compareState.saved.shift();
+                        replaced = true;
+                    }
+                    compareState.saved.push(snap);
+                }
+                return replaced;
+            }
+
+            function pinCurrentAsBaseline() {
+                if (!lastSimResult) return;
+                if (!currentRunSnap || currentRunSnap.runUid !== lastSimResult._runUid) {
+                    currentRunSnap = buildScenarioSnapshot(lastSimResult);
+                }
+                compareState.baseline = currentRunSnap;
+                upsertSavedScenario(currentRunSnap);
+                persistCompareState();
+                updateOutcomeActionButtons();
+                renderComparePanel();
+                setCompareStatus(interpolate(loca.compareStatusPinned, { name: currentRunSnap.label }), true);
+            }
+
+            function saveCurrentScenario() {
+                if (!lastSimResult) return;
+                if (!currentRunSnap || currentRunSnap.runUid !== lastSimResult._runUid) {
+                    currentRunSnap = buildScenarioSnapshot(lastSimResult);
+                }
+                const replaced = upsertSavedScenario(currentRunSnap);
+                if (!compareState.baseline) {
+                    compareState.baseline = currentRunSnap;
+                }
+                persistCompareState();
+                updateOutcomeActionButtons();
+                renderComparePanel();
+                const msg = replaced
+                    ? interpolate(loca.compareStatusLimit, { max: MAX_SAVED_SCENARIOS })
+                    : interpolate(loca.compareStatusSaved, {
+                        name: currentRunSnap.shortLabel,
+                        count: compareState.saved.length,
+                        max: MAX_SAVED_SCENARIOS,
+                    });
+                setCompareStatus(msg, true);
+            }
+
+            function restoreScenarioInputs(snap) {
+                if (!snap || !snap.inputs) return;
+                activePresetId = null;
+                applyAttackerUnits(snap.inputs.attacker_units || {});
+                const t = snap.inputs.attacker_tech || {};
+                if (document.getElementById('sim_atk_weapon')) document.getElementById('sim_atk_weapon').value = t.weapon ?? 0;
+                if (document.getElementById('sim_atk_shield')) document.getElementById('sim_atk_shield').value = t.shield ?? 0;
+                if (document.getElementById('sim_atk_armor')) document.getElementById('sim_atk_armor').value = t.armor ?? 0;
+                if (document.getElementById('sim_atk_hyperspace')) document.getElementById('sim_atk_hyperspace').value = t.hyperspace ?? 0;
+                if (document.getElementById('sim_atk_class')) document.getElementById('sim_atk_class').value = t.class !== null && t.class !== undefined ? String(t.class) : '';
+                renderPresetsList();
+                syncLaunchDispatchButtons();
+                setCompareStatus(interpolate(loca.compareStatusRestored, { name: snap.label }), true);
+            }
+
+            function formatDeltaCell(delta, higherIsBetter, opts) {
+                const options = opts || {};
+                const num = Number(delta || 0);
+                const threshold = options.epsilon || 0;
+                if (Math.abs(num) <= threshold) {
+                    return '<span class="ia-sim-delta is-neutral">' + esc(loca.compareSameLabel) + '</span>';
+                }
+                const isBetter = higherIsBetter ? (num > 0) : (num < 0);
+                const cls = isBetter ? 'is-better' : 'is-worse';
+                let formatted;
+                if (options.suffix === '%') {
+                    formatted = (num > 0 ? '+' : '') + num + '%';
+                } else if (options.decimals) {
+                    formatted = (num > 0 ? '+' : '') + num.toFixed(options.decimals);
+                } else {
+                    formatted = (num > 0 ? '+' : '') + Math.round(num).toLocaleString();
+                }
+                return '<span class="ia-sim-delta ' + cls + '">' + esc(formatted) + '</span>';
+            }
+
+            function buildTweaksList(baseInputs, currInputs) {
+                const diffs = [];
+                if (!baseInputs || !currInputs) return diffs;
+
+                const bt = baseInputs.attacker_tech || {};
+                const ct = currInputs.attacker_tech || {};
+                const techFields = [
+                    { key: 'weapon', label: loca.weapons },
+                    { key: 'shield', label: loca.shielding },
+                    { key: 'armor', label: loca.armour },
+                    { key: 'hyperspace', label: loca.hyperspace },
+                ];
+                techFields.forEach(function (tf) {
+                    const bv = Number(bt[tf.key] || 0);
+                    const cv = Number(ct[tf.key] || 0);
+                    if (cv !== bv) {
+                        const d = cv - bv;
+                        diffs.push(tf.label + ' ' + (d > 0 ? '+' : '') + d + ' (' + bv + '→' + cv + ')');
+                    }
+                });
+
+                const bu = baseInputs.attacker_units || {};
+                const cu = currInputs.attacker_units || {};
+                const shipKeys = {};
+                Object.keys(bu).forEach(function (k) { shipKeys[k] = true; });
+                Object.keys(cu).forEach(function (k) { shipKeys[k] = true; });
+                Object.keys(shipKeys).forEach(function (shipKey) {
+                    const bv = Number(bu[shipKey] || 0);
+                    const cv = Number(cu[shipKey] || 0);
+                    if (cv !== bv) {
+                        const d = cv - bv;
+                        const title = attackerShipTitles[shipKey] || shipKey;
+                        diffs.push(title + ' ' + (d > 0 ? '+' : '') + fmt(d));
+                    }
+                });
+
+                return diffs;
+            }
+
+            function renderRoundDiff(baseRes, currRes) {
+                const detailsEl = document.getElementById('iaSimRoundDiffDetails');
+                const summaryEl = document.getElementById('iaSimRoundDiffSummary');
+                const tableEl = document.getElementById('iaSimRoundDiffTable');
+                const tbody = tableEl ? tableEl.querySelector('tbody') : null;
+                if (!detailsEl || !summaryEl || !tbody) return;
+
+                const baseRounds = Array.isArray(baseRes.sample_rounds) ? baseRes.sample_rounds : [];
+                const currRounds = Array.isArray(currRes.sample_rounds) ? currRes.sample_rounds : [];
+                const maxRounds = Math.max(baseRounds.length, currRounds.length);
+
+                if (maxRounds === 0) {
+                    detailsEl.style.display = 'none';
+                    return;
+                }
+
+                detailsEl.style.display = 'block';
+                summaryEl.textContent = interpolate(loca.compareRoundDiffSummary, {
+                    base_rounds: baseRounds.length,
+                    curr_rounds: currRounds.length,
+                });
+
+                tableEl.style.setProperty('--col-atk-rem', JSON.stringify(loca.compareColAtkRem));
+                tableEl.style.setProperty('--col-def-rem', JSON.stringify(loca.compareColDefRem));
+                tableEl.style.setProperty('--col-atk-pwr', JSON.stringify(loca.compareColAtkPwr));
+                tableEl.style.setProperty('--col-def-pwr', JSON.stringify(loca.compareColDefPwr));
+
+                const rowsHtml = [];
+                for (let idx = 0; idx < maxRounds; idx++) {
+                    const br = baseRounds[idx] || null;
+                    const cr = currRounds[idx] || null;
+
+                    const baseAtkRem = br ? Number(br.attacker_ships || 0) : null;
+                    const currAtkRem = cr ? Number(cr.attacker_ships || 0) : null;
+                    const baseDefRem = br ? Number(br.defender_units || 0) : null;
+                    const currDefRem = cr ? Number(cr.defender_units || 0) : null;
+                    const baseAtkPwr = br ? Number(br.attacker_damage || 0) : null;
+                    const currAtkPwr = cr ? Number(cr.attacker_damage || 0) : null;
+                    const baseDefPwr = br ? Number(br.defender_damage || 0) : null;
+                    const currDefPwr = cr ? Number(cr.defender_damage || 0) : null;
+
+                    const atkRemCell = (baseAtkRem !== null ? fmt(baseAtkRem) : esc(loca.compareRoundEnded)) +
+                        ' &rarr; ' + (currAtkRem !== null ? fmt(currAtkRem) : esc(loca.compareRoundEnded)) +
+                        (baseAtkRem !== null && currAtkRem !== null ? ' ' + formatDeltaCell(currAtkRem - baseAtkRem, true) : '');
+
+                    const defRemCell = (baseDefRem !== null ? fmt(baseDefRem) : esc(loca.compareRoundEnded)) +
+                        ' &rarr; ' + (currDefRem !== null ? fmt(currDefRem) : esc(loca.compareRoundEnded)) +
+                        (baseDefRem !== null && currDefRem !== null ? ' ' + formatDeltaCell(currDefRem - baseDefRem, false) : '');
+
+                    const atkPwrCell = (baseAtkPwr !== null ? fmtShort(baseAtkPwr) : esc(loca.none)) +
+                        ' &rarr; ' + (currAtkPwr !== null ? fmtShort(currAtkPwr) : esc(loca.none)) +
+                        (baseAtkPwr !== null && currAtkPwr !== null && currAtkPwr !== baseAtkPwr
+                            ? ' <span class="ia-sim-delta ' + (currAtkPwr >= baseAtkPwr ? 'is-better' : 'is-worse') + '">' + esc(signedFmtShort(currAtkPwr - baseAtkPwr)) + '</span>'
+                            : '');
+
+                    const defPwrCell = (baseDefPwr !== null ? fmtShort(baseDefPwr) : esc(loca.none)) +
+                        ' &rarr; ' + (currDefPwr !== null ? fmtShort(currDefPwr) : esc(loca.none)) +
+                        (baseDefPwr !== null && currDefPwr !== null && currDefPwr !== baseDefPwr
+                            ? ' <span class="ia-sim-delta ' + (currDefPwr <= baseDefPwr ? 'is-better' : 'is-worse') + '">' + esc(signedFmtShort(currDefPwr - baseDefPwr)) + '</span>'
+                            : '');
+
+                    rowsHtml.push(
+                        '<tr>' +
+                            '<th scope="row">' + esc(loca.colRound) + ' ' + (idx + 1) + '</th>' +
+                            '<td>' + atkRemCell + '</td>' +
+                            '<td>' + defRemCell + '</td>' +
+                            '<td>' + atkPwrCell + '</td>' +
+                            '<td>' + defPwrCell + '</td>' +
+                        '</tr>'
+                    );
+                }
+                tbody.innerHTML = rowsHtml.join('');
+            }
+
+            function renderComparePanel() {
+                const panel = document.getElementById('iaSimComparePanel');
+                if (!panel) return;
+
+                const baseline = compareState.baseline;
+                const saved = compareState.saved || [];
+
+                if (!baseline && saved.length === 0) {
+                    panel.style.display = 'none';
+                    return;
+                }
+
+                panel.style.display = 'block';
+
+                const baseLabelEl = document.getElementById('iaSimCompareBaselineLabel');
+                const restoreBtn = document.getElementById('iaSimRestoreBaselineBtn');
+                const promoteBtn = document.getElementById('iaSimPromoteBaselineBtn');
+                const savedBar = document.getElementById('iaSimSavedScenariosBar');
+                const savedList = document.getElementById('iaSimSavedScenariosList');
+                const waitingEl = document.getElementById('iaSimCompareWaiting');
+                const diffBody = document.getElementById('iaSimCompareDiffBody');
+
+                if (baseLabelEl) {
+                    baseLabelEl.textContent = baseline
+                        ? (loca.compareBaselineTag + ': ' + baseline.label)
+                        : '';
+                    baseLabelEl.style.display = baseline ? '' : 'none';
+                }
+                if (restoreBtn) {
+                    restoreBtn.style.display = baseline ? '' : 'none';
+                }
+
+                // Render saved scenario chips
+                if (savedBar && savedList) {
+                    if (saved.length > 0) {
+                        savedBar.style.display = 'flex';
+                        savedList.innerHTML = saved.map(function (scn) {
+                            const isBase = baseline && baseline.id === scn.id;
+                            const netP = scn.result && scn.result.profit
+                                ? (scn.result.fuel && scn.result.fuel.estimated
+                                    ? scn.result.profit.with_debris_after_fuel
+                                    : scn.result.profit.with_debris)
+                                : 0;
+                            const winPct = scn.result && scn.result.outcomes ? scn.result.outcomes.attacker_win_pct : 0;
+                            const delAria = interpolate(loca.compareRemoveAria, { name: scn.shortLabel });
+                            return '<div class="ia-sim-saved-chip' + (isBase ? ' is-baseline' : '') + '" data-scenario-id="' + esc(scn.id) + '">' +
+                                '<button type="button" class="ia-sim-saved-select js-sim-scn-baseline" data-scenario-id="' + esc(scn.id) + '" title="' + esc(loca.compareSetBaselineTitle + ' — ' + scn.label) + '">' +
+                                    '<span>' + esc(scn.shortLabel) + '</span>' +
+                                    '<span class="ia-sim-saved-meta">' + winPct + '% &middot; ' + esc(signedFmtShort(netP)) + '</span>' +
+                                '</button>' +
+                                '<button type="button" class="ia-sim-saved-restore js-sim-scn-restore" data-scenario-id="' + esc(scn.id) + '" title="' + esc(loca.compareRestoreTitle) + '">&#8634;</button>' +
+                                '<button type="button" class="ia-sim-saved-del js-sim-scn-delete" data-scenario-id="' + esc(scn.id) + '" aria-label="' + esc(delAria) + '">&times;</button>' +
+                            '</div>';
+                        }).join('');
+                    } else {
+                        savedBar.style.display = 'none';
+                    }
+                }
+
+                const hasDistinctCurrent = !!(baseline && lastSimResult && lastSimResult._runUid !== baseline.runUid);
+                if (promoteBtn) {
+                    promoteBtn.style.display = hasDistinctCurrent ? '' : 'none';
+                }
+
+                if (!baseline || !hasDistinctCurrent) {
+                    if (waitingEl) waitingEl.style.display = baseline ? 'block' : 'none';
+                    if (diffBody) diffBody.style.display = 'none';
+                    return;
+                }
+
+                if (waitingEl) waitingEl.style.display = 'none';
+                if (diffBody) diffBody.style.display = 'block';
+
+                const b = baseline.result;
+                const c = lastSimResult;
+                const currInputs = readCurrentScenarioInputs(c);
+
+                // Tweaks summary pills
+                const tweaksEl = document.getElementById('iaSimCompareTweaks');
+                if (tweaksEl) {
+                    const tweaks = buildTweaksList(baseline.inputs, currInputs);
+                    if (tweaks.length > 0) {
+                        tweaksEl.innerHTML = '<span class="ia-sim-tweaks-label">' + esc(loca.compareChangesLabel) + ':</span> ' +
+                            tweaks.map(function (t) { return '<span class="ia-sim-tweak-pill">' + esc(t) + '</span>'; }).join('');
+                    } else {
+                        tweaksEl.innerHTML = '<span class="ia-sim-tweaks-label">' + esc(loca.compareChangesLabel) + ':</span> ' +
+                            '<span class="ia-sim-tweaks-same">' + esc(loca.compareNoInputChanges) + '</span>';
+                    }
+                }
+
+                // Comparison table headers & CSS custom properties for mobile stacked view
+                const baseColHead = document.getElementById('iaSimCompareBaseColHead');
+                const currColHead = document.getElementById('iaSimCompareCurrColHead');
+                if (baseColHead) baseColHead.textContent = loca.compareBaselineTag + ' (' + baseline.shortLabel + ')';
+                if (currColHead) currColHead.textContent = loca.compareCurrentTag;
+
+                const compareTable = document.getElementById('iaSimCompareTable');
+                const compareTbody = compareTable ? compareTable.querySelector('tbody') : null;
+                if (!compareTbody) return;
+
+                compareTable.style.setProperty('--col-base', JSON.stringify(loca.compareBaselineTag));
+                compareTable.style.setProperty('--col-curr', JSON.stringify(loca.compareCurrentTag));
+                compareTable.style.setProperty('--col-delta', JSON.stringify(loca.compareDeltaCol));
+
+                const bFuel = b.fuel || { estimated: false, attack: 0, recycler: 0, total: 0 };
+                const cFuel = c.fuel || { estimated: false, attack: 0, recycler: 0, total: 0 };
+                const anyFuelEstimated = !!(bFuel.estimated || cFuel.estimated);
+
+                const bLootProfit = (b.profit && b.profit.without_debris_after_fuel !== undefined)
+                    ? b.profit.without_debris_after_fuel
+                    : (b.profit.without_debris - (bFuel.attack || 0));
+                const cLootProfit = (c.profit && c.profit.without_debris_after_fuel !== undefined)
+                    ? c.profit.without_debris_after_fuel
+                    : (c.profit.without_debris - (cFuel.attack || 0));
+
+                const bTotalProfit = (b.profit && b.profit.with_debris_after_fuel !== undefined)
+                    ? b.profit.with_debris_after_fuel
+                    : (b.profit.with_debris - (bFuel.total || 0));
+                const cTotalProfit = (c.profit && c.profit.with_debris_after_fuel !== undefined)
+                    ? c.profit.with_debris_after_fuel
+                    : (c.profit.with_debris - (cFuel.total || 0));
+
+                const rows = [
+                    {
+                        label: loca.compareMetricWinRate,
+                        baseHtml: '<strong>' + b.outcomes.attacker_win_pct + '%</strong>',
+                        currHtml: '<strong>' + c.outcomes.attacker_win_pct + '%</strong>',
+                        deltaHtml: formatDeltaCell(c.outcomes.attacker_win_pct - b.outcomes.attacker_win_pct, true, { suffix: '%' }),
+                    },
+                    {
+                        label: loca.compareMetricRounds,
+                        baseHtml: String(b.avg_rounds),
+                        currHtml: String(c.avg_rounds),
+                        deltaHtml: formatDeltaCell(Number(c.avg_rounds) - Number(b.avg_rounds), false, { decimals: 1, epsilon: 0.05 }),
+                    },
+                    {
+                        label: loca.compareMetricAtkLoss,
+                        baseHtml: '<span title="M: ' + fmt(b.attacker_loss.metal) + ' / C: ' + fmt(b.attacker_loss.crystal) + ' / D: ' + fmt(b.attacker_loss.deuterium) + '">' + fmt(b.attacker_loss.total) + '</span>',
+                        currHtml: '<span title="M: ' + fmt(c.attacker_loss.metal) + ' / C: ' + fmt(c.attacker_loss.crystal) + ' / D: ' + fmt(c.attacker_loss.deuterium) + '">' + fmt(c.attacker_loss.total) + '</span>',
+                        deltaHtml: formatDeltaCell(c.attacker_loss.total - b.attacker_loss.total, false),
+                    },
+                    {
+                        label: loca.compareMetricDefLoss,
+                        baseHtml: fmt(b.defender_loss.total),
+                        currHtml: fmt(c.defender_loss.total),
+                        deltaHtml: formatDeltaCell(c.defender_loss.total - b.defender_loss.total, true),
+                    },
+                    {
+                        label: loca.compareMetricLoot,
+                        baseHtml: fmt(b.loot.total),
+                        currHtml: fmt(c.loot.total),
+                        deltaHtml: formatDeltaCell(c.loot.total - b.loot.total, true),
+                    },
+                    {
+                        label: loca.compareMetricDebris,
+                        baseHtml: fmt(b.debris.total) + ' <span class="ia-sim-compare-sub">(' + fmt(b.debris.recyclers_needed) + ' ' + esc(loca.recyclers) + ')</span>',
+                        currHtml: fmt(c.debris.total) + ' <span class="ia-sim-compare-sub">(' + fmt(c.debris.recyclers_needed) + ' ' + esc(loca.recyclers) + ')</span>',
+                        deltaHtml: formatDeltaCell(c.debris.total - b.debris.total, true),
+                    },
+                    {
+                        label: loca.compareMetricFuel,
+                        baseHtml: bFuel.estimated
+                            ? fmt(bFuel.total) + ' <span class="ia-sim-compare-sub">(' + esc(interpolate(loca.fuelBreakdown, { atk: fmtShort(bFuel.attack), rec: fmtShort(bFuel.recycler) })) + ')</span>'
+                            : '<span class="ia-sim-compare-sub">' + esc(loca.fuelEnterCoords) + '</span>',
+                        currHtml: cFuel.estimated
+                            ? fmt(cFuel.total) + ' <span class="ia-sim-compare-sub">(' + esc(interpolate(loca.fuelBreakdown, { atk: fmtShort(cFuel.attack), rec: fmtShort(cFuel.recycler) })) + ')</span>'
+                            : '<span class="ia-sim-compare-sub">' + esc(loca.fuelEnterCoords) + '</span>',
+                        deltaHtml: anyFuelEstimated
+                            ? formatDeltaCell((cFuel.total || 0) - (bFuel.total || 0), false)
+                            : '<span class="ia-sim-delta is-neutral">' + esc(loca.none) + '</span>',
+                    },
+                    {
+                        label: loca.compareMetricProfitLoot,
+                        baseHtml: '<span class="' + (bLootProfit >= 0 ? 'is-pos-txt' : 'is-neg-txt') + '">' + signedFmt(bLootProfit) + '</span>',
+                        currHtml: '<span class="' + (cLootProfit >= 0 ? 'is-pos-txt' : 'is-neg-txt') + '">' + signedFmt(cLootProfit) + '</span>',
+                        deltaHtml: formatDeltaCell(cLootProfit - bLootProfit, true),
+                    },
+                    {
+                        label: loca.compareMetricProfitTotal,
+                        highlight: true,
+                        baseHtml: '<strong class="' + (bTotalProfit >= 0 ? 'is-pos-txt' : 'is-neg-txt') + '">' + signedFmt(bTotalProfit) + '</strong>',
+                        currHtml: '<strong class="' + (cTotalProfit >= 0 ? 'is-pos-txt' : 'is-neg-txt') + '">' + signedFmt(cTotalProfit) + '</strong>',
+                        deltaHtml: formatDeltaCell(cTotalProfit - bTotalProfit, true),
+                    },
+                ];
+
+                compareTbody.innerHTML = rows.map(function (row) {
+                    return '<tr' + (row.highlight ? ' class="is-highlight"' : '') + '>' +
+                        '<th scope="row">' + esc(row.label) + '</th>' +
+                        '<td>' + row.baseHtml + '</td>' +
+                        '<td>' + row.currHtml + '</td>' +
+                        '<td>' + row.deltaHtml + '</td>' +
+                    '</tr>';
+                }).join('');
+
+                renderRoundDiff(b, c);
+            }
+
+            function updateOutcomeActionButtons() {
+                const pinBtn = document.getElementById('iaSimPinBaselineBtn');
+                if (pinBtn) {
+                    const hasBase = !!compareState.baseline;
+                    pinBtn.textContent = hasBase ? loca.updateBaselineBtn : loca.pinBaselineBtn;
+                    pinBtn.classList.toggle('is-pinned', hasBase && lastSimResult && compareState.baseline.runUid === lastSimResult._runUid);
+                }
+            }
+
+            const outcomeBarEl = document.getElementById('iaSimOutcomeBar');
+            if (outcomeBarEl) {
+                outcomeBarEl.addEventListener('click', function (ev) {
+                    if (ev.target.closest('#iaSimPinBaselineBtn')) {
+                        pinCurrentAsBaseline();
+                        return;
+                    }
+                    if (ev.target.closest('#iaSimSaveScenarioBtn')) {
+                        saveCurrentScenario();
+                    }
+                });
+            }
+
+            const restoreBaseBtn = document.getElementById('iaSimRestoreBaselineBtn');
+            if (restoreBaseBtn) {
+                restoreBaseBtn.addEventListener('click', function () {
+                    if (compareState.baseline) {
+                        restoreScenarioInputs(compareState.baseline);
+                    }
+                });
+            }
+
+            const promoteBaseBtn = document.getElementById('iaSimPromoteBaselineBtn');
+            if (promoteBaseBtn) {
+                promoteBaseBtn.addEventListener('click', function () {
+                    pinCurrentAsBaseline();
+                });
+            }
+
+            const clearCompareBtn = document.getElementById('iaSimClearCompareBtn');
+            if (clearCompareBtn) {
+                clearCompareBtn.addEventListener('click', function () {
+                    compareState.baseline = null;
+                    compareState.saved = [];
+                    persistCompareState();
+                    updateOutcomeActionButtons();
+                    renderComparePanel();
+                    setCompareStatus(loca.compareStatusCleared, true);
+                });
+            }
+
+            const savedScenariosListEl = document.getElementById('iaSimSavedScenariosList');
+            if (savedScenariosListEl) {
+                savedScenariosListEl.addEventListener('click', function (ev) {
+                    const selectBtn = ev.target.closest('.js-sim-scn-baseline');
+                    if (selectBtn) {
+                        const id = selectBtn.dataset.scenarioId || '';
+                        const found = compareState.saved.find(function (s) { return s.id === id; });
+                        if (found) {
+                            compareState.baseline = found;
+                            persistCompareState();
+                            updateOutcomeActionButtons();
+                            renderComparePanel();
+                            setCompareStatus(interpolate(loca.compareStatusPinned, { name: found.label }), true);
+                        }
+                        return;
+                    }
+                    const restoreBtn = ev.target.closest('.js-sim-scn-restore');
+                    if (restoreBtn) {
+                        const id = restoreBtn.dataset.scenarioId || '';
+                        const found = compareState.saved.find(function (s) { return s.id === id; });
+                        if (found) {
+                            restoreScenarioInputs(found);
+                        }
+                        return;
+                    }
+                    const delBtn = ev.target.closest('.js-sim-scn-delete');
+                    if (delBtn) {
+                        const id = delBtn.dataset.scenarioId || '';
+                        compareState.saved = compareState.saved.filter(function (s) { return s.id !== id; });
+                        if (compareState.baseline && compareState.baseline.id === id) {
+                            compareState.baseline = compareState.saved.length > 0 ? compareState.saved[0] : null;
+                        }
+                        persistCompareState();
+                        updateOutcomeActionButtons();
+                        renderComparePanel();
+                    }
+                });
+            }
+
+            renderComparePanel();
+
             function renderResults(r) {
+                r._runUid = ++runCounterSeq;
                 lastSimResult = r;
+                currentRunSnap = null;
                 const wrap = document.getElementById('iaSimResults');
                 wrap.style.display = 'block';
 
@@ -1067,16 +1801,38 @@
                       '</a>'
                     : '';
 
+                const pinLabel = compareState.baseline ? loca.updateBaselineBtn : loca.pinBaselineBtn;
+                const compareActionsHtml =
+                    '<span class="ia-sim-outcome-actions">' +
+                        '<button type="button" id="iaSimPinBaselineBtn" class="ia-sim-compare-act-btn is-pin">' + esc(pinLabel) + '</button>' +
+                        '<button type="button" id="iaSimSaveScenarioBtn" class="ia-sim-compare-act-btn is-save">' + esc(loca.saveScenarioBtn) + '</button>' +
+                        launchHtml +
+                    '</span>';
+
                 document.getElementById('iaSimOutcomeBar').innerHTML =
                     '<span class="ia-sim-pill is-win">' + esc(loca.attackerWins) + ': <strong>' + r.outcomes.attacker_win_pct + '%</strong></span>' +
                     '<span class="ia-sim-pill is-draw">' + esc(loca.draws) + ': <strong>' + r.outcomes.draw_pct + '%</strong></span>' +
                     '<span class="ia-sim-pill is-loss">' + esc(loca.defenderWins) + ': <strong>' + r.outcomes.defender_win_pct + '%</strong></span>' +
                     '<span class="ia-sim-meta">' + esc(loca.avgRounds) + ': <strong>' + r.avg_rounds + '</strong> &middot; ' +
                     esc(loca.supremacy) + ': <strong>1:' + r.supremacy_ratio + '</strong> (' + r.iterations + 'x ' + esc(r.engine) + ')</span>' +
-                    launchHtml;
+                    compareActionsHtml;
 
-                const profitNoDebrisCls = r.profit.without_debris >= 0 ? 'is-pos' : 'is-neg';
-                const profitWithDebrisCls = r.profit.with_debris >= 0 ? 'is-pos' : 'is-neg';
+                const fuel = r.fuel || { estimated: false, attack: 0, recycler: 0, total: 0 };
+                const primaryProfit = fuel.estimated && r.profit.with_debris_after_fuel !== undefined
+                    ? r.profit.with_debris_after_fuel
+                    : r.profit.with_debris;
+                const secondaryProfit = fuel.estimated && r.profit.without_debris_after_fuel !== undefined
+                    ? r.profit.without_debris_after_fuel
+                    : r.profit.without_debris;
+                const profitWithDebrisCls = primaryProfit >= 0 ? 'is-pos' : 'is-neg';
+                const profitNoDebrisCls = secondaryProfit >= 0 ? 'is-pos' : 'is-neg';
+
+                const fuelSubHtml = fuel.estimated
+                    ? '<div class="ia-sim-card-sub" title="' + esc((fuel.origin_coords || '') + ' -> ' + (fuel.target_coords || '')) + '">' +
+                        esc(loca.fuelCost) + ': <strong>-' + fmt(fuel.total) + '</strong> (' +
+                        esc(interpolate(loca.fuelBreakdown, { atk: fmtShort(fuel.attack), rec: fmtShort(fuel.recycler) })) + ')' +
+                      '</div>'
+                    : '<div class="ia-sim-card-sub">' + esc(loca.fuelEnterCoords) + '</div>';
 
                 document.getElementById('iaSimCards').innerHTML =
                     '<div class="ia-sim-card">' +
@@ -1099,9 +1855,10 @@
                     '</div>' +
                     '<div class="ia-sim-card">' +
                         '<div class="ia-sim-card-label">' + esc(loca.netProfit) + '</div>' +
-                        '<div class="ia-sim-card-val ' + profitWithDebrisCls + '">' + signedFmt(r.profit.with_debris) + '</div>' +
-                        '<div class="ia-sim-card-sub">' + esc(loca.withDebris) + '</div>' +
-                        '<div class="ia-sim-card-sub ' + profitNoDebrisCls + '">' + esc(loca.lootOnly) + ': ' + signedFmt(r.profit.without_debris) + '</div>' +
+                        '<div class="ia-sim-card-val ' + profitWithDebrisCls + '">' + signedFmt(primaryProfit) + '</div>' +
+                        '<div class="ia-sim-card-sub">' + esc(fuel.estimated ? loca.profitDebrisAfterFuel : loca.withDebris) + '</div>' +
+                        '<div class="ia-sim-card-sub ' + profitNoDebrisCls + '">' + esc(fuel.estimated ? loca.profitLootAfterFuel : loca.lootOnly) + ': ' + signedFmt(secondaryProfit) + '</div>' +
+                        fuelSubHtml +
                     '</div>';
 
                 fillBreakdown('#iaSimAtkBreakdown tbody', r.attacker_breakdown);
@@ -1128,6 +1885,8 @@
                 if (r.raid_waves) {
                     renderWavePlan(r.raid_waves);
                 }
+
+                renderComparePanel();
             }
 
             function fillBreakdown(selector, rows) {
