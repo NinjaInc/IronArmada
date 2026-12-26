@@ -104,6 +104,39 @@ class TargetIntelController extends OGameController
         ]);
     }
 
+    public function refresh(Request $request, PlayerService $player, EspionageIntelService $intelService): JsonResponse
+    {
+        $currentReportId = (int)$request->input('current_report_id', 0);
+        $newReportId = (int)$request->input('new_report_id', 0);
+        $ttlHours = (int)$request->input('ttl_hours', AllianceSharedIntel::DEFAULT_TTL_HOURS);
+
+        try {
+            $share = $intelService->refreshSharedReportForTarget($player, $currentReportId, $newReportId, $ttlHours);
+        } catch (Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+                'newAjaxToken' => csrf_token(),
+            ], 422);
+        }
+
+        $expiresTs = (int)$share->expires_at->timestamp;
+        $remainingHours = max(1, (int)ceil(max(0, $expiresTs - (int)Date::now()->timestamp) / 3600));
+
+        return response()->json([
+            'success' => true,
+            'message' => (string)__('t_ingame.intel.refresh_success', ['hours' => $remainingHours]),
+            'share' => [
+                'id' => (int)$share->id,
+                'report_id' => (int)$share->espionage_report_id,
+                'replaced_report_id' => $currentReportId,
+                'note' => $share->note,
+                'expires_at_utc' => Date::createFromTimestamp($expiresTs)->utc()->format('Y-m-d H:i') . ' UTC',
+            ],
+            'newAjaxToken' => csrf_token(),
+        ]);
+    }
+
     public function unshare(Request $request, PlayerService $player, EspionageIntelService $intelService): JsonResponse
     {
         $reportId = (int)$request->input('espionage_report_id', 0);

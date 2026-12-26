@@ -6,6 +6,7 @@ use Exception;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
 use OGame\Models\Alliance;
 use OGame\Models\AllianceRelation;
@@ -26,6 +27,7 @@ class EspionageIntelService
 {
     public const MAX_SCAN_ROWS = 400;
     public const STALE_AGE_SECONDS = 86400;
+    public const EXPIRING_SOON_SECONDS = 21600;
     public const MAX_PROBE_COUNT = 9999;
 
     public const SCOPE_PERSONAL = 'personal';
@@ -100,6 +102,100 @@ class EspionageIntelService
                 'expires_at' => $expiresAt,
             ]
         );
+    }
+
+    /**
+     * Replace an active alliance-shared espionage report with a newer personal espionage report
+     * owned by any alliance member for the exact same planet/moon coordinates, preserving the
+     * existing tactical callout note and resetting the TTL.
+     *
+     * @throws Exception
+     */
+    public function refreshSharedReportForTarget(
+        PlayerService $player,
+        int $currentReportId,
+        int $newReportId,
+        int $ttlHours = AllianceSharedIntel::DEFAULT_TTL_HOURS
+    ): AllianceSharedIntel {
+        $allianceId = (int)($player->getUser()->alliance_id ?? 0);
+        if ($allianceId <= 0) {
+            throw new Exception((string)__('t_ingame.intel.error_no_alliance'));
+        }
+
+        if ($newReportId <= 0) {
+            throw new Exception((string)__('t_ingame.intel.error_report_not_owned'));
+        }
+
+        $ownsNewReport = Message::query()
+            ->where('user_id', $player->getId())
+            ->where('espionage_report_id', $newReportId)
+            ->exists();
+
+        $newReport = $ownsNewReport ? EspionageReport::find($newReportId) : null;
+        if ($newReport === null) {
+            throw new Exception((string)__('t_ingame.intel.error_report_not_owned'));
+        }
+
+        $currentShare = AllianceSharedIntel::query()
+            ->with('espionageReport')
+            ->where('alliance_id', $allianceId)
+            ->where('espionage_report_id', $currentReportId)
+            ->where('expires_at', '>', Date::now())
+            ->first();
+
+        if ($currentShare === null || $currentShare->espionageReport === null) {
+            throw new Exception((string)__('t_ingame.intel.error_share_not_found'));
+        }
+
+        $currentReport = $currentShare->espionageReport;
+        $sameTarget = (int)$currentReport->planet_galaxy === (int)$newReport->planet_galaxy
+            && (int)$currentReport->planet_system === (int)$newReport->planet_system
+            && (int)$currentReport->planet_position === (int)$newReport->planet_position
+            && (int)$currentReport->planet_type === (int)$newReport->planet_type;
+
+        if (!$sameTarget) {
+            throw new Exception((string)__('t_ingame.intel.error_refresh_coord_mismatch'));
+        }
+
+        if (!$this->isReportNewerThan($newReport, $currentReport)) {
+            throw new Exception((string)__('t_ingame.intel.error_refresh_not_newer'));
+        }
+
+        $validatedTtl = in_array($ttlHours, AllianceSharedIntel::ALLOWED_TTL_HOURS, true)
+            ? $ttlHours
+            : AllianceSharedIntel::DEFAULT_TTL_HOURS;
+        $preservedNote = $currentShare->note;
+        $expiresAt = Date::now()->addHours($validatedTtl);
+
+        /** @var AllianceSharedIntel $updatedShare */
+        $updatedShare = DB::transaction(static function () use (
+            $allianceId,
+            $newReportId,
+            $player,
+            $preservedNote,
+            $expiresAt,
+            $currentShare
+        ): AllianceSharedIntel {
+            $share = AllianceSharedIntel::updateOrCreate(
+                [
+                    'alliance_id' => $allianceId,
+                    'espionage_report_id' => $newReportId,
+                ],
+                [
+                    'shared_by_user_id' => $player->getId(),
+                    'note' => $preservedNote,
+                    'expires_at' => $expiresAt,
+                ]
+            );
+
+            if ((int)$currentShare->espionage_report_id !== $newReportId) {
+                $currentShare->delete();
+            }
+
+            return $share;
+        });
+
+        return $updatedShare;
     }
 
     /**
@@ -322,7 +418,7 @@ class EspionageIntelService
      *     scope: string,
      *     viewer_alliance: array{id: int, tag: string, name: string, can_manage: bool}|null,
      *     filtered_target_alliance: array{id: int, tag: string, name: string}|null,
-     *     tab_counts: array{personal: int, alliance: int},
+     *     tab_counts: array{personal: int, alliance: int, alliance_refreshable: int},
      *     targets: array<int, array<string, mixed>>,
      *     summary: array<string, mixed>,
      *     sort: string,
@@ -388,9 +484,18 @@ class EspionageIntelService
             ? $this->fetchAllianceDeduplicatedReports($viewerAllianceId, $now)
             : [[], [], []];
 
+        $allianceRefreshableTotal = 0;
+        foreach ($allianceLatestByKey as $coordKey => $sharedReport) {
+            $personalMatch = $personalLatestByKey[$coordKey] ?? null;
+            if ($personalMatch !== null && $this->isReportNewerThan($personalMatch, $sharedReport)) {
+                $allianceRefreshableTotal++;
+            }
+        }
+
         $tabCounts = [
             'personal' => count($personalLatestByKey),
             'alliance' => count($allianceLatestByKey),
+            'alliance_refreshable' => $allianceRefreshableTotal,
         ];
 
         // Select the active dataset based on scope.
@@ -587,8 +692,28 @@ class EspionageIntelService
             $sharedExpiresAtUtc = $sharedExpiresTs !== null
                 ? Date::createFromTimestamp($sharedExpiresTs)->utc()->format('Y-m-d H:i') . ' UTC'
                 : null;
+            $isExpiringSoon = $sharedExpiresTs !== null
+                && ($sharedExpiresTs - $nowTs) <= self::EXPIRING_SOON_SECONDS;
             $canUnshare = $shareRecord !== null
                 && ((int)$shareRecord->shared_by_user_id === $player->getId() || $canManageAlliance);
+
+            $hasNewerPersonalScan = false;
+            $newerPersonalReportId = null;
+            $newerPersonalAgeFormatted = null;
+            $newerPersonalScannedAtUtc = null;
+            $newerPersonalLootTotal = null;
+            if ($normalizedScope === self::SCOPE_ALLIANCE) {
+                $personalMatch = $personalLatestByKey[$key] ?? null;
+                if ($personalMatch !== null && $this->isReportNewerThan($personalMatch, $report)) {
+                    $personalCreatedAt = $personalMatch->created_at ?? $now;
+                    $personalScannedTs = (int)$personalCreatedAt->timestamp;
+                    $hasNewerPersonalScan = true;
+                    $newerPersonalReportId = (int)$personalMatch->id;
+                    $newerPersonalAgeFormatted = $this->formatAge(max(0, $nowTs - $personalScannedTs));
+                    $newerPersonalScannedAtUtc = Date::createFromTimestamp($personalScannedTs)->utc()->format('Y-m-d H:i') . ' UTC';
+                    $newerPersonalLootTotal = $this->computeReportLootTotal($personalMatch, $lootFactor);
+                }
+            }
 
             $isStale = $ageSeconds >= self::STALE_AGE_SECONDS;
             if ($diplomacyStatus === AllianceRelation::TYPE_WAR) {
@@ -651,7 +776,13 @@ class EspionageIntelService
                 'shared_note' => $sharedNote,
                 'shared_expires_in' => $sharedExpiresIn,
                 'shared_expires_at_utc' => $sharedExpiresAtUtc,
+                'is_expiring_soon' => $isExpiringSoon,
                 'can_unshare' => $canUnshare,
+                'has_newer_personal_scan' => $hasNewerPersonalScan,
+                'newer_personal_report_id' => $newerPersonalReportId,
+                'newer_personal_age_formatted' => $newerPersonalAgeFormatted,
+                'newer_personal_scanned_at_utc' => $newerPersonalScannedAtUtc,
+                'newer_personal_loot_total' => $newerPersonalLootTotal,
                 'galaxy_url' => route('galaxy.index', [
                     'galaxy' => $galaxy,
                     'system' => $system,
@@ -718,10 +849,20 @@ class EspionageIntelService
 
         $filteredLootTotal = 0;
         $visibleStaleCount = 0;
+        $visibleRefreshableCount = 0;
+        $expiringSoonCount = 0;
+        foreach ($allTargets as $row) {
+            if (!empty($row['is_expiring_soon'])) {
+                $expiringSoonCount++;
+            }
+        }
         foreach ($filtered as $row) {
             $filteredLootTotal += (int)$row['loot_total'];
             if (!empty($row['is_stale'])) {
                 $visibleStaleCount++;
+            }
+            if (!empty($row['has_newer_personal_scan'])) {
+                $visibleRefreshableCount++;
             }
         }
 
@@ -763,6 +904,9 @@ class EspionageIntelService
                 'cold_targets' => $coldCount,
                 'stale_targets' => $staleCount,
                 'visible_stale_targets' => $visibleStaleCount,
+                'refreshable_shared_targets' => $allianceRefreshableTotal,
+                'visible_refreshable_shared_targets' => $visibleRefreshableCount,
+                'expiring_soon_targets' => $expiringSoonCount,
                 'probes_available' => $probesAvailable,
                 'probes_per_mission' => $probesPerMission,
                 'used_slots' => $usedSlots,
@@ -783,6 +927,25 @@ class EspionageIntelService
     }
 
     /**
+     * Determine whether $candidate is strictly newer than $baseline (by created_at, tie-broken by id).
+     */
+    private function isReportNewerThan(EspionageReport $candidate, EspionageReport $baseline): bool
+    {
+        if ((int)$candidate->id === (int)$baseline->id) {
+            return false;
+        }
+
+        $candidateTs = (int)($candidate->created_at->timestamp ?? 0);
+        $baselineTs = (int)($baseline->created_at->timestamp ?? 0);
+
+        if ($candidateTs !== $baselineTs) {
+            return $candidateTs > $baselineTs;
+        }
+
+        return (int)$candidate->id > (int)$baseline->id;
+    }
+
+    /**
      * Fetch and deduplicate the viewing commander's own espionage reports.
      *
      * @return array{0: array<string, EspionageReport>, 1: array<string, int>}
@@ -793,6 +956,7 @@ class EspionageIntelService
             ->join('messages', 'messages.espionage_report_id', '=', 'espionage_reports.id')
             ->where('messages.user_id', $userId)
             ->select('espionage_reports.*')
+            ->latest('espionage_reports.created_at')
             ->orderByDesc('espionage_reports.id')
             ->limit(self::MAX_SCAN_ROWS)
             ->get();
@@ -858,7 +1022,7 @@ class EspionageIntelService
                 (int)$report->planet_type
             );
             $scanCounts[$key] = ($scanCounts[$key] ?? 0) + 1;
-            if (!isset($latestByKey[$key])) {
+            if (!isset($latestByKey[$key]) || $this->isReportNewerThan($report, $latestByKey[$key])) {
                 $latestByKey[$key] = $report;
                 $shareByReportId[(int)$report->id] = $share;
             }

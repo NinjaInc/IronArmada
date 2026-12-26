@@ -128,6 +128,13 @@
                                     <span class="ia-intel-tab-tag">[{{ $viewerAlliance['tag'] }}]</span>
                                 @endif
                                 <span id="iaIntelAllianceCount" class="ia-intel-tab-count">{{ number_format($tabCounts['alliance']) }}</span>
+                                @if (($tabCounts['alliance_refreshable'] ?? 0) > 0)
+                                    <span id="iaIntelTabRefreshBadge"
+                                          class="ia-intel-tab-fresh-pill"
+                                          title="{{ __('t_ingame.intel.tab_refreshable_title', ['count' => $tabCounts['alliance_refreshable']]) }}">
+                                        +{{ number_format($tabCounts['alliance_refreshable']) }}
+                                    </span>
+                                @endif
                             </a>
                         </div>
 
@@ -192,6 +199,20 @@
                                     <strong>[{{ $viewerAlliance['tag'] }}] {{ $viewerAlliance['name'] }}</strong>
                                     &mdash; {{ __('t_ingame.intel.alliance_banner_desc') }}
                                 </div>
+                                @if (($summary['visible_refreshable_shared_targets'] ?? 0) > 0)
+                                    <div id="iaIntelRefreshBanner" class="ia-intel-refresh-banner">
+                                        <div class="ia-intel-refresh-info">
+                                            <span class="ia-intel-refresh-badge-label">{{ __('t_ingame.intel.refresh_banner_label') }}</span>
+                                            <span>{{ __('t_ingame.intel.refresh_banner_desc', ['count' => $summary['visible_refreshable_shared_targets']]) }}</span>
+                                        </div>
+                                        <button type="button"
+                                                id="iaIntelRefreshAllBtn"
+                                                class="ia-intel-act-btn is-refresh"
+                                                data-refresh-count="{{ (int)$summary['visible_refreshable_shared_targets'] }}">
+                                            {{ __('t_ingame.intel.refresh_all_btn', ['count' => $summary['visible_refreshable_shared_targets']]) }}
+                                        </button>
+                                    </div>
+                                @endif
                             @endif
 
                             @if ($filteredTargetAlliance !== null)
@@ -507,11 +528,25 @@
                                                                     <strong>{{ $row['shared_by_name'] }}</strong>
                                                                 @endif
                                                                 @if ($row['shared_expires_in'])
-                                                                    <span class="ia-intel-exp-pill" title="{{ __('t_ingame.intel.expires_utc_hint', ['utc' => $row['shared_expires_at_utc']]) }}">
+                                                                    <span class="ia-intel-exp-pill {{ !empty($row['is_expiring_soon']) ? 'is-expiring' : '' }}"
+                                                                          title="{{ !empty($row['is_expiring_soon'])
+                                                                              ? __('t_ingame.intel.expiring_soon_title', ['utc' => $row['shared_expires_at_utc']])
+                                                                              : __('t_ingame.intel.expires_utc_hint', ['utc' => $row['shared_expires_at_utc']]) }}">
                                                                         {{ __('t_ingame.intel.expires_in', ['time' => $row['shared_expires_in']]) }}
                                                                     </span>
                                                                 @endif
                                                             </div>
+                                                            @if (!empty($row['has_newer_personal_scan']))
+                                                                <div class="ia-intel-fresh-meta js-row-fresh-meta">
+                                                                    <span class="ia-intel-fresh-pill"
+                                                                          title="{{ __('t_ingame.intel.refresh_badge_title', [
+                                                                              'utc' => $row['newer_personal_scanned_at_utc'] ?? '',
+                                                                              'loot' => $formatShort((int)($row['newer_personal_loot_total'] ?? 0)),
+                                                                          ]) }}">
+                                                                        {{ __('t_ingame.intel.refresh_badge', ['age' => $row['newer_personal_age_formatted'] ?? '']) }}
+                                                                    </span>
+                                                                </div>
+                                                            @endif
                                                         @elseif (!$isAllianceScope && $row['is_shared_with_alliance'])
                                                             <div class="ia-intel-shared-meta js-row-shared-badge">
                                                                 <span class="ia-intel-shared-pill" title="{{ __('t_ingame.intel.expires_utc_hint', ['utc' => $row['shared_expires_at_utc']]) }}">
@@ -592,6 +627,16 @@
                                                     </td>
                                                     <td>
                                                         <div class="ia-intel-actions">
+                                                            @if ($isAllianceScope && !empty($row['has_newer_personal_scan']) && !empty($row['newer_personal_report_id']))
+                                                                <button type="button"
+                                                                        class="ia-intel-act-btn is-refresh js-intel-refresh-share"
+                                                                        data-current-report-id="{{ $row['report_id'] }}"
+                                                                        data-new-report-id="{{ $row['newer_personal_report_id'] }}"
+                                                                        data-coords="{{ $row['coords'] }}"
+                                                                        title="{{ __('t_ingame.intel.btn_refresh_share_title', ['age' => $row['newer_personal_age_formatted'] ?? '']) }}">
+                                                                    {{ __('t_ingame.intel.btn_refresh_share') }}
+                                                                </button>
+                                                            @endif
                                                             <button type="button"
                                                                     class="ia-intel-act-btn is-spy js-intel-respy {{ $row['is_stale'] ? 'is-stale-target' : '' }}"
                                                                     data-galaxy="{{ $row['galaxy'] }}"
@@ -769,6 +814,7 @@
         (function () {
             const spyUrl = @json(route('fleet.dispatch.sendminifleet'));
             const shareUrl = @json(route('intel.share'));
+            const refreshUrl = @json(route('intel.refresh'));
             const unshareUrl = @json(route('intel.unshare'));
             const probeUrl = @json(route('intel.probes'));
             const isAllianceScope = @json($isAllianceScope);
@@ -791,6 +837,13 @@
                 shareError: @json(__('t_ingame.intel.share_error')),
                 unshareBtn: @json(__('t_ingame.intel.btn_unshare')),
                 updateShareBtn: @json(__('t_ingame.intel.btn_update_share')),
+                refreshShareBtn: @json(__('t_ingame.intel.btn_refresh_share')),
+                refreshingBtn: @json(__('t_ingame.intel.refreshing_btn')),
+                refreshedBtn: @json(__('t_ingame.intel.refreshed_btn')),
+                refreshError: @json(__('t_ingame.intel.refresh_error')),
+                refreshAllBtn: @json(__('t_ingame.intel.refresh_all_btn')),
+                refreshAllRunning: @json(__('t_ingame.intel.refresh_all_running')),
+                refreshAllDone: @json(__('t_ingame.intel.refresh_all_done')),
                 saveProbes: @json(__('t_ingame.intel.save_probes_btn')),
                 savingProbes: @json(__('t_ingame.intel.saving_probes_btn')),
                 probesRangeError: @json(__('t_ingame.intel.probes_range_error', ['max' => \OGame\Services\EspionageIntelService::MAX_PROBE_COUNT])),
@@ -1381,16 +1434,128 @@
                                 }
                                 showToast(data.message || labels.unshareBtn, true);
                             } else {
+                                    btn.disabled = false;
+                                    showToast((data && data.message) ? data.message : labels.shareError, false);
+                                }
+                            })
+                            .catch(function () {
                                 btn.disabled = false;
-                                showToast((data && data.message) ? data.message : labels.shareError, false);
-                            }
-                        })
-                        .catch(function () {
-                            btn.disabled = false;
-                            showToast(labels.shareError, false);
-                        });
+                                showToast(labels.shareError, false);
+                            });
                 });
             });
+
+            // 1-Click Update Shared Report & Update All (Alliance Intel Freshness)
+            function refreshSharedButton(btn, options) {
+                const opts = options || {};
+                const currentReportId = btn.dataset.currentReportId || '';
+                const newReportId = btn.dataset.newReportId || '';
+                const coords = btn.dataset.coords || '';
+                if (!currentReportId || !newReportId || btn.disabled || btn.classList.contains('is-done')) {
+                    return Promise.resolve({ ok: false, message: '' });
+                }
+
+                btn.disabled = true;
+                btn.textContent = labels.refreshingBtn;
+
+                const body = new URLSearchParams({
+                    _token: csrfToken,
+                    current_report_id: currentReportId,
+                    new_report_id: newReportId,
+                });
+
+                return fetch(refreshUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json',
+                    },
+                    body: body.toString(),
+                })
+                    .then(function (res) { return res.json(); })
+                    .then(function (data) {
+                        if (data && data.newAjaxToken) {
+                            csrfToken = data.newAjaxToken;
+                        }
+                        if (data && data.success) {
+                            btn.classList.add('is-done');
+                            btn.textContent = labels.refreshedBtn;
+                            const rowEl = btn.closest('tr');
+                            if (rowEl) {
+                                const freshMeta = rowEl.querySelector('.js-row-fresh-meta');
+                                if (freshMeta) freshMeta.remove();
+                            }
+                            if (!opts.quietToast) {
+                                showToast(data.message || labels.refreshedBtn, true);
+                            }
+                            return { ok: true, message: data.message || labels.refreshedBtn };
+                        }
+
+                        const errMsg = (data && data.message) ? String(data.message) : labels.refreshError;
+                        btn.disabled = false;
+                        btn.textContent = labels.refreshShareBtn;
+                        if (!opts.quietToast) {
+                            showToast((coords ? '[' + coords + '] ' : '') + errMsg, false);
+                        }
+                        return { ok: false, message: errMsg };
+                    })
+                    .catch(function () {
+                        btn.disabled = false;
+                        btn.textContent = labels.refreshShareBtn;
+                        if (!opts.quietToast) {
+                            showToast((coords ? '[' + coords + '] ' : '') + labels.refreshError, false);
+                        }
+                        return { ok: false, message: labels.refreshError };
+                    });
+            }
+
+            document.querySelectorAll('.js-intel-refresh-share').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    refreshSharedButton(btn, { quietToast: false }).then(function (result) {
+                        if (result.ok) {
+                            window.setTimeout(function () {
+                                window.location.reload();
+                            }, 550);
+                        }
+                    });
+                });
+            });
+
+            const refreshAllBtn = document.getElementById('iaIntelRefreshAllBtn');
+            if (refreshAllBtn) {
+                refreshAllBtn.addEventListener('click', async function () {
+                    if (refreshAllBtn.disabled) return;
+                    const buttons = Array.from(document.querySelectorAll('.js-intel-refresh-share:not(.is-done):not(:disabled)'));
+                    if (buttons.length === 0) return;
+
+                    refreshAllBtn.disabled = true;
+                    let updatedCount = 0;
+
+                    for (let i = 0; i < buttons.length; i++) {
+                        refreshAllBtn.textContent = interpolate(labels.refreshAllRunning, {
+                            current: i + 1,
+                            total: buttons.length,
+                        });
+                        const res = await refreshSharedButton(buttons[i], { quietToast: true });
+                        if (res.ok) {
+                            updatedCount += 1;
+                        }
+                    }
+
+                    if (updatedCount > 0) {
+                        refreshAllBtn.textContent = labels.refreshedBtn;
+                        showToast(interpolate(labels.refreshAllDone, { count: updatedCount }), true);
+                        window.setTimeout(function () {
+                            window.location.reload();
+                        }, 600);
+                    } else {
+                        refreshAllBtn.disabled = false;
+                        refreshAllBtn.textContent = interpolate(labels.refreshAllBtn, { count: buttons.length });
+                        showToast(labels.refreshError, false);
+                    }
+                });
+            }
 
             // Expandable Multi-Wave Raid Follow-Up Planner
             function formatShort(val) {

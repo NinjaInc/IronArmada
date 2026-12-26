@@ -3859,8 +3859,86 @@ button.ia-msg-act-btn {
     border-bottom: 1px solid rgba(98, 166, 224, .3);
 }
 
-
-
-
-
-
+/* ===== Alliance Shared Intel Freshness & 1-Click Refresh ===== */
+.ia-intel-tab-fresh-pill {
+    display: inline-block;
+    padding: 0 5px;
+    border-radius: 9px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 15px;
+    background: rgba(34, 158, 92, .3);
+    border: 1px solid rgba(74, 214, 138, .75);
+    color: #aef7cf;
+    font-variant-numeric: tabular-nums;
+}
+.ia-intel-refresh-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+    padding: 7px 10px;
+    background: linear-gradient(90deg, rgba(28, 132, 80, .18), rgba(14, 24, 38, .92));
+    border: 1px solid rgba(74, 214, 138, .55);
+    border-radius: 3px;
+    font-size: 11px;
+    color: var(--ia-ink2);
+}
+.ia-intel-refresh-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+}
+.ia-intel-refresh-badge-label {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    background: rgba(34, 158, 92, .28);
+    border: 1px solid rgba(74, 214, 138, .75);
+    color: #aef7cf;
+}
+.ia-intel-exp-pill.is-expiring {
+    background: rgba(209, 133, 51, .26);
+    border-color: rgba(245, 185, 66, .8);
+    color: #ffe29e;
+}
+.ia-intel-fresh-meta {
+    margin-top: 3px;
+}
+.ia-intel-fresh-pill {
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 2px;
+    font-size: 9px;
+    font-weight: 700;
+    background: rgba(34, 158, 92, .24);
+    border: 1px solid rgba(74, 214, 138, .68);
+    color: #aef7cf;
+}
+.ia-intel-act-btn.is-refresh {
+    background: rgba(34, 158, 92, .28);
+    border-color: rgba(74, 214, 138, .78);
+    color: #c8fce0 !important;
+    font-weight: 700;
+}
+.ia-intel-act-btn.is-refresh:hover:not(:disabled) {
+    background: rgba(34, 158, 92, .48);
+    border-color: #8bf0b8;
+    color: #fff !important;
+}
+.ia-intel-act-btn.is-refresh:disabled {
+    opacity: .68;
+    cursor: default;
+}
+.ia-intel-act-btn.is-refresh.is-done {
+    background: rgba(42, 136, 178, .28);
+    border-color: rgba(114, 198, 240, .7);
+    color: #c6ecff !important;
+}

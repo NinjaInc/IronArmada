@@ -809,6 +809,274 @@ class TargetIntelBoardTest extends IsolatedAccountTestCase
         $this->assertSame(0, $afterSweepBoard['summary']['sweepable_stale_targets']);
     }
 
+    public function testAllianceSharedIntelFreshnessIndicatorAndOneClickRefreshPreservesTacticalNote(): void
+    {
+        $allianceService = resolve(AllianceService::class);
+        $intelService = resolve(EspionageIntelService::class);
+
+        // Ally A (founder) + Ally B (teammate) in [IRON]
+        $allyA = User::findOrFail($this->currentUserId);
+        $alliance = $allianceService->createAlliance($allyA->id, 'IRON', 'Iron Armada');
+
+        $allyBPlanet = $this->createForeignPlanet();
+        $allyB = $this->planetUser($allyBPlanet);
+        $allyB->alliance_id = $alliance->id;
+        $allyB->save();
+        AllianceMember::create([
+            'alliance_id' => $alliance->id,
+            'user_id' => $allyB->id,
+            'joined_at' => Date::now(),
+        ]);
+
+        // Outsider in rival alliance [RIV]
+        $outsiderPlanet = $this->createForeignPlanet();
+        $outsider = $this->planetUser($outsiderPlanet);
+        $allianceService->createAlliance($outsider->id, 'RIV', 'Rival Armada');
+
+        // Target planet + another planet for coordinate mismatch check
+        $targetPlanet = $this->createForeignPlanet();
+        $targetUser = $this->planetUser($targetPlanet);
+        $targetCoords = $targetPlanet->getPlanetCoordinates();
+
+        $otherPlanet = $this->createForeignPlanet();
+        $otherUser = $this->planetUser($otherPlanet);
+        $otherCoords = $otherPlanet->getPlanetCoordinates();
+
+        // Ally A holds an older (30h) scan of Target Planet and shares it with a tactical callout note
+        $staleSharedReport = $this->createOwnedEspionageReport(
+            ownerUserId: $allyA->id,
+            targetUserId: $targetUser->id,
+            galaxy: $targetCoords->galaxy,
+            system: $targetCoords->system,
+            position: $targetCoords->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 120000, 'crystal' => 60000, 'deuterium' => 20000],
+            ships: ['light_fighter' => 4],
+            defense: [],
+            activityMinutes: 85,
+            ageMinutes: 1800,
+        );
+
+        $tacticalNote = 'Offline 3h — launch ACS';
+        $this->switchActingUser($allyA->id);
+        $shareRes = $this->postJson(route('intel.share'), [
+            'espionage_report_id' => $staleSharedReport->id,
+            'ttl_hours' => 24,
+            'note' => $tacticalNote,
+        ]);
+        $shareRes->assertStatus(200)->assertJsonPath('success', true);
+
+        // Push the share's expiry within the expiring-soon threshold (2 hours left <= 6h)
+        $originalShare = AllianceSharedIntel::where('alliance_id', $alliance->id)
+            ->where('espionage_report_id', $staleSharedReport->id)
+            ->firstOrFail();
+        $originalShare->expires_at = Date::now()->addHours(2);
+        $originalShare->save();
+
+        // Ally B scans Target Planet freshly (10m old, updated richer loot), plus an older scan (40h),
+        // a Moon scan at the same coords, and a scan of a different planet for validation tests.
+        $freshPersonalReport = $this->createOwnedEspionageReport(
+            ownerUserId: $allyB->id,
+            targetUserId: $targetUser->id,
+            galaxy: $targetCoords->galaxy,
+            system: $targetCoords->system,
+            position: $targetCoords->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 900000, 'crystal' => 500000, 'deuterium' => 100000],
+            ships: [],
+            defense: [],
+            activityMinutes: 70,
+            ageMinutes: 10,
+        );
+
+        $olderPersonalReport = $this->createOwnedEspionageReport(
+            ownerUserId: $allyB->id,
+            targetUserId: $targetUser->id,
+            galaxy: $targetCoords->galaxy,
+            system: $targetCoords->system,
+            position: $targetCoords->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 50000, 'crystal' => 0, 'deuterium' => 0],
+            ships: [],
+            defense: [],
+            activityMinutes: 90,
+            ageMinutes: 2400,
+        );
+
+        $moonReport = $this->createOwnedEspionageReport(
+            ownerUserId: $allyB->id,
+            targetUserId: $targetUser->id,
+            galaxy: $targetCoords->galaxy,
+            system: $targetCoords->system,
+            position: $targetCoords->position,
+            planetType: PlanetType::Moon->value,
+            resources: ['metal' => 400000, 'crystal' => 0, 'deuterium' => 0],
+            ships: [],
+            defense: [],
+            activityMinutes: 70,
+            ageMinutes: 5,
+        );
+
+        $otherCoordReport = $this->createOwnedEspionageReport(
+            ownerUserId: $allyB->id,
+            targetUserId: $otherUser->id,
+            galaxy: $otherCoords->galaxy,
+            system: $otherCoords->system,
+            position: $otherCoords->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 300000, 'crystal' => 0, 'deuterium' => 0],
+            ships: [],
+            defense: [],
+            activityMinutes: 70,
+            ageMinutes: 5,
+        );
+
+        // Outsider also holds a fresh scan of Target Planet
+        $outsiderFreshReport = $this->createOwnedEspionageReport(
+            ownerUserId: $outsider->id,
+            targetUserId: $targetUser->id,
+            galaxy: $targetCoords->galaxy,
+            system: $targetCoords->system,
+            position: $targetCoords->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 950000, 'crystal' => 0, 'deuterium' => 0],
+            ships: [],
+            defense: [],
+            activityMinutes: 70,
+            ageMinutes: 5,
+        );
+
+        // 1. Service & Personal Tab for Ally B report 1 refreshable alliance target (+1 tab badge)
+        $this->switchActingUser($allyB->id);
+        $allyBPlayer = resolve(PlayerServiceFactory::class)->make($allyB->id);
+
+        $personalBoard = $intelService->getTargetIntelBoard($allyBPlayer, 'loot', 'desc', [], 'personal');
+        $this->assertSame(1, $personalBoard['tab_counts']['alliance_refreshable']);
+
+        $personalPage = $this->get(route('intel.index'));
+        $personalPage->assertStatus(200);
+        $personalPage->assertSee('id="iaIntelTabRefreshBadge"', false);
+        $personalPage->assertSee('+1', false);
+
+        // 2. Alliance Intel Tab for Ally B flags expiring-soon, newer personal scan, refresh banner & button
+        $allianceBoard = $intelService->getTargetIntelBoard($allyBPlayer, 'loot', 'desc', [], 'alliance');
+        $this->assertSame(1, $allianceBoard['summary']['refreshable_shared_targets']);
+        $this->assertSame(1, $allianceBoard['summary']['visible_refreshable_shared_targets']);
+        $this->assertSame(1, $allianceBoard['summary']['expiring_soon_targets']);
+        $this->assertCount(1, $allianceBoard['targets']);
+
+        $sharedRow = $allianceBoard['targets'][0];
+        $this->assertSame($staleSharedReport->id, $sharedRow['report_id']);
+        $this->assertTrue($sharedRow['is_expiring_soon']);
+        $this->assertTrue($sharedRow['has_newer_personal_scan']);
+        $this->assertSame($freshPersonalReport->id, $sharedRow['newer_personal_report_id']);
+
+        $alliancePage = $this->get(route('intel.index', ['scope' => 'alliance']));
+        $alliancePage->assertStatus(200);
+        $alliancePage->assertSee('id="iaIntelRefreshBanner"', false);
+        $alliancePage->assertSee('id="iaIntelRefreshAllBtn"', false);
+        $alliancePage->assertSee('ia-intel-exp-pill is-expiring', false);
+        $alliancePage->assertSee('ia-intel-fresh-pill', false);
+        $alliancePage->assertSee('data-current-report-id="' . $staleSharedReport->id . '"', false);
+        $alliancePage->assertSee('data-new-report-id="' . $freshPersonalReport->id . '"', false);
+        $alliancePage->assertSee($tacticalNote);
+
+        // 3. Validation & security guards on POST /ajax/intel/refresh
+        // 3a. Coordinate mismatch rejected
+        $this->postJson(route('intel.refresh'), [
+            'current_report_id' => $staleSharedReport->id,
+            'new_report_id' => $otherCoordReport->id,
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', __('t_ingame.intel.error_refresh_coord_mismatch'));
+
+        // 3b. Planet vs Moon mismatch at identical coordinates rejected
+        $this->postJson(route('intel.refresh'), [
+            'current_report_id' => $staleSharedReport->id,
+            'new_report_id' => $moonReport->id,
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', __('t_ingame.intel.error_refresh_coord_mismatch'));
+
+        // 3c. Older report rejected
+        $this->postJson(route('intel.refresh'), [
+            'current_report_id' => $staleSharedReport->id,
+            'new_report_id' => $olderPersonalReport->id,
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', __('t_ingame.intel.error_refresh_not_newer'));
+
+        // 3d. Unowned report rejected (Ally A tries to refresh with Ally B's report)
+        $this->switchActingUser($allyA->id);
+        $this->postJson(route('intel.refresh'), [
+            'current_report_id' => $staleSharedReport->id,
+            'new_report_id' => $freshPersonalReport->id,
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', __('t_ingame.intel.error_report_not_owned'));
+
+        // 3e. Outsider in rival alliance cannot refresh [IRON]'s shared target
+        $this->switchActingUser($outsider->id);
+        $this->postJson(route('intel.refresh'), [
+            'current_report_id' => $staleSharedReport->id,
+            'new_report_id' => $outsiderFreshReport->id,
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', __('t_ingame.intel.error_share_not_found'));
+
+        // 4. Happy path: Ally B clicks 1-click Update Shared Report
+        $this->switchActingUser($allyB->id);
+        $refreshRes = $this->postJson(route('intel.refresh'), [
+            'current_report_id' => $staleSharedReport->id,
+            'new_report_id' => $freshPersonalReport->id,
+        ]);
+        $refreshRes->assertStatus(200);
+        $refreshRes->assertJsonPath('success', true);
+        $refreshRes->assertJsonPath('share.report_id', $freshPersonalReport->id);
+        $refreshRes->assertJsonPath('share.replaced_report_id', $staleSharedReport->id);
+        $refreshRes->assertJsonPath('share.note', $tacticalNote);
+
+        // Old superseded share is removed atomically; new share preserves note & resets TTL (~48h)
+        $this->assertNull(
+            AllianceSharedIntel::where('alliance_id', $alliance->id)
+                ->where('espionage_report_id', $staleSharedReport->id)
+                ->first()
+        );
+        $updatedShare = AllianceSharedIntel::where('alliance_id', $alliance->id)
+            ->where('espionage_report_id', $freshPersonalReport->id)
+            ->first();
+        $this->assertNotNull($updatedShare);
+        $this->assertSame($allyB->id, (int)$updatedShare->shared_by_user_id);
+        $this->assertSame($tacticalNote, $updatedShare->note);
+        $this->assertGreaterThan(Date::now()->addHours(40)->timestamp, $updatedShare->expires_at->timestamp);
+
+        // 5. Reloading Alliance Intel shows fresh report, preserved note, and 0 refreshable/expiring targets
+        $this->switchActingUser($allyB->id);
+        $afterBoard = $intelService->getTargetIntelBoard(
+            resolve(PlayerServiceFactory::class)->make($allyB->id),
+            'loot',
+            'desc',
+            [],
+            'alliance'
+        );
+        $this->assertSame(0, $afterBoard['tab_counts']['alliance_refreshable']);
+        $this->assertSame(0, $afterBoard['summary']['refreshable_shared_targets']);
+        $this->assertSame(0, $afterBoard['summary']['expiring_soon_targets']);
+        $this->assertCount(1, $afterBoard['targets']);
+        $this->assertSame($freshPersonalReport->id, $afterBoard['targets'][0]['report_id']);
+        $this->assertFalse($afterBoard['targets'][0]['has_newer_personal_scan']);
+        $this->assertFalse($afterBoard['targets'][0]['is_expiring_soon']);
+        $this->assertSame($tacticalNote, $afterBoard['targets'][0]['shared_note']);
+
+        $afterPage = $this->get(route('intel.index', ['scope' => 'alliance']));
+        $afterPage->assertStatus(200);
+        $afterPage->assertSee('data-report-row="' . $freshPersonalReport->id . '"', false);
+        $afterPage->assertSee($tacticalNote);
+        $afterPage->assertDontSee('id="iaIntelRefreshBanner"', false);
+        $afterPage->assertDontSee('id="iaIntelTabRefreshBadge"', false);
+        $afterPage->assertDontSee('ia-intel-exp-pill is-expiring', false);
+    }
+
     private function switchActingUser(int $userId): void
     {
         app()->forgetInstance(PlayerService::class);
