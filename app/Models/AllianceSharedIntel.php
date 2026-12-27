@@ -43,6 +43,11 @@ class AllianceSharedIntel extends Model
     /** @var array<int, int> */
     public const ALLOWED_TTL_HOURS = [24, 48, 72, 168];
 
+    /** @var array<int, int> */
+    public const ALLOWED_EXTEND_HOURS = [24, 48];
+
+    public const MAX_TTL_HOURS = 168;
+
     public const MAX_NOTE_LENGTH = 160;
 
     /**

@@ -1077,6 +1077,223 @@ class TargetIntelBoardTest extends IsolatedAccountTestCase
         $afterPage->assertDontSee('ia-intel-exp-pill is-expiring', false);
     }
 
+    public function testAllianceSharedIntelInlineNoteEditorAndTtlExtendPermissionsAndBounds(): void
+    {
+        $allianceService = resolve(AllianceService::class);
+
+        // Founder (officer) + Sharer + Bystander in [IRON]
+        $founder = User::findOrFail($this->currentUserId);
+        $alliance = $allianceService->createAlliance($founder->id, 'IRON', 'Iron Armada');
+
+        $sharerPlanet = $this->createForeignPlanet();
+        $sharer = $this->planetUser($sharerPlanet);
+        $sharer->alliance_id = $alliance->id;
+        $sharer->save();
+        AllianceMember::create([
+            'alliance_id' => $alliance->id,
+            'user_id' => $sharer->id,
+            'joined_at' => Date::now(),
+        ]);
+
+        $bystanderPlanet = $this->createForeignPlanet();
+        $bystander = $this->planetUser($bystanderPlanet);
+        $bystander->alliance_id = $alliance->id;
+        $bystander->save();
+        AllianceMember::create([
+            'alliance_id' => $alliance->id,
+            'user_id' => $bystander->id,
+            'joined_at' => Date::now(),
+        ]);
+
+        // Rival outsider in [RIV]
+        $outsiderPlanet = $this->createForeignPlanet();
+        $outsider = $this->planetUser($outsiderPlanet);
+        $allianceService->createAlliance($outsider->id, 'RIV', 'Rival Armada');
+
+        // Target planet scanned & shared by Sharer with initial note, expiring in 2h
+        $targetPlanet = $this->createForeignPlanet();
+        $targetUser = $this->planetUser($targetPlanet);
+        $targetCoords = $targetPlanet->getPlanetCoordinates();
+
+        $report = $this->createOwnedEspionageReport(
+            ownerUserId: $sharer->id,
+            targetUserId: $targetUser->id,
+            galaxy: $targetCoords->galaxy,
+            system: $targetCoords->system,
+            position: $targetCoords->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 500000, 'crystal' => 250000, 'deuterium' => 50000],
+            ships: [],
+            defense: [],
+            activityMinutes: 80,
+            ageMinutes: 30,
+        );
+
+        $this->switchActingUser($sharer->id);
+        $this->postJson(route('intel.share'), [
+            'espionage_report_id' => $report->id,
+            'ttl_hours' => 24,
+            'note' => 'Initial scan',
+        ])->assertStatus(200)->assertJsonPath('success', true);
+
+        $shareRecord = AllianceSharedIntel::where('alliance_id', $alliance->id)
+            ->where('espionage_report_id', $report->id)
+            ->firstOrFail();
+        $shareRecord->expires_at = Date::now()->addHours(2);
+        $shareRecord->save();
+
+        // 1. UI visibility: Sharer and Officer see inline note editor + TTL extend buttons; Bystander does not
+        $sharerPage = $this->get(route('intel.index', ['scope' => 'alliance']));
+        $sharerPage->assertStatus(200);
+        $sharerPage->assertSee('data-extend-hours="24"', false);
+        $sharerPage->assertSee('data-extend-hours="48"', false);
+        $sharerPage->assertSee('ia-intel-note-edit-trigger', false);
+        $sharerPage->assertSee('ia-intel-inline-note-editor', false);
+        $sharerPage->assertSee('Initial scan');
+
+        $this->switchActingUser($founder->id);
+        $officerPage = $this->get(route('intel.index', ['scope' => 'alliance']));
+        $officerPage->assertStatus(200);
+        $officerPage->assertSee('data-extend-hours="24"', false);
+        $officerPage->assertSee('data-extend-hours="48"', false);
+        $officerPage->assertSee('ia-intel-note-edit-trigger', false);
+        $officerPage->assertSee('ia-intel-inline-note-editor', false);
+
+        $this->switchActingUser($bystander->id);
+        $bystanderPage = $this->get(route('intel.index', ['scope' => 'alliance']));
+        $bystanderPage->assertStatus(200);
+        $bystanderPage->assertSee('Initial scan');
+        $bystanderPage->assertDontSee('data-extend-hours="24"', false);
+        $bystanderPage->assertDontSee('ia-intel-note-edit-trigger', false);
+        $bystanderPage->assertDontSee('ia-intel-inline-note-editor', false);
+
+        // 2. Permission & validation guards on POST /ajax/intel/update
+        // 2a. Non-sharer regular member rejected
+        $this->postJson(route('intel.update'), [
+            'espionage_report_id' => $report->id,
+            'note' => 'Unauthorized edit',
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', __('t_ingame.intel.error_cannot_edit_share'));
+
+        $this->postJson(route('intel.update'), [
+            'espionage_report_id' => $report->id,
+            'extend_hours' => 24,
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', __('t_ingame.intel.error_cannot_edit_share'));
+
+        // 2b. Rival outsider rejected
+        $this->switchActingUser($outsider->id);
+        $this->postJson(route('intel.update'), [
+            'espionage_report_id' => $report->id,
+            'note' => 'Outsider edit',
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', __('t_ingame.intel.error_share_not_found'));
+
+        // 2c. Empty payload & invalid extend increments rejected for authorized sharer
+        $this->switchActingUser($sharer->id);
+        $this->postJson(route('intel.update'), [
+            'espionage_report_id' => $report->id,
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', __('t_ingame.intel.error_edit_empty_request'));
+
+        foreach ([12, -24, 999] as $badHours) {
+            $this->postJson(route('intel.update'), [
+                'espionage_report_id' => $report->id,
+                'extend_hours' => $badHours,
+            ])->assertStatus(422)
+                ->assertJsonPath('success', false)
+                ->assertJsonPath('message', __('t_ingame.intel.error_invalid_extend_hours'));
+        }
+
+        // 3. Original sharer edits & clears tactical callout note inline (whitespace collapsed/trimmed)
+        $beforeExpiryTs = (int)$shareRecord->expires_at->timestamp;
+        $noteUpdateRes = $this->postJson(route('intel.update'), [
+            'espionage_report_id' => $report->id,
+            'note' => '  ACS window   18:30 UTC — offline  ',
+        ]);
+        $noteUpdateRes->assertStatus(200);
+        $noteUpdateRes->assertJsonPath('success', true);
+        $noteUpdateRes->assertJsonPath('message', __('t_ingame.intel.note_updated_success'));
+        $noteUpdateRes->assertJsonPath('share.note', 'ACS window 18:30 UTC — offline');
+        $noteUpdateRes->assertJsonPath('share.is_expiring_soon', true);
+
+        $shareRecord->refresh();
+        $this->assertSame('ACS window 18:30 UTC — offline', $shareRecord->note);
+        $this->assertSame($beforeExpiryTs, (int)$shareRecord->expires_at->timestamp);
+
+        $clearNoteRes = $this->postJson(route('intel.update'), [
+            'espionage_report_id' => $report->id,
+            'note' => '    ',
+        ]);
+        $clearNoteRes->assertStatus(200);
+        $clearNoteRes->assertJsonPath('success', true);
+        $clearNoteRes->assertJsonPath('message', __('t_ingame.intel.note_cleared_success'));
+        $clearNoteRes->assertJsonPath('share.note', null);
+
+        $shareRecord->refresh();
+        $this->assertNull($shareRecord->note);
+
+        // 4. Alliance officer extends expiring share (+24h) -> clears expiring-soon flag & keeps original sharer attribution
+        $this->switchActingUser($founder->id);
+        $extend24Res = $this->postJson(route('intel.update'), [
+            'espionage_report_id' => $report->id,
+            'extend_hours' => 24,
+        ]);
+        $extend24Res->assertStatus(200);
+        $extend24Res->assertJsonPath('success', true);
+        $extend24Res->assertJsonPath('share.is_expiring_soon', false);
+
+        $shareRecord->refresh();
+        $this->assertSame($sharer->id, (int)$shareRecord->shared_by_user_id);
+        $this->assertGreaterThan(Date::now()->addHours(24)->timestamp, $shareRecord->expires_at->timestamp);
+        $this->assertLessThan(Date::now()->addHours(28)->timestamp, $shareRecord->expires_at->timestamp);
+
+        // 5. Officer updates tactical note + extends +48h simultaneously
+        $comboRes = $this->postJson(route('intel.update'), [
+            'espionage_report_id' => $report->id,
+            'note' => 'Officer callout: wave 2 clear',
+            'extend_hours' => 48,
+        ]);
+        $comboRes->assertStatus(200);
+        $comboRes->assertJsonPath('success', true);
+        $comboRes->assertJsonPath('share.note', 'Officer callout: wave 2 clear');
+        $comboRes->assertJsonPath('share.is_expiring_soon', false);
+
+        $shareRecord->refresh();
+        $this->assertSame('Officer callout: wave 2 clear', $shareRecord->note);
+        $this->assertGreaterThan(Date::now()->addHours(70)->timestamp, $shareRecord->expires_at->timestamp);
+
+        // 6. TTL extension is cleanly capped at MAX_TTL_HOURS (168h / 7 days from now)
+        $shareRecord->expires_at = Date::now()->addHours(150);
+        $shareRecord->save();
+
+        $capRes = $this->postJson(route('intel.update'), [
+            'espionage_report_id' => $report->id,
+            'extend_hours' => 48,
+        ]);
+        $capRes->assertStatus(200)->assertJsonPath('success', true);
+
+        $shareRecord->refresh();
+        $this->assertLessThanOrEqual(
+            Date::now()->addHours(AllianceSharedIntel::MAX_TTL_HOURS)->addSeconds(5)->timestamp,
+            $shareRecord->expires_at->timestamp
+        );
+        $this->assertGreaterThan(
+            Date::now()->addHours(AllianceSharedIntel::MAX_TTL_HOURS - 1)->timestamp,
+            $shareRecord->expires_at->timestamp
+        );
+
+        // Reloading /intel?scope=alliance reflects the officer's saved callout and non-expiring state
+        $reloadedPage = $this->get(route('intel.index', ['scope' => 'alliance']));
+        $reloadedPage->assertStatus(200);
+        $reloadedPage->assertSee('Officer callout: wave 2 clear');
+        $reloadedPage->assertDontSee('ia-intel-exp-pill is-expiring', false);
+    }
+
     private function switchActingUser(int $userId): void
     {
         app()->forgetInstance(PlayerService::class);

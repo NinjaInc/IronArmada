@@ -3942,3 +3942,90 @@ button.ia-msg-act-btn {
     border-color: rgba(114, 198, 240, .7);
     color: #c6ecff !important;
 }
+
+/* ===== Alliance Shared Intel Inline Note Editor & TTL Extend ===== */
+.ia-intel-ttl-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: 3px;
+    vertical-align: middle;
+}
+.ia-intel-ttl-btn {
+    padding: 0 4px;
+    border-radius: 2px;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 14px;
+    cursor: pointer;
+    background: rgba(44, 118, 168, .24);
+    border: 1px solid rgba(98, 178, 232, .55);
+    color: #b8e4ff;
+    font-variant-numeric: tabular-nums;
+}
+.ia-intel-ttl-btn:hover:not(:disabled) {
+    background: rgba(44, 132, 186, .44);
+    border-color: #88d0ff;
+    color: #fff;
+}
+.ia-intel-ttl-btn:disabled {
+    opacity: .6;
+    cursor: default;
+}
+.ia-intel-note-block {
+    margin-top: 3px;
+}
+.ia-intel-note-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 4px;
+}
+.ia-intel-note-row .ia-intel-note-callout {
+    margin-top: 0;
+}
+.ia-intel-note-edit-trigger {
+    padding: 0 5px;
+    border-radius: 2px;
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 15px;
+    cursor: pointer;
+    background: rgba(209, 133, 51, .16);
+    border: 1px solid rgba(209, 133, 51, .52);
+    color: #ffd99c;
+}
+.ia-intel-note-edit-trigger:hover {
+    background: rgba(209, 133, 51, .32);
+    border-color: var(--ia-amber-hi);
+    color: #fff;
+}
+.ia-intel-inline-note-editor {
+    margin-top: 4px;
+    padding: 5px 6px;
+    background: rgba(11, 20, 32, .92);
+    border: 1px solid rgba(209, 133, 51, .45);
+    border-radius: 3px;
+    max-width: 240px;
+}
+.ia-intel-inline-note-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 3px 6px;
+    margin-bottom: 4px;
+    background: rgba(7, 13, 22, .95);
+    border: 1px solid rgba(112, 148, 184, .5);
+    border-radius: 2px;
+    color: var(--ia-ink);
+    font-size: 10px;
+}
+.ia-intel-inline-note-input:focus {
+    outline: none;
+    border-color: var(--ia-amber);
+}
+.ia-intel-inline-note-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+

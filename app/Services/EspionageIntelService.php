@@ -232,6 +232,81 @@ class EspionageIntelService
     }
 
     /**
+     * Inline-edit an active alliance-shared report's tactical callout note and/or extend its TTL
+     * (+24h / +48h, capped at MAX_TTL_HOURS from now) without revoking and re-sharing.
+     * Allowed for the original sharer or an alliance officer/manager.
+     *
+     * @throws Exception
+     */
+    public function updateSharedReportMeta(
+        PlayerService $player,
+        int $espionageReportId,
+        bool $hasNoteUpdate,
+        string|null $note,
+        int $extendHours = 0
+    ): AllianceSharedIntel {
+        $allianceId = (int)($player->getUser()->alliance_id ?? 0);
+        if ($allianceId <= 0) {
+            throw new Exception((string)__('t_ingame.intel.error_no_alliance'));
+        }
+
+        if (!$hasNoteUpdate && $extendHours === 0) {
+            throw new Exception((string)__('t_ingame.intel.error_edit_empty_request'));
+        }
+
+        if ($extendHours !== 0 && !in_array($extendHours, AllianceSharedIntel::ALLOWED_EXTEND_HOURS, true)) {
+            throw new Exception((string)__('t_ingame.intel.error_invalid_extend_hours'));
+        }
+
+        $now = Date::now();
+
+        /** @var AllianceSharedIntel|null $share */
+        $share = AllianceSharedIntel::query()
+            ->where('alliance_id', $allianceId)
+            ->where('espionage_report_id', $espionageReportId)
+            ->where('expires_at', '>', $now)
+            ->first();
+
+        if ($share === null) {
+            throw new Exception((string)__('t_ingame.intel.error_share_not_found'));
+        }
+
+        $isSharer = (int)$share->shared_by_user_id === $player->getId();
+        $isAllianceManager = $this->diplomacyService->canManageDiplomacy($allianceId, $player->getId());
+
+        if (!$isSharer && !$isAllianceManager) {
+            throw new Exception((string)__('t_ingame.intel.error_cannot_edit_share'));
+        }
+
+        if ($hasNoteUpdate) {
+            $share->note = $this->sanitizeNote($note);
+        }
+
+        if ($extendHours > 0) {
+            $baseExpiresAt = $share->expires_at->greaterThan($now)
+                ? $share->expires_at->copy()
+                : $now->copy();
+            $candidateExpiresAt = $baseExpiresAt->addHours($extendHours);
+            $maxExpiresAt = $now->copy()->addHours(AllianceSharedIntel::MAX_TTL_HOURS);
+            $share->expires_at = $candidateExpiresAt->greaterThan($maxExpiresAt)
+                ? $maxExpiresAt
+                : $candidateExpiresAt;
+        }
+
+        $share->save();
+
+        return $share;
+    }
+
+    /**
+     * Format a positive remaining duration in seconds into compact human-readable form (e.g. 2d 4h, 6h 15m).
+     */
+    public function formatRemainingTime(int $seconds): string
+    {
+        return $this->formatAge(max(0, $seconds));
+    }
+
+    /**
      * Check whether a commander is authorized to inspect or simulate an espionage report
      * (either directly owned via Messages or actively shared within their current alliance).
      */

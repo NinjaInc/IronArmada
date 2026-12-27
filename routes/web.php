@@ -293,6 +293,7 @@ Route::middleware(['auth', 'banned', 'globalgame', 'locale', 'firstlogin'])->gro
     Route::delete('/simulator/presets/{presetId}', [CombatSimulatorController::class, 'deletePreset'])->name('simulator.presets.delete');
     Route::get('/intel', [TargetIntelController::class, 'index'])->name('intel.index');
     Route::post('/ajax/intel/share', [TargetIntelController::class, 'share'])->name('intel.share');
+    Route::post('/ajax/intel/update', [TargetIntelController::class, 'updateShare'])->name('intel.update');
     Route::post('/ajax/intel/refresh', [TargetIntelController::class, 'refresh'])->name('intel.refresh');
     Route::post('/ajax/intel/unshare', [TargetIntelController::class, 'unshare'])->name('intel.unshare');
     Route::post('/ajax/intel/probes', [TargetIntelController::class, 'updateProbeCount'])->name('intel.probes');

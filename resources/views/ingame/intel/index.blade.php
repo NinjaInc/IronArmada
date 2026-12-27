@@ -528,11 +528,25 @@
                                                                     <strong>{{ $row['shared_by_name'] }}</strong>
                                                                 @endif
                                                                 @if ($row['shared_expires_in'])
-                                                                    <span class="ia-intel-exp-pill {{ !empty($row['is_expiring_soon']) ? 'is-expiring' : '' }}"
+                                                                    <span class="ia-intel-exp-pill {{ !empty($row['is_expiring_soon']) ? 'is-expiring' : '' }} js-row-exp-pill"
                                                                           title="{{ !empty($row['is_expiring_soon'])
                                                                               ? __('t_ingame.intel.expiring_soon_title', ['utc' => $row['shared_expires_at_utc']])
                                                                               : __('t_ingame.intel.expires_utc_hint', ['utc' => $row['shared_expires_at_utc']]) }}">
                                                                         {{ __('t_ingame.intel.expires_in', ['time' => $row['shared_expires_in']]) }}
+                                                                    </span>
+                                                                @endif
+                                                                @if ($row['can_unshare'])
+                                                                    <span class="ia-intel-ttl-actions">
+                                                                        @foreach (\OGame\Models\AllianceSharedIntel::ALLOWED_EXTEND_HOURS as $extHours)
+                                                                            <button type="button"
+                                                                                    class="ia-intel-ttl-btn js-intel-extend-ttl"
+                                                                                    data-report-id="{{ $row['report_id'] }}"
+                                                                                    data-extend-hours="{{ $extHours }}"
+                                                                                    data-coords="{{ $row['coords'] }}"
+                                                                                    title="{{ __('t_ingame.intel.btn_extend_ttl_title', ['hours' => $extHours]) }}">
+                                                                                {{ __('t_ingame.intel.btn_extend_ttl', ['hours' => $extHours]) }}
+                                                                            </button>
+                                                                        @endforeach
                                                                     </span>
                                                                 @endif
                                                             </div>
@@ -554,8 +568,42 @@
                                                                 </span>
                                                             </div>
                                                         @endif
-                                                        @if (!empty($row['shared_note']))
-                                                            <div class="ia-intel-note-callout">&ldquo;{{ $row['shared_note'] }}&rdquo;</div>
+                                                        @if (!empty($row['shared_note']) || ($isAllianceScope && $row['can_unshare']))
+                                                            <div class="ia-intel-note-block js-row-note-block" data-current-note="{{ $row['shared_note'] ?? '' }}">
+                                                                <div class="ia-intel-note-row">
+                                                                    <div class="ia-intel-note-callout js-row-note-callout" @if (empty($row['shared_note'])) hidden @endif>@if (!empty($row['shared_note']))&ldquo;{{ $row['shared_note'] }}&rdquo;@endif</div>
+                                                                    @if ($isAllianceScope && $row['can_unshare'])
+                                                                        <button type="button"
+                                                                                class="ia-intel-note-edit-trigger js-intel-toggle-note-edit"
+                                                                                data-report-id="{{ $row['report_id'] }}"
+                                                                                title="{{ __('t_ingame.intel.btn_edit_note_title') }}">
+                                                                            {{ !empty($row['shared_note']) ? __('t_ingame.intel.btn_edit_note') : __('t_ingame.intel.btn_add_note') }}
+                                                                        </button>
+                                                                    @endif
+                                                                </div>
+                                                                @if ($isAllianceScope && $row['can_unshare'])
+                                                                    <div class="ia-intel-inline-note-editor js-row-note-editor" hidden>
+                                                                        <input type="text"
+                                                                               class="ia-intel-inline-note-input js-intel-note-input"
+                                                                               maxlength="{{ \OGame\Models\AllianceSharedIntel::MAX_NOTE_LENGTH }}"
+                                                                               value="{{ $row['shared_note'] ?? '' }}"
+                                                                               placeholder="{{ __('t_ingame.intel.inline_note_placeholder') }}"
+                                                                               aria-label="{{ __('t_ingame.intel.btn_edit_note_title') }}">
+                                                                        <div class="ia-intel-inline-note-actions">
+                                                                            <button type="button"
+                                                                                    class="ia-intel-act-btn is-ally-share js-intel-save-note"
+                                                                                    data-report-id="{{ $row['report_id'] }}"
+                                                                                    data-coords="{{ $row['coords'] }}">
+                                                                                {{ __('t_ingame.intel.btn_save_note') }}
+                                                                            </button>
+                                                                            <button type="button"
+                                                                                    class="ia-intel-act-btn is-muted js-intel-cancel-note">
+                                                                                {{ __('t_ingame.intel.btn_cancel_note') }}
+                                                                            </button>
+                                                                        </div>
+                                                                    </div>
+                                                                @endif
+                                                            </div>
                                                         @endif
                                                     </td>
                                                     <td>
@@ -814,6 +862,7 @@
         (function () {
             const spyUrl = @json(route('fleet.dispatch.sendminifleet'));
             const shareUrl = @json(route('intel.share'));
+            const updateShareUrl = @json(route('intel.update'));
             const refreshUrl = @json(route('intel.refresh'));
             const unshareUrl = @json(route('intel.unshare'));
             const probeUrl = @json(route('intel.probes'));
@@ -844,6 +893,15 @@
                 refreshAllBtn: @json(__('t_ingame.intel.refresh_all_btn')),
                 refreshAllRunning: @json(__('t_ingame.intel.refresh_all_running')),
                 refreshAllDone: @json(__('t_ingame.intel.refresh_all_done')),
+                editNoteBtn: @json(__('t_ingame.intel.btn_edit_note')),
+                addNoteBtn: @json(__('t_ingame.intel.btn_add_note')),
+                saveNoteBtn: @json(__('t_ingame.intel.btn_save_note')),
+                savingNoteBtn: @json(__('t_ingame.intel.btn_saving_note')),
+                extendingTtl: @json(__('t_ingame.intel.extending_ttl')),
+                shareUpdateError: @json(__('t_ingame.intel.share_update_error')),
+                expiresIn: @json(__('t_ingame.intel.expires_in')),
+                expiresUtcHint: @json(__('t_ingame.intel.expires_utc_hint')),
+                expiringSoonTitle: @json(__('t_ingame.intel.expiring_soon_title')),
                 saveProbes: @json(__('t_ingame.intel.save_probes_btn')),
                 savingProbes: @json(__('t_ingame.intel.saving_probes_btn')),
                 probesRangeError: @json(__('t_ingame.intel.probes_range_error', ['max' => \OGame\Services\EspionageIntelService::MAX_PROBE_COUNT])),
@@ -1556,6 +1614,180 @@
                     }
                 });
             }
+
+            // Inline Tactical Note Editor & +24h / +48h TTL Extend (Alliance Intel)
+            function updateRowExpiryPill(rowEl, share) {
+                if (!rowEl || !share) return;
+                const expPill = rowEl.querySelector('.js-row-exp-pill');
+                if (!expPill) return;
+                if (share.expires_in) {
+                    expPill.textContent = interpolate(labels.expiresIn, { time: share.expires_in });
+                }
+                const expiringSoon = Boolean(share.is_expiring_soon);
+                expPill.classList.toggle('is-expiring', expiringSoon);
+                if (share.expires_at_utc) {
+                    expPill.title = interpolate(
+                        expiringSoon ? labels.expiringSoonTitle : labels.expiresUtcHint,
+                        { utc: share.expires_at_utc }
+                    );
+                }
+            }
+
+            document.querySelectorAll('.js-intel-extend-ttl').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    const reportId = btn.dataset.reportId || '';
+                    const extendHours = btn.dataset.extendHours || '';
+                    const coords = btn.dataset.coords || '';
+                    if (!reportId || !extendHours || btn.disabled) return;
+
+                    const rowEl = btn.closest('tr');
+                    const rowTtlBtns = rowEl ? Array.from(rowEl.querySelectorAll('.js-intel-extend-ttl')) : [btn];
+                    const originalText = btn.textContent;
+                    rowTtlBtns.forEach(function (b) { b.disabled = true; });
+                    btn.textContent = labels.extendingTtl;
+
+                    const body = new URLSearchParams({
+                        _token: csrfToken,
+                        espionage_report_id: reportId,
+                        extend_hours: extendHours,
+                    });
+
+                    fetch(updateShareUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'Accept': 'application/json',
+                        },
+                        body: body.toString(),
+                    })
+                        .then(function (res) { return res.json(); })
+                        .then(function (data) {
+                            if (data && data.newAjaxToken) {
+                                csrfToken = data.newAjaxToken;
+                            }
+                            if (data && data.success) {
+                                updateRowExpiryPill(rowEl, data.share || null);
+                                showToast(data.message || labels.shareUpdateError, true);
+                            } else {
+                                const errMsg = (data && data.message) ? String(data.message) : labels.shareUpdateError;
+                                showToast((coords ? '[' + coords + '] ' : '') + errMsg, false);
+                            }
+                        })
+                        .catch(function () {
+                            showToast((coords ? '[' + coords + '] ' : '') + labels.shareUpdateError, false);
+                        })
+                        .finally(function () {
+                            btn.textContent = originalText;
+                            rowTtlBtns.forEach(function (b) { b.disabled = false; });
+                        });
+                });
+            });
+
+            document.querySelectorAll('.js-row-note-block').forEach(function (noteBlock) {
+                const triggerBtn = noteBlock.querySelector('.js-intel-toggle-note-edit');
+                const editorEl = noteBlock.querySelector('.js-row-note-editor');
+                const inputEl = noteBlock.querySelector('.js-intel-note-input');
+                const saveBtn = noteBlock.querySelector('.js-intel-save-note');
+                const cancelBtn = noteBlock.querySelector('.js-intel-cancel-note');
+                const calloutEl = noteBlock.querySelector('.js-row-note-callout');
+
+                if (!triggerBtn || !editorEl || !inputEl || !saveBtn) return;
+
+                function openEditor() {
+                    inputEl.value = noteBlock.dataset.currentNote || '';
+                    editorEl.hidden = false;
+                    triggerBtn.hidden = true;
+                    inputEl.focus();
+                    inputEl.select();
+                }
+
+                function closeEditor() {
+                    editorEl.hidden = true;
+                    triggerBtn.hidden = false;
+                    inputEl.value = noteBlock.dataset.currentNote || '';
+                }
+
+                function saveNote() {
+                    if (saveBtn.disabled) return;
+                    const reportId = saveBtn.dataset.reportId || '';
+                    const coords = saveBtn.dataset.coords || '';
+                    if (!reportId) return;
+
+                    saveBtn.disabled = true;
+                    inputEl.disabled = true;
+                    if (cancelBtn) cancelBtn.disabled = true;
+                    saveBtn.textContent = labels.savingNoteBtn;
+
+                    const body = new URLSearchParams({
+                        _token: csrfToken,
+                        espionage_report_id: reportId,
+                        note: inputEl.value,
+                    });
+
+                    fetch(updateShareUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'Accept': 'application/json',
+                        },
+                        body: body.toString(),
+                    })
+                        .then(function (res) { return res.json(); })
+                        .then(function (data) {
+                            if (data && data.newAjaxToken) {
+                                csrfToken = data.newAjaxToken;
+                            }
+                            if (data && data.success) {
+                                const updatedNote = (data.share && typeof data.share.note === 'string')
+                                    ? data.share.note
+                                    : '';
+                                noteBlock.dataset.currentNote = updatedNote;
+                                inputEl.value = updatedNote;
+                                if (calloutEl) {
+                                    if (updatedNote !== '') {
+                                        calloutEl.textContent = '\u201C' + updatedNote + '\u201D';
+                                        calloutEl.hidden = false;
+                                    } else {
+                                        calloutEl.textContent = '';
+                                        calloutEl.hidden = true;
+                                    }
+                                }
+                                triggerBtn.textContent = updatedNote !== '' ? labels.editNoteBtn : labels.addNoteBtn;
+                                closeEditor();
+                                showToast(data.message || labels.saveNoteBtn, true);
+                            } else {
+                                const errMsg = (data && data.message) ? String(data.message) : labels.shareUpdateError;
+                                showToast((coords ? '[' + coords + '] ' : '') + errMsg, false);
+                            }
+                        })
+                        .catch(function () {
+                            showToast((coords ? '[' + coords + '] ' : '') + labels.shareUpdateError, false);
+                        })
+                        .finally(function () {
+                            saveBtn.disabled = false;
+                            inputEl.disabled = false;
+                            if (cancelBtn) cancelBtn.disabled = false;
+                            saveBtn.textContent = labels.saveNoteBtn;
+                        });
+                }
+
+                triggerBtn.addEventListener('click', openEditor);
+                if (cancelBtn) {
+                    cancelBtn.addEventListener('click', closeEditor);
+                }
+                saveBtn.addEventListener('click', saveNote);
+                inputEl.addEventListener('keydown', function (ev) {
+                    if (ev.key === 'Enter') {
+                        ev.preventDefault();
+                        saveNote();
+                    } else if (ev.key === 'Escape') {
+                        ev.preventDefault();
+                        closeEditor();
+                    }
+                });
+            });
 
             // Expandable Multi-Wave Raid Follow-Up Planner
             function formatShort(val) {

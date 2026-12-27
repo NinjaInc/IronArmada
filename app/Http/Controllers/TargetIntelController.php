@@ -158,4 +158,62 @@ class TargetIntelController extends OGameController
             'newAjaxToken' => csrf_token(),
         ]);
     }
+
+    public function updateShare(Request $request, PlayerService $player, EspionageIntelService $intelService): JsonResponse
+    {
+        $reportId = (int)$request->input('espionage_report_id', 0);
+        $hasNoteUpdate = $request->has('note');
+        $noteInput = $request->input('note');
+        $note = is_string($noteInput) ? $noteInput : null;
+        $extendHours = (int)$request->input('extend_hours', 0);
+
+        try {
+            $share = $intelService->updateSharedReportMeta(
+                $player,
+                $reportId,
+                $hasNoteUpdate,
+                $note,
+                $extendHours
+            );
+        } catch (Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+                'newAjaxToken' => csrf_token(),
+            ], 422);
+        }
+
+        $nowTs = (int)Date::now()->timestamp;
+        $expiresTs = (int)$share->expires_at->timestamp;
+        $remainingSeconds = max(0, $expiresTs - $nowTs);
+        $expiresIn = $intelService->formatRemainingTime($remainingSeconds);
+        $expiresAtUtc = Date::createFromTimestamp($expiresTs)->utc()->format('Y-m-d H:i') . ' UTC';
+
+        if ($hasNoteUpdate && $extendHours > 0) {
+            $message = (string)__('t_ingame.intel.share_meta_updated', ['time' => $expiresIn]);
+        } elseif ($extendHours > 0) {
+            $message = (string)__('t_ingame.intel.ttl_extended_success', [
+                'hours' => $extendHours,
+                'time' => $expiresIn,
+            ]);
+        } else {
+            $message = $share->note !== null
+                ? (string)__('t_ingame.intel.note_updated_success')
+                : (string)__('t_ingame.intel.note_cleared_success');
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => $message,
+            'share' => [
+                'id' => (int)$share->id,
+                'report_id' => (int)$share->espionage_report_id,
+                'note' => $share->note,
+                'expires_in' => $expiresIn,
+                'expires_at_utc' => $expiresAtUtc,
+                'is_expiring_soon' => $remainingSeconds <= EspionageIntelService::EXPIRING_SOON_SECONDS,
+            ],
+            'newAjaxToken' => csrf_token(),
+        ]);
+    }
 }
