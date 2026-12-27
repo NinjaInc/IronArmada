@@ -66,25 +66,6 @@
                                 <span class="marker"></span>
                                 <span class="textlabel">{{ __('t_ingame.highscore.military') }}</span>
                             </a>
-
-                            <div id="subnav_fleet" class="fleft subnav">
-                                <a href="javascript:void(0);" rel="5" class="subnavButton subnavButton_built tooltip js_hideTipOnMobile" title="{{ __('t_ingame.highscore.military_built') }}">
-                                    <span class="small-marker"></span>
-                                </a>
-
-
-                                <a href="javascript:void(0);" rel="6" class="subnavButton subnavButton_destroyed tooltip js_hideTipOnMobile" title="{{ __('t_ingame.highscore.military_destroyed') }}">
-                                    <span class="small-marker"></span>
-                                </a>
-
-                                <a href="javascript:void(0);" rel="4" class="subnavButton subnavButton_lost tooltip js_hideTipOnMobile" title="{{ __('t_ingame.highscore.military_lost') }}">
-                                    <span class="small-marker"></span>
-                                </a>
-
-                                <a href="javascript:void(0);" rel="7" class="subnavButton subnavButton_honor tooltip js_hideTipOnMobile" title="{{ __('t_ingame.highscore.honour_points') }}">
-                                    <span class="small-marker"></span>
-                                </a>
-                            </div>
                         </div>
 
                         <br class="clearfloat">

@@ -4,6 +4,7 @@ namespace OGame\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use OGame\Enums\HighscoreTypeEnum;
 use OGame\Services\HighscoreService;
 use OGame\Services\PlayerService;
 
@@ -67,12 +68,7 @@ class HighscoreController extends OGameController
         // 1 = economy
         // 2 = research
         // 3 = military
-        $type = $request->input('type', '0');
-        if (!empty($type)) {
-            $type = (int)$type;
-        } else {
-            $type = 0;
-        }
+        $type = $this->resolveHighscoreType($request)->value;
 
         $highscoreService->setHighscoreType($type);
 
@@ -82,7 +78,7 @@ class HighscoreController extends OGameController
             // Get the rank of the searched player
             $searchedPlayer = resolve(PlayerService::class, ['player_id' => (int)$searchRelId]);
             $searchedPlayerRank = $highscoreService->getHighscorePlayerRank($searchedPlayer);
-            $page = (int) (floor($searchedPlayerRank / 100) + 1);
+            $page = max(1, (int)(floor($searchedPlayerRank / 100) + 1));
         } else {
             // Current player rank.
             $currentPlayerRank = $highscoreService->getHighscorePlayerRank($player);
@@ -91,10 +87,10 @@ class HighscoreController extends OGameController
             // Check if we received a page number, if so, use it instead of the current player rank.
             $page = $request->input('page', null);
             if (!empty($page)) {
-                $page = (int)$page;
+                $page = max(1, (int)$page);
             } else {
                 // Initial page based on current player rank (round to the nearest 100 floored).
-                $page = (int)$currentPlayerPage;
+                $page = max(1, (int)$currentPlayerPage);
             }
         }
 
@@ -131,12 +127,7 @@ class HighscoreController extends OGameController
         // 1 = economy
         // 2 = research
         // 3 = military
-        $type = $request->input('type', '0');
-        if (!empty($type)) {
-            $type = (int)$type;
-        } else {
-            $type = 0;
-        }
+        $type = $this->resolveHighscoreType($request)->value;
 
         $highscoreService->setHighscoreType($type);
 
@@ -145,7 +136,7 @@ class HighscoreController extends OGameController
         if ($searchRelId) {
             // Get the rank of the searched alliance
             $searchedAllianceRank = $highscoreService->getHighscoreAllianceRank((int)$searchRelId);
-            $page = $searchedAllianceRank > 0 ? (int) (floor($searchedAllianceRank / 100) + 1) : 1;
+            $page = $searchedAllianceRank > 0 ? max(1, (int)(floor($searchedAllianceRank / 100) + 1)) : 1;
         } else {
             // Current player's alliance rank
             $currentAllianceRank = 0;
@@ -155,17 +146,17 @@ class HighscoreController extends OGameController
             if ($userAllianceId) {
                 $currentAllianceRank = $highscoreService->getHighscoreAllianceRank($userAllianceId);
                 if ($currentAllianceRank > 0) {
-                    $currentAlliancePage = (int) floor($currentAllianceRank / 100) + 1;
+                    $currentAlliancePage = (int)floor($currentAllianceRank / 100) + 1;
                 }
             }
 
             // Check if we received a page number, if so, use it instead of the current alliance rank.
             $page = $request->input('page', null);
             if (!empty($page)) {
-                $page = (int)$page;
+                $page = max(1, (int)$page);
             } else {
                 // Initial page based on current alliance rank (round to the nearest 100 floored).
-                $page = (int)$currentAlliancePage;
+                $page = max(1, (int)$currentAlliancePage);
             }
         }
 
@@ -177,7 +168,7 @@ class HighscoreController extends OGameController
         if ($userAllianceId) {
             $currentAllianceRank = $highscoreService->getHighscoreAllianceRank($userAllianceId);
             if ($currentAllianceRank > 0) {
-                $currentAlliancePage = (int) floor($currentAllianceRank / 100) + 1;
+                $currentAlliancePage = (int)floor($currentAllianceRank / 100) + 1;
             }
         }
 
@@ -192,5 +183,16 @@ class HighscoreController extends OGameController
             'currentUserAllianceId' => $userAllianceId,
             'player' => $player,
         ]);
+    }
+
+    /**
+     * Resolve and validate the requested highscore type, falling back to general score for unsupported types.
+     */
+    private function resolveHighscoreType(Request $request): HighscoreTypeEnum
+    {
+        $rawType = $request->input('type', HighscoreTypeEnum::general->value);
+        $type = is_numeric($rawType) ? (int)$rawType : HighscoreTypeEnum::general->value;
+
+        return HighscoreTypeEnum::tryFrom($type) ?? HighscoreTypeEnum::general;
     }
 }

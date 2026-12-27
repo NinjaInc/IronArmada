@@ -62,7 +62,7 @@ class HighscoreService
         // 1 = economy points
         // 2 = research points
         // 3 = military points
-        $this->highscoreType = HighscoreTypeEnum::cases()[$type];
+        $this->highscoreType = HighscoreTypeEnum::tryFrom($type) ?? HighscoreTypeEnum::general;
     }
 
     /**

@@ -225,4 +225,33 @@ class AllianceHighscoreTest extends IsolatedAccountTestCase
         // Should now appear in validRanks
         $this->assertTrue(AllianceHighscore::validRanks()->where('alliance_id', $alliance->id)->exists());
     }
+
+    /**
+     * Regression test for POST /ajax/highscore with unsupported subnav type IDs (e.g. type=5).
+     */
+    public function testHighscoreAjaxHandlesOutOfRangeTypesAndHidesUnsupportedSubnav(): void
+    {
+        // Highscore index page should not expose dead unimplemented military subnav buttons (rel=4..7)
+        $indexRes = $this->get(route('highscore.index'));
+        $indexRes->assertStatus(200);
+        $indexRes->assertDontSee('id="subnav_fleet"', false);
+
+        // Unsupported or tampered type values must fall back cleanly to general score (0) without throwing
+        foreach ([4, 5, 6, 7, -1, 999, 'invalid'] as $invalidType) {
+            $playerAjax = $this->post(route('highscore.ajax'), [
+                'category' => 1,
+                'type' => $invalidType,
+            ]);
+            $playerAjax->assertStatus(200);
+
+            $allianceAjax = $this->post(route('highscore.ajax'), [
+                'category' => 2,
+                'type' => $invalidType,
+            ]);
+            $allianceAjax->assertStatus(200);
+        }
+
+        // Direct GET /highscore?type=5 also succeeds cleanly
+        $this->get(route('highscore.index', ['type' => 5]))->assertStatus(200);
+    }
 }
