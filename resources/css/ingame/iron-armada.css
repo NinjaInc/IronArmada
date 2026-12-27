@@ -4209,3 +4209,192 @@ button.ia-msg-act-btn {
     color: #ffe29e;
     font-weight: 700;
 }
+
+/* ===== War Room Live Battle & Plunder Feed (/wars & Diplomacy) ===== */
+.ia-war-feed-box {
+    margin-top: 9px;
+    padding: 8px 9px;
+    background: rgba(9, 16, 26, .78);
+    border: 1px solid rgba(116, 168, 212, .26);
+    border-radius: 3px;
+}
+.ia-war-feed-box.is-compact {
+    margin-top: 6px;
+    padding: 6px 8px;
+}
+.ia-war-feed-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid rgba(116, 168, 212, .18);
+}
+.ia-war-feed-title {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: #f5b942;
+}
+.ia-war-feed-count,
+.ia-war-feed-more {
+    font-size: 10px;
+    color: #9ab8d4;
+    text-decoration: none;
+}
+.ia-war-feed-more:hover {
+    color: #ffe29e;
+    text-decoration: underline;
+}
+.ia-war-feed-empty {
+    font-size: 11px;
+    color: #829cb5;
+    font-style: italic;
+}
+.ia-war-feed-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+.ia-war-feed-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 10px;
+    padding: 5px 7px;
+    background: rgba(16, 28, 44, .75);
+    border: 1px solid rgba(98, 146, 188, .22);
+    border-radius: 2px;
+    font-size: 11px;
+}
+.ia-war-feed-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 220px;
+    flex: 1 1 260px;
+}
+.ia-war-feed-age {
+    font-size: 10px;
+    color: #8ea9c4;
+    font-variant-numeric: tabular-nums;
+    min-width: 44px;
+    white-space: nowrap;
+}
+.ia-war-feed-matchup {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    color: #dce9f5;
+}
+.ia-war-feed-tag {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 0 4px;
+    border-radius: 2px;
+}
+.ia-war-feed-tag.is-initiator {
+    background: rgba(245, 185, 66, .18);
+    border: 1px solid rgba(245, 185, 66, .52);
+    color: #ffd87a;
+}
+.ia-war-feed-tag.is-defender {
+    background: rgba(86, 168, 232, .18);
+    border: 1px solid rgba(114, 194, 248, .52);
+    color: #9ed4ff;
+}
+.ia-war-feed-player {
+    color: #eaf3fc;
+    font-weight: 600;
+    text-decoration: none;
+}
+a.ia-war-feed-player:hover {
+    color: var(--ia-amber-hi);
+    text-decoration: underline;
+}
+.ia-war-feed-arrow {
+    color: #ff9b85;
+    font-weight: 700;
+}
+.ia-war-feed-coords {
+    font-size: 10px;
+    color: #90b4d4;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+.ia-war-feed-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+}
+.ia-war-feed-deltas,
+.ia-war-feed-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+.ia-war-feed-pill {
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 2px;
+    font-size: 10px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.ia-war-feed-pill.is-dealt {
+    background: rgba(34, 158, 92, .18);
+    border: 1px solid rgba(74, 214, 138, .48);
+    color: #9ff5c6;
+}
+.ia-war-feed-pill.is-lost {
+    background: rgba(196, 52, 52, .18);
+    border: 1px solid rgba(244, 102, 102, .45);
+    color: #ffb3b3;
+}
+.ia-war-feed-pill.is-net.is-pos {
+    background: rgba(34, 158, 92, .26);
+    border: 1px solid rgba(74, 214, 138, .68);
+    color: #c5fce0;
+    font-weight: 700;
+}
+.ia-war-feed-pill.is-net.is-neg {
+    background: rgba(196, 52, 52, .24);
+    border: 1px solid rgba(244, 102, 102, .65);
+    color: #ffd0d0;
+    font-weight: 700;
+}
+.ia-war-feed-pill.is-net.is-even {
+    background: rgba(102, 126, 150, .2);
+    border: 1px solid rgba(146, 172, 198, .4);
+    color: #c4d6e8;
+}
+.ia-war-feed-pill.is-loot {
+    background: rgba(209, 133, 51, .22);
+    border: 1px solid rgba(245, 185, 66, .58);
+    color: #ffe09e;
+}
+.ia-war-feed-pill.is-debris {
+    background: rgba(68, 132, 188, .22);
+    border: 1px solid rgba(116, 182, 236, .5);
+    color: #bce4ff;
+}
+.ia-war-feed-pill.is-moon {
+    background: rgba(132, 92, 208, .22);
+    border: 1px solid rgba(176, 138, 245, .52);
+    color: #e0d2ff;
+}
+.ia-war-feed-pill.is-moon-formed {
+    background: rgba(245, 185, 66, .26);
+    border: 1px solid rgba(245, 185, 66, .75);
+    color: #fff0b8;
+    font-weight: 700;
+}
+

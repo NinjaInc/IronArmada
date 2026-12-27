@@ -73,6 +73,53 @@
                         </div>
                     @endif
 
+                    @php
+                        $warBattles = $war_battles_by_war[$war->id] ?? [];
+                    @endphp
+                    @if (!empty($warBattles))
+                        <div class="ia-war-feed-box is-compact" data-war-feed="{{ $war->id }}" style="margin-bottom:8px;">
+                            <div class="ia-war-feed-head">
+                                <span class="ia-war-feed-title">{{ __('t_ingame.diplomacy.war_feed_title') }}</span>
+                                <a href="{{ route('wars.index') }}" class="ia-war-feed-more">{{ __('t_ingame.diplomacy.war_feed_view_all_wars') }} &rarr;</a>
+                            </div>
+                            <div class="ia-war-feed-list">
+                                @foreach ($warBattles as $battle)
+                                    @php
+                                        $atkTagTone = !empty($battle['attacker_is_war_initiator']) ? 'is-initiator' : 'is-defender';
+                                        $defTagTone = !empty($battle['attacker_is_war_initiator']) ? 'is-defender' : 'is-initiator';
+                                    @endphp
+                                    <div class="ia-war-feed-row" data-war-battle-id="{{ $battle['report_id'] }}">
+                                        <div class="ia-war-feed-main">
+                                            <span class="ia-war-feed-age" title="{{ $battle['created_at_utc'] }}">
+                                                {{ __('t_ingame.diplomacy.war_feed_ago', ['age' => $battle['age_formatted']]) }}
+                                            </span>
+                                            <span class="ia-war-feed-matchup">
+                                                <span class="ia-war-feed-tag {{ $atkTagTone }}">[{{ $battle['attacker_alliance_tag'] }}]</span>
+                                                <span class="ia-war-feed-player">{{ $battle['attacker_name'] }}</span>
+                                                <span class="ia-war-feed-arrow" aria-hidden="true">&rarr;</span>
+                                                <span class="ia-war-feed-tag {{ $defTagTone }}">[{{ $battle['defender_alliance_tag'] }}]</span>
+                                                <span class="ia-war-feed-player">{{ $battle['defender_name'] }}</span>
+                                                <span class="ia-war-feed-coords">[{{ $battle['coords'] }}]</span>
+                                            </span>
+                                        </div>
+                                        <div class="ia-war-feed-actions">
+                                            <span class="ia-war-feed-pill is-dealt">{{ __('t_ingame.diplomacy.war_feed_dealt_short', ['val' => number_format($battle['attacker_destruction'])]) }}</span>
+                                            @if ($battle['loot_total'] > 0)
+                                                <span class="ia-war-feed-pill is-loot">{{ __('t_ingame.diplomacy.war_feed_loot_pill', ['val' => number_format($battle['loot_total'])]) }}</span>
+                                            @endif
+                                            <a href="{{ $battle['share_url'] }}" target="_blank" rel="noopener noreferrer" class="ia-intel-act-btn is-muted">
+                                                {{ __('t_ingame.diplomacy.war_feed_report_btn') }}
+                                            </a>
+                                            <a href="{{ $battle['intel_url'] }}" class="ia-intel-act-btn is-raid" title="{{ __('t_ingame.diplomacy.war_feed_intel_title') }}">
+                                                {{ __('t_ingame.diplomacy.war_feed_intel_btn') }}
+                                            </a>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+
                     @if ($canManage)
                         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                             @if ($peaceByUs)

@@ -121,6 +121,94 @@
                                                 </div>
                                             </div>
                                         @endif
+
+                                        @php
+                                            $warBattles = $war_battles_by_war[$war->id] ?? [];
+                                        @endphp
+                                        <div class="ia-war-feed-box" data-war-feed="{{ $war->id }}">
+                                            <div class="ia-war-feed-head">
+                                                <span class="ia-war-feed-title">{{ __('t_ingame.diplomacy.war_feed_title') }}</span>
+                                                @if (!empty($warBattles))
+                                                    <span class="ia-war-feed-count">{{ __('t_ingame.diplomacy.war_feed_showing', ['count' => count($warBattles)]) }}</span>
+                                                @endif
+                                            </div>
+                                            @if (empty($warBattles))
+                                                <div class="ia-war-feed-empty">{{ __('t_ingame.diplomacy.war_feed_empty') }}</div>
+                                            @else
+                                                <div class="ia-war-feed-list">
+                                                    @foreach ($warBattles as $battle)
+                                                        @php
+                                                            $netDelta = (int)$battle['net_destruction_delta'];
+                                                            $netSign = $netDelta > 0 ? '+' : ($netDelta < 0 ? '-' : '');
+                                                            $netFormatted = $netSign . $formatShort(abs($netDelta));
+                                                            $netTone = $netDelta > 0 ? 'is-pos' : ($netDelta < 0 ? 'is-neg' : 'is-even');
+                                                            $atkTagTone = !empty($battle['attacker_is_war_initiator']) ? 'is-initiator' : 'is-defender';
+                                                            $defTagTone = !empty($battle['attacker_is_war_initiator']) ? 'is-defender' : 'is-initiator';
+                                                        @endphp
+                                                        <div class="ia-war-feed-row" data-war-battle-id="{{ $battle['report_id'] }}">
+                                                            <div class="ia-war-feed-main">
+                                                                <span class="ia-war-feed-age" title="{{ $battle['created_at_utc'] }}">
+                                                                    {{ __('t_ingame.diplomacy.war_feed_ago', ['age' => $battle['age_formatted']]) }}
+                                                                </span>
+                                                                <span class="ia-war-feed-matchup">
+                                                                    <span class="ia-war-feed-tag {{ $atkTagTone }}">[{{ $battle['attacker_alliance_tag'] }}]</span>
+                                                                    @if ($battle['attacker_profile_url'])
+                                                                        <a href="{{ $battle['attacker_profile_url'] }}" class="ia-war-feed-player">{{ $battle['attacker_name'] }}</a>
+                                                                    @else
+                                                                        <strong class="ia-war-feed-player">{{ $battle['attacker_name'] }}</strong>
+                                                                    @endif
+                                                                    <span class="ia-war-feed-arrow" aria-hidden="true">&rarr;</span>
+                                                                    <span class="ia-war-feed-tag {{ $defTagTone }}">[{{ $battle['defender_alliance_tag'] }}]</span>
+                                                                    @if ($battle['defender_profile_url'])
+                                                                        <a href="{{ $battle['defender_profile_url'] }}" class="ia-war-feed-player">{{ $battle['defender_name'] }}</a>
+                                                                    @else
+                                                                        <strong class="ia-war-feed-player">{{ $battle['defender_name'] }}</strong>
+                                                                    @endif
+                                                                    <span class="ia-war-feed-coords">[{{ $battle['coords'] }}]</span>
+                                                                    @if (!empty($battle['is_moon']))
+                                                                        <span class="ia-war-feed-pill is-moon">{{ __('t_ingame.diplomacy.war_feed_moon_tag') }}</span>
+                                                                    @endif
+                                                                    @if (!empty($battle['moon_created']))
+                                                                        <span class="ia-war-feed-pill is-moon-formed">{{ __('t_ingame.diplomacy.war_feed_moon_created') }}</span>
+                                                                    @endif
+                                                                </span>
+                                                            </div>
+                                                            <div class="ia-war-feed-metrics">
+                                                                <div class="ia-war-feed-deltas">
+                                                                    <span class="ia-war-feed-pill is-dealt" title="{{ number_format($battle['attacker_destruction']) }}">
+                                                                        {{ __('t_ingame.diplomacy.war_feed_dealt_short', ['val' => $formatShort($battle['attacker_destruction'])]) }}
+                                                                    </span>
+                                                                    <span class="ia-war-feed-pill is-lost" title="{{ number_format($battle['defender_destruction']) }}">
+                                                                        {{ __('t_ingame.diplomacy.war_feed_lost_short', ['val' => $formatShort($battle['defender_destruction'])]) }}
+                                                                    </span>
+                                                                    <span class="ia-war-feed-pill is-net {{ $netTone }}" title="{{ number_format($netDelta) }}">
+                                                                        {{ __('t_ingame.diplomacy.war_feed_net_delta', ['delta' => $netFormatted]) }}
+                                                                    </span>
+                                                                    @if ($battle['loot_total'] > 0)
+                                                                        <span class="ia-war-feed-pill is-loot" title="{{ number_format($battle['loot_total']) }}">
+                                                                            {{ __('t_ingame.diplomacy.war_feed_loot_pill', ['val' => $formatShort($battle['loot_total'])]) }}
+                                                                        </span>
+                                                                    @endif
+                                                                    @if ($battle['debris_total'] > 0)
+                                                                        <span class="ia-war-feed-pill is-debris" title="{{ number_format($battle['debris_total']) }}">
+                                                                            {{ __('t_ingame.diplomacy.war_feed_debris_pill', ['val' => $formatShort($battle['debris_total'])]) }}
+                                                                        </span>
+                                                                    @endif
+                                                                </div>
+                                                                <div class="ia-war-feed-actions">
+                                                                    <a href="{{ $battle['share_url'] }}" target="_blank" rel="noopener noreferrer" class="ia-intel-act-btn is-muted">
+                                                                        {{ __('t_ingame.diplomacy.war_feed_report_btn') }}
+                                                                    </a>
+                                                                    <a href="{{ $battle['intel_url'] }}" class="ia-intel-act-btn is-raid" title="{{ __('t_ingame.diplomacy.war_feed_intel_title') }}">
+                                                                        {{ __('t_ingame.diplomacy.war_feed_intel_btn') }}
+                                                                    </a>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    @endforeach
+                                                </div>
+                                            @endif
+                                        </div>
                                     </div>
                                 @endforeach
                             @endif

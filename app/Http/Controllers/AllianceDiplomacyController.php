@@ -39,10 +39,17 @@ class AllianceDiplomacyController extends OGameController
             ? $intelService->getWarTargetIntelCounts($player, $enemyAllianceIds)
             : [];
 
+        $warBattlesByWar = $diplomacyService->getRecentWarBattles(
+            $warsData['active_wars'],
+            $viewerAllianceId,
+            6
+        );
+
         return view('ingame.wars.index', [
             ...$warsData,
             'viewer_alliance_id' => $viewerAllianceId,
             'war_intel_by_enemy' => $warIntelByEnemy,
+            'war_battles_by_war' => $warBattlesByWar,
             'has_viewer_active_war' => $enemyAllianceIds !== [],
         ]);
     }
@@ -75,6 +82,11 @@ class AllianceDiplomacyController extends OGameController
         $warIntelByEnemy = $enemyAllianceIds !== []
             ? $intelService->getWarTargetIntelCounts($player, $enemyAllianceIds)
             : [];
+        $warBattlesByWar = $diplomacyService->getRecentWarBattles(
+            $overview['active_wars'],
+            (int)$userAllianceId,
+            3
+        );
 
         return response()->json([
             'content' => [
@@ -82,6 +94,7 @@ class AllianceDiplomacyController extends OGameController
                     'alliance' => $alliance,
                     'canManage' => $canManage,
                     'war_intel_by_enemy' => $warIntelByEnemy,
+                    'war_battles_by_war' => $warBattlesByWar,
                     ...$overview,
                 ])->render(),
             ],

@@ -7,10 +7,13 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\URL;
 use OGame\Models\Alliance;
 use OGame\Models\AllianceRank;
 use OGame\Models\AllianceRelation;
 use OGame\Models\AllianceWar;
+use OGame\Models\BattleReport;
+use OGame\Models\Enums\PlanetType;
 use OGame\Models\User;
 use Throwable;
 
@@ -537,6 +540,242 @@ class AllianceDiplomacyService
                 ->limit(20)
                 ->get(),
         ];
+    }
+
+    /**
+     * Fetch recent recorded battles between the warring alliances for each active war (zero N+1 queries).
+     *
+     * @param Collection<int, AllianceWar> $activeWars
+     * @return array<int, list<array{
+     *     report_id: int,
+     *     attacker_id: int,
+     *     attacker_name: string,
+     *     attacker_alliance_id: int,
+     *     attacker_alliance_tag: string,
+     *     attacker_profile_url: string|null,
+     *     attacker_is_war_initiator: bool,
+     *     defender_id: int,
+     *     defender_name: string,
+     *     defender_alliance_id: int,
+     *     defender_alliance_tag: string,
+     *     defender_profile_url: string|null,
+     *     coords: string,
+     *     is_moon: bool,
+     *     attacker_destruction: int,
+     *     defender_destruction: int,
+     *     net_destruction_delta: int,
+     *     loot_total: int,
+     *     debris_total: int,
+     *     moon_created: bool,
+     *     created_at_utc: string,
+     *     age_formatted: string,
+     *     share_url: string,
+     *     intel_url: string,
+     * }>>
+     */
+    public function getRecentWarBattles(
+        Collection $activeWars,
+        int $viewerAllianceId = 0,
+        int $perWarLimit = 6
+    ): array {
+        $feedByWarId = [];
+        if ($activeWars->isEmpty() || $perWarLimit <= 0) {
+            return $feedByWarId;
+        }
+
+        /** @var array<string, AllianceWar> $warByPairKey */
+        $warByPairKey = [];
+        /** @var array<int, string> $allianceTagById */
+        $allianceTagById = [];
+        /** @var array<int, int> $warringAllianceIds */
+        $warringAllianceIds = [];
+        $earliestStartedAt = null;
+
+        foreach ($activeWars as $war) {
+            $warId = (int)$war->id;
+            $atkAid = (int)$war->attacker_alliance_id;
+            $defAid = (int)$war->defender_alliance_id;
+            $feedByWarId[$warId] = [];
+            $warByPairKey[AllianceRelation::pairKey($atkAid, $defAid)] = $war;
+            $warringAllianceIds[$atkAid] = $atkAid;
+            $warringAllianceIds[$defAid] = $defAid;
+            $allianceTagById[$atkAid] = (string)$war->attackerAlliance->alliance_tag;
+            $allianceTagById[$defAid] = (string)$war->defenderAlliance->alliance_tag;
+
+            if ($war->started_at !== null && ($earliestStartedAt === null || $war->started_at->lt($earliestStartedAt))) {
+                $earliestStartedAt = $war->started_at;
+            }
+        }
+
+        $warringUsers = User::query()
+            ->whereIn('alliance_id', array_values($warringAllianceIds))
+            ->get(['id', 'username', 'alliance_id']);
+
+        if ($warringUsers->isEmpty()) {
+            return $feedByWarId;
+        }
+
+        /** @var array<int, int> $userAllianceMap */
+        $userAllianceMap = [];
+        /** @var array<int, string> $userNameMap */
+        $userNameMap = [];
+        foreach ($warringUsers as $u) {
+            if ($u->alliance_id !== null) {
+                $uid = (int)$u->id;
+                $userAllianceMap[$uid] = (int)$u->alliance_id;
+                $userNameMap[$uid] = (string)$u->username;
+            }
+        }
+
+        $warringUserIds = array_keys($userAllianceMap);
+        if ($warringUserIds === []) {
+            return $feedByWarId;
+        }
+
+        $reportsQuery = BattleReport::query()
+            ->whereIn('planet_user_id', $warringUserIds)
+            ->orderByDesc('id')
+            ->limit(400);
+
+        if ($earliestStartedAt !== null) {
+            $reportsQuery->where('created_at', '>=', $earliestStartedAt);
+        }
+
+        $reports = $reportsQuery->get();
+        $nowTs = (int)Date::now()->timestamp;
+        $unknownLabel = (string)__('t_ingame.messages.spy_unknown');
+
+        foreach ($reports as $report) {
+            $attackerData = is_array($report->attacker) ? $report->attacker : [];
+            $defenderData = is_array($report->defender) ? $report->defender : [];
+            $lootData = is_array($report->loot) ? $report->loot : [];
+            $debrisData = is_array($report->debris) ? $report->debris : [];
+            $generalData = is_array($report->general) ? $report->general : [];
+
+            $attackerId = (int)($attackerData['player_id'] ?? 0);
+            $defenderId = (int)($defenderData['player_id'] ?? ($report->planet_user_id ?? 0));
+
+            $atkAllianceId = $userAllianceMap[$attackerId] ?? 0;
+            $defAllianceId = $userAllianceMap[$defenderId] ?? 0;
+            if ($atkAllianceId <= 0 || $defAllianceId <= 0 || $atkAllianceId === $defAllianceId) {
+                continue;
+            }
+
+            $pairKey = AllianceRelation::pairKey($atkAllianceId, $defAllianceId);
+            $war = $warByPairKey[$pairKey] ?? null;
+            if ($war === null) {
+                continue;
+            }
+
+            $warId = (int)$war->id;
+            if (count($feedByWarId[$warId]) >= $perWarLimit) {
+                continue;
+            }
+
+            if ($war->started_at !== null && $report->created_at !== null && $report->created_at->lt($war->started_at)) {
+                continue;
+            }
+
+            $attackerName = $userNameMap[$attackerId] ?? $unknownLabel;
+            $defenderName = $userNameMap[$defenderId] ?? $unknownLabel;
+
+            $attackerDestruction = max(0, (int)($defenderData['resource_loss'] ?? 0));
+            $defenderDestruction = max(0, (int)($attackerData['resource_loss'] ?? 0));
+            $netDelta = $attackerDestruction - $defenderDestruction;
+            $lootTotal = max(
+                0,
+                (int)($lootData['metal'] ?? 0)
+                + (int)($lootData['crystal'] ?? 0)
+                + (int)($lootData['deuterium'] ?? 0)
+            );
+            $debrisTotal = max(
+                0,
+                (int)($debrisData['metal'] ?? 0)
+                + (int)($debrisData['crystal'] ?? 0)
+                + (int)($debrisData['deuterium'] ?? 0)
+            );
+
+            $coords = sprintf(
+                '%d:%d:%d',
+                (int)$report->planet_galaxy,
+                (int)$report->planet_system,
+                (int)$report->planet_position
+            );
+
+            $reportTs = $report->created_at !== null ? (int)$report->created_at->timestamp : $nowTs;
+            $createdAtUtc = Date::createFromTimestamp($reportTs)->utc()->format('Y-m-d H:i') . ' UTC';
+            $ageFormatted = $this->formatRelativeAge(max(0, $nowTs - $reportTs));
+
+            $isViewerParticipant = $viewerAllianceId > 0
+                && ($viewerAllianceId === (int)$war->attacker_alliance_id || $viewerAllianceId === (int)$war->defender_alliance_id);
+
+            if ($isViewerParticipant) {
+                $enemyAllianceId = $viewerAllianceId === (int)$war->attacker_alliance_id
+                    ? (int)$war->defender_alliance_id
+                    : (int)$war->attacker_alliance_id;
+                $searchNeedle = $defAllianceId === $enemyAllianceId ? $coords : $attackerName;
+                $intelUrl = route('intel.index', [
+                    'scope' => EspionageIntelService::SCOPE_ALLIANCE,
+                    'diplomacy' => AllianceRelation::TYPE_WAR,
+                    'target_alliance' => $enemyAllianceId,
+                    'search' => $searchNeedle,
+                ]);
+            } else {
+                $intelUrl = route('intel.index', [
+                    'search' => $coords,
+                ]);
+            }
+
+            $feedByWarId[$warId][] = [
+                'report_id' => (int)$report->id,
+                'attacker_id' => $attackerId,
+                'attacker_name' => $attackerName,
+                'attacker_alliance_id' => $atkAllianceId,
+                'attacker_alliance_tag' => $allianceTagById[$atkAllianceId] ?? '',
+                'attacker_profile_url' => $attackerId > 0 ? route('profile.show', ['userId' => $attackerId]) : null,
+                'attacker_is_war_initiator' => $atkAllianceId === (int)$war->attacker_alliance_id,
+                'defender_id' => $defenderId,
+                'defender_name' => $defenderName,
+                'defender_alliance_id' => $defAllianceId,
+                'defender_alliance_tag' => $allianceTagById[$defAllianceId] ?? '',
+                'defender_profile_url' => $defenderId > 0 ? route('profile.show', ['userId' => $defenderId]) : null,
+                'coords' => $coords,
+                'is_moon' => (int)$report->planet_type === PlanetType::Moon->value,
+                'attacker_destruction' => $attackerDestruction,
+                'defender_destruction' => $defenderDestruction,
+                'net_destruction_delta' => $netDelta,
+                'loot_total' => $lootTotal,
+                'debris_total' => $debrisTotal,
+                'moon_created' => (bool)($generalData['moon_created'] ?? false),
+                'created_at_utc' => $createdAtUtc,
+                'age_formatted' => $ageFormatted,
+                'share_url' => URL::signedRoute('reports.shared.battle', ['battleReport' => (int)$report->id]),
+                'intel_url' => $intelUrl,
+            ];
+        }
+
+        return $feedByWarId;
+    }
+
+    private function formatRelativeAge(int $seconds): string
+    {
+        if ($seconds < 60) {
+            return '<1m';
+        }
+        $minutes = (int)floor($seconds / 60);
+        if ($minutes < 60) {
+            return $minutes . 'm';
+        }
+        $hours = (int)floor($minutes / 60);
+        if ($hours < 24) {
+            $remMin = $minutes % 60;
+
+            return $remMin > 0 ? $hours . 'h ' . $remMin . 'm' : $hours . 'h';
+        }
+        $days = (int)floor($hours / 24);
+        $remHours = $hours % 24;
+
+        return $remHours > 0 ? $days . 'd ' . $remHours . 'h' : $days . 'd';
     }
 
     private function sanitizeNote(string|null $note): string|null

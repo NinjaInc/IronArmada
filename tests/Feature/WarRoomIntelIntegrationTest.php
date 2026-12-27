@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use Illuminate\Support\Facades\Date;
 use OGame\Factories\PlayerServiceFactory;
+use OGame\Models\BattleReport;
 use OGame\Models\Enums\PlanetType;
 use OGame\Models\EspionageReport;
 use OGame\Models\Message;
@@ -157,6 +158,165 @@ class WarRoomIntelIntegrationTest extends IsolatedAccountTestCase
         $spectatorWars->assertDontSee(__('t_ingame.diplomacy.war_intel_label', ['tag' => 'KRM']), false);
     }
 
+    public function testWarRoomDisplaysLiveBattleAndPlunderFeedWithSignedReportsAndIntelLinks(): void
+    {
+        $allianceService = resolve(AllianceService::class);
+        $diplomacyService = resolve(AllianceDiplomacyService::class);
+
+        $ironUser = User::findOrFail($this->currentUserId);
+        $ironAlliance = $allianceService->createAlliance($ironUser->id, 'IRON', 'Iron Armada');
+        $ironPlanet = $this->planetService;
+        $ironCoords = $ironPlanet->getPlanetCoordinates();
+
+        $wrxPlanet = $this->createForeignPlanet();
+        $wrxUser = $this->planetUser($wrxPlanet);
+        $wrxCoords = $wrxPlanet->getPlanetCoordinates();
+        $wrxAlliance = $allianceService->createAlliance($wrxUser->id, 'WRX', 'Crimson Syndicate');
+
+        $neutPlanet = $this->createForeignPlanet();
+        $neutUser = $this->planetUser($neutPlanet);
+        $neutCoords = $neutPlanet->getPlanetCoordinates();
+        $allianceService->createAlliance($neutUser->id, 'NEUT', 'Neutral Traders');
+
+        // Declare active war IRON vs WRX and set war start to 2 hours ago
+        $war = $diplomacyService->declareWar($ironAlliance->id, $ironUser->id, $wrxAlliance->id, 'Border war');
+        $war->started_at = Date::now()->subHours(2);
+        $war->save();
+
+        // 1. Pre-war skirmish (4 hours ago -> MUST be excluded)
+        $preWarBattle = $this->createBattleReport(
+            attackerUserId: $ironUser->id,
+            defenderUserId: $wrxUser->id,
+            galaxy: $wrxCoords->galaxy,
+            system: $wrxCoords->system,
+            position: $wrxCoords->position,
+            planetType: PlanetType::Planet->value,
+            attackerLoss: 10000,
+            defenderLoss: 50000,
+            loot: ['metal' => 25000, 'crystal' => 0, 'deuterium' => 0],
+            debris: ['metal' => 0, 'crystal' => 0, 'deuterium' => 0],
+            moonCreated: false,
+            ageMinutes: 240,
+        );
+
+        // 2. Non-warring battle IRON vs NEUT (30m ago -> MUST be excluded)
+        $neutralBattle = $this->createBattleReport(
+            attackerUserId: $ironUser->id,
+            defenderUserId: $neutUser->id,
+            galaxy: $neutCoords->galaxy,
+            system: $neutCoords->system,
+            position: $neutCoords->position,
+            planetType: PlanetType::Planet->value,
+            attackerLoss: 5000,
+            defenderLoss: 90000,
+            loot: ['metal' => 40000, 'crystal' => 0, 'deuterium' => 0],
+            debris: ['metal' => 0, 'crystal' => 0, 'deuterium' => 0],
+            moonCreated: false,
+            ageMinutes: 30,
+        );
+
+        // 3. Active war battle #1 (60m ago): IRON strikes WRX planet, deals 250k vs 50k lost, loots 120k, moon formed
+        $strikeBattle = $this->createBattleReport(
+            attackerUserId: $ironUser->id,
+            defenderUserId: $wrxUser->id,
+            galaxy: $wrxCoords->galaxy,
+            system: $wrxCoords->system,
+            position: $wrxCoords->position,
+            planetType: PlanetType::Planet->value,
+            attackerLoss: 50000,
+            defenderLoss: 250000,
+            loot: ['metal' => 70000, 'crystal' => 40000, 'deuterium' => 10000],
+            debris: ['metal' => 60000, 'crystal' => 30000, 'deuterium' => 0],
+            moonCreated: true,
+            ageMinutes: 60,
+        );
+
+        // 4. Active war battle #2 (15m ago): WRX counter-attacks IRON moon, deals 40k vs 110k lost, loots 15k
+        $counterBattle = $this->createBattleReport(
+            attackerUserId: $wrxUser->id,
+            defenderUserId: $ironUser->id,
+            galaxy: $ironCoords->galaxy,
+            system: $ironCoords->system,
+            position: $ironCoords->position,
+            planetType: PlanetType::Moon->value,
+            attackerLoss: 110000,
+            defenderLoss: 40000,
+            loot: ['metal' => 15000, 'crystal' => 0, 'deuterium' => 0],
+            debris: ['metal' => 30000, 'crystal' => 15000, 'deuterium' => 0],
+            moonCreated: false,
+            ageMinutes: 15,
+        );
+
+        // Verify service returns newest-first active-war battles only, with exact deltas & smart intel URLs
+        $activeWars = $diplomacyService->getUniverseWars()['active_wars'];
+        $feed = $diplomacyService->getRecentWarBattles($activeWars, $ironAlliance->id, 6);
+        $this->assertArrayHasKey($war->id, $feed);
+        $warEntries = $feed[$war->id];
+        $this->assertSame([$counterBattle->id, $strikeBattle->id], array_column($warEntries, 'report_id'));
+
+        $counterEntry = $warEntries[0];
+        $this->assertSame('WRX', $counterEntry['attacker_alliance_tag']);
+        $this->assertSame('IRON', $counterEntry['defender_alliance_tag']);
+        $this->assertFalse($counterEntry['attacker_is_war_initiator']);
+        $this->assertTrue($counterEntry['is_moon']);
+        $this->assertSame(40000, $counterEntry['attacker_destruction']);
+        $this->assertSame(110000, $counterEntry['defender_destruction']);
+        $this->assertSame(-70000, $counterEntry['net_destruction_delta']);
+        $this->assertSame(15000, $counterEntry['loot_total']);
+        // Enemy attacker -> Intel link targets enemy alliance & searches enemy commander name
+        $this->assertStringContainsString('scope=alliance', $counterEntry['intel_url']);
+        $this->assertStringContainsString('target_alliance=' . $wrxAlliance->id, $counterEntry['intel_url']);
+        $this->assertStringContainsString('search=' . rawurlencode((string)$wrxUser->username), $counterEntry['intel_url']);
+
+        $strikeEntry = $warEntries[1];
+        $this->assertSame('IRON', $strikeEntry['attacker_alliance_tag']);
+        $this->assertSame('WRX', $strikeEntry['defender_alliance_tag']);
+        $this->assertTrue($strikeEntry['attacker_is_war_initiator']);
+        $this->assertTrue($strikeEntry['moon_created']);
+        $this->assertSame(250000, $strikeEntry['attacker_destruction']);
+        $this->assertSame(50000, $strikeEntry['defender_destruction']);
+        $this->assertSame(200000, $strikeEntry['net_destruction_delta']);
+        $this->assertSame(120000, $strikeEntry['loot_total']);
+        $this->assertSame(90000, $strikeEntry['debris_total']);
+        $wrxCoordStr = $wrxCoords->galaxy . ':' . $wrxCoords->system . ':' . $wrxCoords->position;
+        $this->assertStringContainsString('scope=alliance', $strikeEntry['intel_url']);
+        $this->assertStringContainsString('target_alliance=' . $wrxAlliance->id, $strikeEntry['intel_url']);
+        $this->assertStringContainsString('search=' . rawurlencode($wrxCoordStr), $strikeEntry['intel_url']);
+
+        // Signed public Battle Report URL is genuinely valid & accessible
+        $this->get($strikeEntry['share_url'])->assertStatus(200);
+
+        // GET /wars renders active war battle feed, excludes pre-war & neutral battles
+        $this->switchActingUser($ironUser->id);
+        $warsRes = $this->get(route('wars.index'));
+        $warsRes->assertStatus(200);
+        $warsRes->assertSee('data-war-feed="' . $war->id . '"', false);
+        $warsRes->assertSee('data-war-battle-id="' . $strikeBattle->id . '"', false);
+        $warsRes->assertSee('data-war-battle-id="' . $counterBattle->id . '"', false);
+        $warsRes->assertDontSee('data-war-battle-id="' . $preWarBattle->id . '"', false);
+        $warsRes->assertDontSee('data-war-battle-id="' . $neutralBattle->id . '"', false);
+        $warsRes->assertSee(__('t_ingame.diplomacy.war_feed_title'));
+        $warsRes->assertSee(__('t_ingame.diplomacy.war_feed_moon_created'));
+        $warsRes->assertSee($strikeEntry['share_url']);
+        $warsRes->assertSee($strikeEntry['intel_url']);
+
+        // Alliance -> Diplomacy AJAX tab renders compact recent battles preview too
+        $dipRes = $this->getJson(route('alliance.ajax.diplomacy'));
+        $dipRes->assertStatus(200);
+        $dipHtml = (string)$dipRes->json('content.alliance/alliance_diplomacy');
+        $this->assertStringContainsString('data-war-battle-id="' . $strikeBattle->id . '"', $dipHtml);
+        $this->assertStringContainsString('data-war-battle-id="' . $counterBattle->id . '"', $dipHtml);
+        $this->assertStringNotContainsString('data-war-battle-id="' . $preWarBattle->id . '"', $dipHtml);
+
+        // Third-party spectator ([NEUT]) sees public battle feed & signed report link, with personal-only /intel link
+        $this->switchActingUser($neutUser->id);
+        $spectatorWars = $this->get(route('wars.index'));
+        $spectatorWars->assertStatus(200);
+        $spectatorWars->assertSee('data-war-battle-id="' . $strikeBattle->id . '"', false);
+        $spectatorWars->assertSee(route('intel.index', ['search' => $wrxCoordStr]));
+        $spectatorWars->assertDontSee('target_alliance=' . $wrxAlliance->id, false);
+    }
+
     private function switchActingUser(int $userId): void
     {
         app()->forgetInstance(PlayerService::class);
@@ -215,6 +375,57 @@ class WarRoomIntelIntegrationTest extends IsolatedAccountTestCase
         $msg->key = 'espionage_report';
         $msg->espionage_report_id = $report->id;
         $msg->save();
+
+        return $report;
+    }
+
+    /**
+     * @param array<string, int> $loot
+     * @param array<string, int> $debris
+     */
+    private function createBattleReport(
+        int $attackerUserId,
+        int $defenderUserId,
+        int $galaxy,
+        int $system,
+        int $position,
+        int $planetType,
+        int $attackerLoss,
+        int $defenderLoss,
+        array $loot,
+        array $debris,
+        bool $moonCreated,
+        int $ageMinutes,
+    ): BattleReport {
+        $report = new BattleReport();
+        $report->planet_galaxy = $galaxy;
+        $report->planet_system = $system;
+        $report->planet_position = $position;
+        $report->planet_type = $planetType;
+        $report->planet_user_id = $defenderUserId;
+        $report->general = [
+            'moon_created' => $moonCreated,
+            'moon_chance' => $moonCreated ? 20 : 0,
+        ];
+        $report->attacker = [
+            'player_id' => $attackerUserId,
+            'resource_loss' => $attackerLoss,
+            'units' => ['cruiser' => 20],
+        ];
+        $report->defender = [
+            'player_id' => $defenderUserId,
+            'resource_loss' => $defenderLoss,
+            'units' => ['light_fighter' => 40],
+        ];
+        $report->rounds = [];
+        $report->loot = $loot;
+        $report->debris = $debris;
+        $report->repaired_defenses = [];
+        $report->wreckage = [];
+        $ts = Date::now()->subMinutes($ageMinutes);
+        $report->created_at = $ts;
+        $report->updated_at = $ts;
+        $report->save();
 
         return $report;
     }
