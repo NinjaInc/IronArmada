@@ -3,17 +3,34 @@
 namespace OGame\Http\Controllers;
 
 use Illuminate\View\View;
+use OGame\Services\FleetCalculatorService;
 use OGame\Services\PlayerService;
 
 class EmpireController extends OGameController
 {
     /**
      * Multi-planet Empire Overview summarizing resources, hourly production, energy,
-     * mines, facilities, and stationed forces across all of the player's planets and moons.
+     * mines, facilities, stationed forces, and 1-click Transport / Consolidation shortcuts
+     * across all of the player's planets and moons.
      */
-    public function index(PlayerService $player): View
+    public function index(PlayerService $player, FleetCalculatorService $calculatorService): View
     {
         $this->setBodyId('empire');
+
+        $allWorlds = $player->planets->all();
+        foreach ($allWorlds as $worldPlanet) {
+            $worldPlanet->update();
+        }
+
+        $currentPlanet = $player->planets->current();
+        $currentPlanetId = $currentPlanet->getPlanetId();
+        $consolidationPlan = $calculatorService->buildEmpireConsolidationPlan($player, $currentPlanet, 0);
+
+        /** @var array<int, array<string, mixed>> $consolidationByPlanetId */
+        $consolidationByPlanetId = [];
+        foreach ($consolidationPlan['rows'] as $row) {
+            $consolidationByPlanetId[(int)$row['planet_id']] = $row;
+        }
 
         $worlds = [];
         $totals = [
@@ -29,9 +46,9 @@ class EmpireController extends OGameController
             'defense' => 0,
         ];
 
-        foreach ($player->planets->allPlanets() as $planet) {
-            $planet->update();
-
+        foreach ($allWorlds as $planet) {
+            $planetId = $planet->getPlanetId();
+            $isCurrent = $planetId === $currentPlanetId;
             $isMoon = $planet->isMoon();
             $metal = (int)floor($planet->metal()->get());
             $crystal = (int)floor($planet->crystal()->get());
@@ -43,11 +60,19 @@ class EmpireController extends OGameController
 
             $shipCount = $planet->getShipUnits()->getAmount();
             $defenseCount = $planet->getDefenseUnits()->getAmount();
+            $lcAvailable = $planet->getObjectAmount('large_cargo');
+            $scAvailable = $planet->getObjectAmount('small_cargo');
+
+            $conRow = $consolidationByPlanetId[$planetId] ?? null;
+            $sendTransportUrl = $isCurrent
+                ? route('fleet.index', ['cp' => $currentPlanetId])
+                : $calculatorService->buildQuickTransportUrl($player, $currentPlanet, $planet);
 
             $worlds[] = [
-                'id' => $planet->getPlanetId(),
+                'id' => $planetId,
                 'name' => $planet->getPlanetName(),
                 'is_moon' => $isMoon,
+                'is_current' => $isCurrent,
                 'coords' => $planet->getPlanetCoordinates()->asString(),
                 'fields_used' => $planet->getBuildingCount(),
                 'fields_max' => $planet->getPlanetFieldMax(),
@@ -66,10 +91,19 @@ class EmpireController extends OGameController
                 'fusion_plant' => $planet->getObjectLevel('fusion_plant'),
                 'robot_factory' => $planet->getObjectLevel('robot_factory'),
                 'shipyard' => $planet->getObjectLevel('shipyard'),
-                'research_lab' => $planet->getObjectLevel('research_lab'),
-                'nanite_factory' => $planet->getObjectLevel('nano_factory'),
+                'research_lab' => $isMoon ? 0 : $planet->getObjectLevel('research_lab'),
+                'nanite_factory' => $isMoon ? 0 : $planet->getObjectLevel('nano_factory'),
                 'ships' => $shipCount,
                 'defense' => $defenseCount,
+                'lc_available' => $lcAvailable,
+                'sc_available' => $scAvailable,
+                'consolidate_url' => $conRow !== null ? $conRow['dispatch_url'] : null,
+                'consolidate_can_haul_all' => $conRow !== null && (bool)$conRow['can_haul_all'],
+                'consolidate_lc_needed' => $conRow !== null ? (int)$conRow['lc_needed'] : 0,
+                'consolidate_duration' => $conRow !== null ? (string)$conRow['duration_formatted'] : '—',
+                'consolidate_fuel' => $conRow !== null ? (int)$conRow['fuel'] : 0,
+                'consolidate_total_resources' => $conRow !== null ? (int)$conRow['total_resources'] : 0,
+                'send_transport_url' => $sendTransportUrl,
             ];
 
             if ($isMoon) {
@@ -91,6 +125,8 @@ class EmpireController extends OGameController
             'worlds' => $worlds,
             'totals' => $totals,
             'max_planets' => $player->getMaxPlanetAmount(),
+            'current_world' => $consolidationPlan['destination'],
+            'consolidation_totals' => $consolidationPlan['totals'],
         ]);
     }
 }

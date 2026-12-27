@@ -15,13 +15,44 @@
                         <h2>{{ __('t_ingame.empire.title') }}</h2>
                     </div>
                     <div class="content" style="padding:12px;">
-                        <div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-                            <a href="{{ route('fleet.calculator.index', ['tab' => 'consolidate']) }}" class="btn_blue" style="padding:4px 10px;font-size:11px;text-decoration:none;">
-                                {{ __('t_ingame.fleet_calc.consolidate_btn') }}
-                            </a>
-                            <a href="{{ route('fleet.calculator.index') }}" class="btn_blue" style="padding:4px 10px;font-size:11px;text-decoration:none;">
-                                {{ __('t_ingame.fleet_calc.short_btn') }}
-                            </a>
+                        @php
+                            $formatShort = static function (int $value): string {
+                                if ($value >= 1000000000) {
+                                    return number_format($value / 1000000000, 2) . 'B';
+                                }
+                                if ($value >= 1000000) {
+                                    return number_format($value / 1000000, 2) . 'M';
+                                }
+                                if ($value >= 1000) {
+                                    return number_format($value / 1000, 1) . 'K';
+                                }
+
+                                return number_format($value);
+                            };
+                        @endphp
+                        <div class="ia-empire-hub-bar">
+                            <div class="ia-empire-hub-info">
+                                <span class="ia-empire-current-pill">{{ __('t_ingame.empire.consolidate_hub_label') }}</span>
+                                <strong>{{ $current_world['name'] }}</strong>
+                                <span class="ia-empire-hub-coords">[{{ $current_world['coords'] }}]@if (!empty($current_world['is_moon'])) ({{ __('t_ingame.empire.moon_tag') }})@endif</span>
+                                @if (($consolidation_totals['total_resources'] ?? 0) > 0)
+                                    <span class="ia-empire-hub-meta">
+                                        {{ __('t_ingame.empire.consolidate_hub_meta', [
+                                            'total' => $formatShort((int)$consolidation_totals['total_resources']),
+                                            'lc' => number_format((int)$consolidation_totals['lc_needed']),
+                                            'fuel' => $formatShort((int)$consolidation_totals['fuel']),
+                                        ]) }}
+                                    </span>
+                                @endif
+                            </div>
+                            <div class="ia-empire-hub-links">
+                                <a href="{{ route('fleet.calculator.index', ['tab' => 'consolidate']) }}" class="btn_blue" style="padding:4px 10px;font-size:11px;text-decoration:none;">
+                                    {{ __('t_ingame.fleet_calc.consolidate_btn') }}
+                                </a>
+                                <a href="{{ route('fleet.calculator.index') }}" class="btn_blue" style="padding:4px 10px;font-size:11px;text-decoration:none;">
+                                    {{ __('t_ingame.fleet_calc.short_btn') }}
+                                </a>
+                            </div>
                         </div>
                         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px;">
                             <div class="box_highlight" style="padding:10px;">
@@ -59,7 +90,7 @@
                         </div>
 
                         <div style="overflow-x:auto;">
-                            <table class="members bborder" style="width:100%;font-size:11px;">
+                            <table class="members bborder ia-empire-table" style="width:100%;font-size:11px;">
                                 <thead>
                                     <tr>
                                         <th>{{ __('t_ingame.empire.col_world') }}</th>
@@ -71,17 +102,21 @@
                                         <th>{{ __('t_ingame.empire.col_mines') }}</th>
                                         <th>{{ __('t_ingame.empire.col_facilities') }}</th>
                                         <th>{{ __('t_ingame.empire.col_forces') }}</th>
+                                        <th>{{ __('t_ingame.empire.col_transport') }}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     @foreach ($worlds as $world)
-                                        <tr>
+                                        <tr class="{{ !empty($world['is_current']) ? 'ia-empire-row-current' : '' }}" data-empire-world-id="{{ $world['id'] }}">
                                             <td style="white-space:nowrap;">
                                                 <a class="txt_link" href="{{ route('overview.index', ['cp' => $world['id']]) }}">
                                                     <strong>{{ $world['name'] }}</strong>
                                                 </a>
                                                 @if ($world['is_moon'])
                                                     <span style="color:#9ad1ff;">({{ __('t_ingame.empire.moon_tag') }})</span>
+                                                @endif
+                                                @if (!empty($world['is_current']))
+                                                    <span class="ia-empire-current-pill">{{ __('t_ingame.empire.current_tag') }}</span>
                                                 @endif
                                                 <div style="color:#8fb3d1;font-size:10px;">[{{ $world['coords'] }}]</div>
                                             </td>
@@ -125,6 +160,52 @@
                                             <td style="white-space:nowrap;">
                                                 {{ number_format($world['ships']) }} {{ __('t_ingame.empire.ships_short') }}
                                                 <div style="color:#8fb3d1;font-size:10px;">{{ number_format($world['defense']) }} {{ __('t_ingame.empire.defense_short') }}</div>
+                                            </td>
+                                            <td class="ia-empire-transport-cell">
+                                                <div class="ia-empire-actions">
+                                                    @if (!empty($world['is_current']))
+                                                        <a href="{{ $world['send_transport_url'] }}" class="ia-empire-act-btn is-send">
+                                                            {{ __('t_ingame.empire.btn_open_fleet') }}
+                                                        </a>
+                                                    @else
+                                                        @if (!empty($world['consolidate_url']))
+                                                            <a href="{{ $world['consolidate_url'] }}"
+                                                               class="ia-empire-act-btn is-consolidate"
+                                                               title="{{ __('t_ingame.empire.btn_consolidate_title', [
+                                                                   'origin' => $world['name'],
+                                                                   'dest' => $current_world['name'],
+                                                                   'time' => $world['consolidate_duration'],
+                                                                   'fuel' => number_format($world['consolidate_fuel']),
+                                                               ]) }}">
+                                                                {{ __('t_ingame.empire.btn_consolidate_current') }}
+                                                            </a>
+                                                        @elseif (($world['consolidate_total_resources'] ?? 0) > 0)
+                                                            <span class="ia-empire-no-cargo">
+                                                                {{ __('t_ingame.empire.cargo_none_stationed', ['lc' => number_format($world['consolidate_lc_needed'])]) }}
+                                                            </span>
+                                                        @else
+                                                            <span class="ia-empire-no-cargo">{{ __('t_ingame.empire.cargo_empty_world') }}</span>
+                                                        @endif
+                                                        <a href="{{ $world['send_transport_url'] }}"
+                                                           class="ia-empire-act-btn is-send"
+                                                           title="{{ __('t_ingame.empire.btn_send_transports_title', [
+                                                               'origin' => $current_world['name'],
+                                                               'dest' => $world['name'],
+                                                           ]) }}">
+                                                            {{ __('t_ingame.empire.btn_send_transports') }}
+                                                        </a>
+                                                    @endif
+                                                </div>
+                                                <div class="ia-empire-cargo-meta">
+                                                    <span>{{ number_format($world['lc_available']) }} {{ __('t_ingame.empire.lc_short') }} / {{ number_format($world['sc_available']) }} {{ __('t_ingame.empire.sc_short') }}</span>
+                                                    @if (empty($world['is_current']) && !empty($world['consolidate_url']))
+                                                        @if (!empty($world['consolidate_can_haul_all']))
+                                                            <span class="ia-empire-cargo-pill is-ok">{{ __('t_ingame.empire.cargo_hauls_all', ['time' => $world['consolidate_duration']]) }}</span>
+                                                        @else
+                                                            <span class="ia-empire-cargo-pill is-warn">{{ __('t_ingame.empire.cargo_partial', ['lc' => number_format($world['consolidate_lc_needed'])]) }}</span>
+                                                        @endif
+                                                    @endif
+                                                </div>
                                             </td>
                                         </tr>
                                     @endforeach

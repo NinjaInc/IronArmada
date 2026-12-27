@@ -523,6 +523,75 @@ class FleetCalculatorService
     }
 
     /**
+     * Build a 1-click Transport Fleet Dispatch URL from $originPlanet to $destinationPlanet,
+     * pre-selecting the optimal stationed LC/SC cargo mix and fuel-deducted Metal/Crystal/Deuterium
+     * when the origin has stationed cargos & stored resources.
+     */
+    public function buildQuickTransportUrl(
+        PlayerService $player,
+        PlanetService $originPlanet,
+        PlanetService $destinationPlanet,
+    ): string {
+        $destCoords = $destinationPlanet->getPlanetCoordinates();
+        $destType = $destinationPlanet->getPlanetType()->value;
+
+        $smallCargo = ObjectService::getUnitObjectByMachineName('small_cargo');
+        $largeCargo = ObjectService::getUnitObjectByMachineName('large_cargo');
+        $scCap = max(1, (int)$smallCargo->properties->capacity->calculate($player)->totalValue);
+        $lcCap = max(1, (int)$largeCargo->properties->capacity->calculate($player)->totalValue);
+
+        $metal = (int)floor($originPlanet->metal()->get());
+        $crystal = (int)floor($originPlanet->crystal()->get());
+        $planetDeut = (int)floor($originPlanet->deuterium()->get());
+        $totalRes = $metal + $crystal + $planetDeut;
+
+        $availLc = $originPlanet->getObjectAmount('large_cargo');
+        $availSc = $originPlanet->getObjectAmount('small_cargo');
+
+        $evalUnits = new UnitCollection();
+        if ($totalRes > 0) {
+            $mixLc = min($availLc, (int)floor($totalRes / $lcCap));
+            $rem = max(0, $totalRes - ($mixLc * $lcCap));
+            if ($rem > 0 && $mixLc < $availLc && ($availSc * $scCap < $rem || $rem > ($scCap * 2))) {
+                $mixLc++;
+                $rem = 0;
+            }
+            $mixSc = $rem > 0 ? min($availSc, (int)ceil($rem / $scCap)) : 0;
+
+            if ($mixLc > 0) {
+                $evalUnits->addUnit($largeCargo, $mixLc);
+            }
+            if ($mixSc > 0) {
+                $evalUnits->addUnit($smallCargo, $mixSc);
+            }
+        }
+
+        if ($evalUnits->getAmount() > 0 && $totalRes > 0) {
+            $fuel = (int)$this->fleetMissionService->calculateConsumption($originPlanet, $evalUnits, $destCoords, 0, 10.0);
+            $haulDeut = max(0, $planetDeut - $fuel);
+
+            return $this->buildDispatchUrl(
+                $originPlanet->getPlanetId(),
+                $destCoords,
+                $destType,
+                3,
+                $evalUnits,
+                $metal,
+                $crystal,
+                $haulDeut,
+            );
+        }
+
+        return $this->buildDispatchUrl(
+            $originPlanet->getPlanetId(),
+            $destCoords,
+            $destType,
+            3,
+            new UnitCollection(),
+        );
+    }
+
+    /**
      * Solve the optimal fleetsave target coordinate and speed % so the fleet lands as close as possible
      * to the commander's desired wake-up duration / UTC return time, returning exact Departure,
      * Recall-Window, Turnaround, and Landing UTC clocks plus 1-click pre-filled Fleet Dispatch URLs.

@@ -2,13 +2,19 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Support\Facades\DB;
 use OGame\Enums\AllianceClass;
 use OGame\Factories\GameMessageFactory;
+use OGame\Factories\PlanetServiceFactory;
+use OGame\Factories\PlayerServiceFactory;
 use OGame\Models\Alliance;
 use OGame\Models\EspionageReport;
+use OGame\Models\Resources;
 use OGame\Models\User;
 use OGame\Services\AllianceService;
+use OGame\Services\FleetCalculatorService;
 use OGame\Services\MessageService;
+use OGame\Services\PlayerService;
 use Tests\IsolatedAccountTestCase;
 
 /**
@@ -102,5 +108,97 @@ class AllianceClassAndEmpireTest extends IsolatedAccountTestCase
         $response->assertSee($this->planetService->getPlanetName());
         $response->assertSee('M8');
         $response->assertSee('15 ' . __('t_ingame.empire.ships_short'));
+    }
+
+    public function testEmpireOverviewQuickTransportAndConsolidationShortcuts(): void
+    {
+        // Active Hub (planet 1): 40k M / 20k C / 10k D + 5 Large Cargos
+        DB::table('planets')->where('id', $this->planetService->getPlanetId())->update([
+            'metal' => 40000,
+            'crystal' => 20000,
+            'deuterium' => 10000,
+            'metal_mine' => 0,
+            'crystal_mine' => 0,
+            'deuterium_synthesizer' => 0,
+        ]);
+        $this->planetService->reloadPlanet();
+        $this->planetAddUnit('large_cargo', 5);
+
+        // Colony 2: 60k M / 30k C / 15k D + 10 Large Cargos (hauls 100%)
+        $colony = $this->secondPlanetService;
+        $this->assertNotNull($colony);
+        DB::table('planets')->where('id', $colony->getPlanetId())->update([
+            'metal' => 60000,
+            'crystal' => 30000,
+            'deuterium' => 15000,
+            'metal_mine' => 0,
+            'crystal_mine' => 0,
+            'deuterium_synthesizer' => 0,
+        ]);
+        $colony->reloadPlanet();
+        $colony->addUnit('large_cargo', 10);
+
+        // Moon on Colony 2: 10k M / 5k C / 2k D + 0 cargos (shows "No cargos" + Send Transports to type=3)
+        $planetServiceFactory = resolve(PlanetServiceFactory::class);
+        $moon = $planetServiceFactory->createMoonForPlanet($colony, 2000000, 20);
+        $moon->addResources(new Resources(10000, 5000, 2000, 0));
+
+        app()->forgetInstance(PlayerService::class);
+        app()->forgetInstance(PlayerServiceFactory::class);
+        $player = resolve(PlayerServiceFactory::class)->make($this->currentUserId);
+        $player->setCurrentPlanetId($this->planetService->getPlanetId());
+        $hubPlanet = $player->planets->current();
+
+        $calculator = resolve(FleetCalculatorService::class);
+        $plan = $calculator->buildEmpireConsolidationPlan($player, $hubPlanet, 0);
+        $colonyPlanRow = null;
+        foreach ($plan['rows'] as $row) {
+            if ((int)$row['planet_id'] === $colony->getPlanetId()) {
+                $colonyPlanRow = $row;
+                break;
+            }
+        }
+        $this->assertNotNull($colonyPlanRow);
+        $this->assertNotNull($colonyPlanRow['dispatch_url']);
+        $this->assertTrue((bool)$colonyPlanRow['can_haul_all']);
+
+        $moonSendUrl = $calculator->buildQuickTransportUrl($player, $hubPlanet, $moon);
+        $this->assertStringContainsString('cp=' . $hubPlanet->getPlanetId(), $moonSendUrl);
+        $this->assertStringContainsString('type=3', $moonSendUrl);
+        $this->assertStringContainsString('mission=3', $moonSendUrl);
+        $this->assertStringContainsString('am203=', $moonSendUrl);
+        $this->assertStringContainsString('metal=40000', $moonSendUrl);
+        $this->assertStringContainsString('crystal=20000', $moonSendUrl);
+
+        // GET /empire renders Hub bar, active hub badge, colony Consolidate + Send Transports, and moon row
+        app()->forgetInstance(PlayerService::class);
+        app()->forgetInstance(PlayerServiceFactory::class);
+        $empireRes = $this->get(route('empire.index'));
+        $empireRes->assertStatus(200);
+        $empireRes->assertSee(__('t_ingame.empire.consolidate_hub_label'));
+        $empireRes->assertSee(__('t_ingame.empire.col_transport'));
+        $empireRes->assertSee('ia-empire-row-current', false);
+        $empireRes->assertSee('data-empire-world-id="' . $this->planetService->getPlanetId() . '"', false);
+        $empireRes->assertSee('data-empire-world-id="' . $colony->getPlanetId() . '"', false);
+        $empireRes->assertSee('data-empire-world-id="' . $moon->getPlanetId() . '"', false);
+        $empireRes->assertSee(__('t_ingame.empire.btn_consolidate_current'));
+        $empireRes->assertSee(__('t_ingame.empire.btn_send_transports'));
+        $empireRes->assertSee(__('t_ingame.empire.cargo_none_stationed', ['lc' => 1]));
+        $empireRes->assertSee($colonyPlanRow['dispatch_url']);
+        $empireRes->assertSee($moonSendUrl);
+
+        // Clicking Colony 2's 1-click Consolidate link lands on /fleet with exact pre-filled cargo & mission=3
+        $consolidateFleetRes = $this->get((string)$colonyPlanRow['dispatch_url']);
+        $consolidateFleetRes->assertStatus(200);
+        $consolidateFleetRes->assertSee('var mission = 3;', false);
+        $consolidateFleetRes->assertSee('var cargoMetal = 60000;', false);
+        $consolidateFleetRes->assertSee('var cargoCrystal = 30000;', false);
+
+        // Clicking Moon's 1-click Send Transports link lands on /fleet targeting the Moon with Hub's resources
+        $moonFleetRes = $this->get($moonSendUrl);
+        $moonFleetRes->assertStatus(200);
+        $moonFleetRes->assertSee('var mission = 3;', false);
+        $moonFleetRes->assertSee('var cargoMetal = 40000;', false);
+        $moonFleetRes->assertSee('var cargoCrystal = 20000;', false);
     }
 }

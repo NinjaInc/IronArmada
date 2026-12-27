@@ -4398,3 +4398,137 @@ a.ia-war-feed-player:hover {
     font-weight: 700;
 }
 
+/* ===== Empire Overview Quick Transport & Consolidation Shortcuts (/empire) ===== */
+.ia-empire-hub-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+    padding: 7px 10px;
+    background: linear-gradient(90deg, rgba(18, 36, 56, .9), rgba(11, 20, 32, .94));
+    border: 1px solid rgba(116, 168, 212, .34);
+    border-left: 3px solid var(--ia-amber);
+    border-radius: 3px;
+    font-size: 11px;
+    color: var(--ia-ink2);
+}
+.ia-empire-hub-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.ia-empire-hub-coords {
+    color: #8fb3d1;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 10px;
+}
+.ia-empire-hub-meta {
+    color: #a9d9be;
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+}
+.ia-empire-hub-links {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.ia-empire-current-pill {
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 2px;
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    background: rgba(209, 133, 51, .24);
+    border: 1px solid rgba(245, 185, 66, .68);
+    color: #ffe29e;
+}
+.ia-empire-table tbody tr.ia-empire-row-current {
+    background: rgba(209, 133, 51, .09);
+}
+.ia-empire-table tbody tr.ia-empire-row-current td:first-child {
+    border-left: 3px solid var(--ia-amber);
+}
+.ia-empire-transport-cell {
+    white-space: nowrap;
+}
+.ia-empire-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+.ia-empire-act-btn {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 15px;
+    text-decoration: none !important;
+    border: 1px solid rgba(116, 168, 212, .5);
+    background: rgba(20, 38, 58, .85);
+    color: #d6eafc !important;
+}
+.ia-empire-act-btn.is-consolidate {
+    background: rgba(34, 158, 92, .26);
+    border-color: rgba(74, 214, 138, .72);
+    color: #c2fae0 !important;
+}
+.ia-empire-act-btn.is-consolidate:hover {
+    background: rgba(34, 158, 92, .48);
+    border-color: #8bf0b8;
+    color: #fff !important;
+}
+.ia-empire-act-btn.is-send {
+    background: rgba(44, 118, 168, .28);
+    border-color: rgba(98, 178, 232, .7);
+    color: #c4e8ff !important;
+}
+.ia-empire-act-btn.is-send:hover {
+    background: rgba(44, 132, 186, .48);
+    border-color: #88d0ff;
+    color: #fff !important;
+}
+.ia-empire-no-cargo {
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 2px;
+    font-size: 9px;
+    color: #9cb4ca;
+    background: rgba(32, 44, 58, .65);
+    border: 1px solid rgba(116, 148, 178, .3);
+}
+.ia-empire-cargo-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    margin-top: 3px;
+    font-size: 10px;
+    color: #8fb3d1;
+    font-variant-numeric: tabular-nums;
+}
+.ia-empire-cargo-pill {
+    display: inline-block;
+    padding: 0 4px;
+    border-radius: 2px;
+    font-size: 9px;
+    font-weight: 700;
+}
+.ia-empire-cargo-pill.is-ok {
+    background: rgba(34, 158, 92, .2);
+    border: 1px solid rgba(74, 214, 138, .5);
+    color: #9ff5c6;
+}
+.ia-empire-cargo-pill.is-warn {
+    background: rgba(209, 133, 51, .22);
+    border: 1px solid rgba(245, 185, 66, .62);
+    color: #ffe29e;
+}
+
