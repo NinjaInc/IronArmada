@@ -33197,6 +33197,24 @@ FleetDispatcher.prototype.initFleet2 = function () {
     that.refresh();
     that.focusSendFleet();
   });
+  elem.on('click', '#iaCargoOptimalMixBtn', function (e) {
+    e.preventDefault();
+    that.selectOptimalMix();
+    that.refresh();
+    that.focusSendFleet();
+  });
+  elem.on('click', '#iaCargoFillRemainingBtn', function (e) {
+    e.preventDefault();
+    that.fillRemainingCargo();
+    that.refresh();
+    that.focusSendFleet();
+  });
+  elem.on('click', '#iaCargoClearBtn', function (e) {
+    e.preventDefault();
+    that.resetCargo();
+    that.refresh();
+    that.focusSendFleet();
+  });
   elem.on('keyup', '#metal', function (e) {
     that.updateMetal();
     that.refresh();
@@ -34039,6 +34057,7 @@ FleetDispatcher.prototype.refreshCargo = function () {
   $('#maxresources').html(tsdpkt(cargoCapacity));
   $('#loadRoom .bar_container').data('currentAmount', cargoSpaceUsed).data('capacity', cargoCapacity);
   refreshBars('bar_container', 'filllevel_bar');
+  this.refreshCargoHelper();
 };
 
 FleetDispatcher.prototype.refreshPriorities = function () {
@@ -34306,6 +34325,189 @@ FleetDispatcher.prototype.applyPrefillCargo = function () {
   this.cargoDeuterium = Math.max(0, loadD);
   this.cargoCrystal = Math.max(0, loadC);
   this.cargoMetal = Math.max(0, loadM);
+};
+
+FleetDispatcher.prototype.computeOptimalMix = function (capacity, availMetal, availCrystal, availDeuterium) {
+  let cap = Math.max(0, Math.floor(capacity || 0));
+  let aM = Math.max(0, Math.floor(availMetal || 0));
+  let aC = Math.max(0, Math.floor(availCrystal || 0));
+  let aD = Math.max(0, Math.floor(availDeuterium || 0));
+  let totalAvail = aM + aC + aD;
+
+  if (cap <= 0 || totalAvail <= 0) {
+    return { metal: 0, crystal: 0, deuterium: 0 };
+  }
+
+  if (totalAvail <= cap) {
+    return { metal: aM, crystal: aC, deuterium: aD };
+  }
+
+  let items = [
+    { key: 'deuterium', avail: aD, exact: (aD / totalAvail) * cap, prio: 3 },
+    { key: 'crystal', avail: aC, exact: (aC / totalAvail) * cap, prio: 2 },
+    { key: 'metal', avail: aM, exact: (aM / totalAvail) * cap, prio: 1 }
+  ];
+
+  let allocated = { metal: 0, crystal: 0, deuterium: 0 };
+  let sum = 0;
+
+  items.forEach(function (item) {
+    let base = Math.min(item.avail, Math.floor(item.exact));
+    allocated[item.key] = base;
+    item.frac = item.exact - base;
+    sum += base;
+  });
+
+  let remainder = cap - sum;
+  if (remainder > 0) {
+    items.sort(function (a, b) {
+      if (b.frac !== a.frac) {
+        return b.frac - a.frac;
+      }
+      return b.prio - a.prio;
+    });
+
+    for (let i = 0; i < items.length && remainder > 0; i++) {
+      let item = items[i];
+      let room = item.avail - allocated[item.key];
+      if (room > 0) {
+        let add = Math.min(room, remainder);
+        allocated[item.key] += add;
+        remainder -= add;
+      }
+    }
+  }
+
+  return allocated;
+};
+
+FleetDispatcher.prototype.selectOptimalMix = function () {
+  let capacity = Math.max(0, this.getCargoCapacity() - (this.cargoFood || 0));
+  let maxMetal = Math.max(0, Math.floor(this.metalOnPlanet));
+  let maxCrystal = Math.max(0, Math.floor(this.crystalOnPlanet));
+  let maxDeut = this.getDeuteriumOnPlanetWithoutConsumption();
+  let mix = this.computeOptimalMix(capacity, maxMetal, maxCrystal, maxDeut);
+
+  this.cargoMetal = mix.metal;
+  this.cargoCrystal = mix.crystal;
+  this.cargoDeuterium = mix.deuterium;
+};
+
+FleetDispatcher.prototype.fillRemainingCargo = function () {
+  let maxMetal = Math.max(0, Math.floor(this.metalOnPlanet));
+  let maxCrystal = Math.max(0, Math.floor(this.crystalOnPlanet));
+  let maxDeut = this.getDeuteriumOnPlanetWithoutConsumption();
+
+  // Re-clamp existing cargo to current planet stocks & live fuel reserve first
+  this.cargoMetal = Math.max(0, Math.min(Math.floor(this.cargoMetal || 0), maxMetal));
+  this.cargoCrystal = Math.max(0, Math.min(Math.floor(this.cargoCrystal || 0), maxCrystal));
+  this.cargoDeuterium = Math.max(0, Math.min(Math.floor(this.cargoDeuterium || 0), maxDeut));
+
+  let free = Math.max(0, this.getFreeCargoSpace());
+  if (free <= 0) {
+    return;
+  }
+
+  let addD = Math.min(free, Math.max(0, maxDeut - this.cargoDeuterium));
+  this.cargoDeuterium += addD;
+  free -= addD;
+
+  let addC = Math.min(free, Math.max(0, maxCrystal - this.cargoCrystal));
+  this.cargoCrystal += addC;
+  free -= addC;
+
+  let addM = Math.min(free, Math.max(0, maxMetal - this.cargoMetal));
+  this.cargoMetal += addM;
+};
+
+FleetDispatcher.prototype.refreshCargoHelper = function () {
+  let bar = $('#iaCargoHelperBar');
+  if (!bar.length) {
+    return;
+  }
+
+  let capacity = Math.max(0, this.getCargoCapacity());
+  let used = Math.max(0, this.getUsedCargoSpace());
+  let free = this.getFreeCargoSpace();
+  let pctRaw = capacity > 0 ? (used / capacity) * 100 : 0;
+  let pctClamped = Math.min(100, Math.max(0, pctRaw));
+  let pctLabel = capacity > 0
+    ? (pctRaw >= 99.95 && free >= 0 ? '100%' : (pctRaw > 0 && pctRaw < 100 ? pctRaw.toFixed(1) + '%' : Math.round(pctRaw) + '%'))
+    : '0%';
+
+  let isOver = free < 0;
+  let isFull = !isOver && capacity > 0 && pctRaw >= 95;
+
+  let fillEl = $('#iaCargoUtilMeterFill');
+  fillEl.css('width', pctClamped.toFixed(1) + '%');
+  fillEl.toggleClass('is-full', isFull).toggleClass('is-over', isOver);
+
+  let pctEl = $('#iaCargoUtilPct');
+  pctEl.text(pctLabel).toggleClass('is-full', isFull).toggleClass('is-over', isOver);
+
+  $('#iaCargoUtilDetail').text(tsdpkt(used) + ' / ' + tsdpkt(capacity));
+
+  let freeTpl = (this.loca && this.loca.LOCA_FLEET_CARGO_FREE) ? this.loca.LOCA_FLEET_CARGO_FREE : ':amount free';
+  $('#iaCargoFreePill')
+    .text(freeTpl.replace(':amount', tsdpkt(Math.max(0, free))))
+    .toggleClass('is-over', isOver);
+
+  let consumption = this.getConsumption();
+  consumption = !isNaN(consumption) && isFinite(consumption) ? Math.max(0, Math.ceil(consumption)) : 0;
+  let maxDeut = this.getDeuteriumOnPlanetWithoutConsumption();
+  let maxMetal = Math.max(0, Math.floor(this.metalOnPlanet));
+  let maxCrystal = Math.max(0, Math.floor(this.crystalOnPlanet));
+  let deutShortfall = consumption > Math.floor(this.deuteriumOnPlanet) || this.cargoDeuterium > maxDeut;
+
+  let fuelEl = $('#iaCargoFuelReserve');
+  if (deutShortfall) {
+    let warnText = (this.loca && this.loca.LOCA_FLEET_CARGO_FUEL_WARNING)
+      ? this.loca.LOCA_FLEET_CARGO_FUEL_WARNING
+      : 'Fuel exceeds planet reserve — rebalance cargo';
+    fuelEl.text(warnText).addClass('is-warn');
+  } else {
+    let fuelTpl = (this.loca && this.loca.LOCA_FLEET_CARGO_FUEL_RESERVED)
+      ? this.loca.LOCA_FLEET_CARGO_FUEL_RESERVED
+      : 'Fuel reserved: :fuel Deut (:loadable loadable)';
+    fuelEl
+      .text(fuelTpl.replace(':fuel', tsdpkt(consumption)).replace(':loadable', tsdpkt(maxDeut)))
+      .removeClass('is-warn');
+  }
+
+  let plunderEl = $('#iaCargoPlunderHint');
+  let isPlunderMission = this.fleetHelper
+    && (this.mission === this.fleetHelper.MISSION_ATTACK || this.mission === this.fleetHelper.MISSION_UNIONATTACK);
+  if (isPlunderMission && capacity > 0) {
+    let freePlunder = Math.max(0, free);
+    if (used > 0) {
+      let reducedTpl = (this.loca && this.loca.LOCA_FLEET_CARGO_PLUNDER_REDUCED)
+        ? this.loca.LOCA_FLEET_CARGO_PLUNDER_REDUCED
+        : 'Plunder bay: :free free (:used occupied by cargo)';
+      plunderEl
+        .text(reducedTpl.replace(':free', tsdpkt(freePlunder)).replace(':used', tsdpkt(used)))
+        .addClass('is-warn')
+        .show();
+    } else {
+      let readyTpl = (this.loca && this.loca.LOCA_FLEET_CARGO_PLUNDER_READY)
+        ? this.loca.LOCA_FLEET_CARGO_PLUNDER_READY
+        : 'Plunder bay: :free free';
+      plunderEl
+        .text(readyTpl.replace(':free', tsdpkt(freePlunder)))
+        .removeClass('is-warn')
+        .show();
+    }
+  } else {
+    plunderEl.hide();
+  }
+
+  let totalLoadable = maxMetal + maxCrystal + maxDeut;
+  let remainingLoadable = Math.max(0, maxMetal - this.cargoMetal)
+    + Math.max(0, maxCrystal - this.cargoCrystal)
+    + Math.max(0, maxDeut - this.cargoDeuterium);
+
+  $('#iaCargoOptimalMixBtn').prop('disabled', capacity <= 0 || totalLoadable <= 0);
+  $('#iaCargoFillRemainingBtn').prop('disabled', capacity <= 0 || free <= 0 || remainingLoadable <= 0);
+  $('#iaCargoClearBtn').prop('disabled', used <= 0);
 };
 
 FleetDispatcher.prototype.updateCargo = function () {

@@ -388,7 +388,12 @@
                 "LOCA_NETWORK_ON": "{{ __('t_ingame.fleet.network_on') }}",
                 "LOCA_NETWORK_OFF": "{{ __('t_ingame.fleet.network_off') }}",
                 // "LOCA_LOOT_FOOD": "Plunder food",
-                "LOCA_BASHING_SYSTEM_LIMIT_REACHED_ATTACK_MISSIONS_DISABLED": "{{ __('t_ingame.fleet.bashing_disabled') }}"
+                "LOCA_BASHING_SYSTEM_LIMIT_REACHED_ATTACK_MISSIONS_DISABLED": "{{ __('t_ingame.fleet.bashing_disabled') }}",
+                "LOCA_FLEET_CARGO_FREE": "{{ __('t_ingame.fleet.cargo_free_label') }}",
+                "LOCA_FLEET_CARGO_FUEL_RESERVED": "{{ __('t_ingame.fleet.cargo_fuel_reserved') }}",
+                "LOCA_FLEET_CARGO_FUEL_WARNING": "{{ __('t_ingame.fleet.cargo_fuel_warning') }}",
+                "LOCA_FLEET_CARGO_PLUNDER_READY": "{{ __('t_ingame.fleet.cargo_plunder_ready') }}",
+                "LOCA_FLEET_CARGO_PLUNDER_REDUCED": "{{ __('t_ingame.fleet.cargo_plunder_reduced') }}"
             };
             var locadyn = {
                 "locaAllOutlawWarning": "{{ __('t_ingame.layout.js_outlaw_warning') }}",
@@ -1431,6 +1436,45 @@
                                         </div>
                                     </div>
                                     <!-- END: Resources -->
+                                    <!-- START: Cargo & Plunder Auto-Balance Helper -->
+                                    <div id="iaCargoHelperBar" aria-label="{{ __('t_ingame.fleet.cargo_helper_title') }}">
+                                        <div class="ia-cargo-helper-top">
+                                            <div class="ia-cargo-helper-meter-wrap">
+                                                <span class="ia-cargo-helper-label">{{ __('t_ingame.fleet.cargo_util_label') }}</span>
+                                                <div class="ia-cargo-util-track" aria-hidden="true">
+                                                    <div id="iaCargoUtilMeterFill" class="ia-cargo-util-fill"></div>
+                                                </div>
+                                                <span id="iaCargoUtilPct" class="ia-cargo-util-pct">0%</span>
+                                                <span id="iaCargoUtilDetail" class="ia-cargo-util-detail">0 / 0</span>
+                                                <span id="iaCargoFreePill" class="ia-cargo-free-pill">{{ __('t_ingame.fleet.cargo_free_label', ['amount' => 0]) }}</span>
+                                            </div>
+                                            <div class="ia-cargo-helper-actions">
+                                                <button type="button"
+                                                        id="iaCargoOptimalMixBtn"
+                                                        class="ia-cargo-helper-btn is-optimal"
+                                                        title="{{ __('t_ingame.fleet.btn_load_optimal_mix_title') }}">
+                                                    {{ __('t_ingame.fleet.btn_load_optimal_mix') }}
+                                                </button>
+                                                <button type="button"
+                                                        id="iaCargoFillRemainingBtn"
+                                                        class="ia-cargo-helper-btn is-fill"
+                                                        title="{{ __('t_ingame.fleet.btn_fill_remaining_title') }}">
+                                                    {{ __('t_ingame.fleet.btn_fill_remaining') }}
+                                                </button>
+                                                <button type="button"
+                                                        id="iaCargoClearBtn"
+                                                        class="ia-cargo-helper-btn is-clear"
+                                                        title="{{ __('t_ingame.fleet.btn_clear_cargo_title') }}">
+                                                    {{ __('t_ingame.fleet.btn_clear_cargo') }}
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div class="ia-cargo-helper-meta">
+                                            <span id="iaCargoFuelReserve" class="ia-cargo-fuel-pill">{{ __('t_ingame.fleet.cargo_fuel_reserved', ['fuel' => 0, 'loadable' => 0]) }}</span>
+                                            <span id="iaCargoPlunderHint" class="ia-cargo-plunder-pill" style="display:none;"></span>
+                                        </div>
+                                    </div>
+                                    <!-- END: Cargo & Plunder Auto-Balance Helper -->
                                     <!-- START: Speed percentage -->
                                     <div class="percentageBarWrapper">
                                         <div id="speedPercentage" class="percentageBar"

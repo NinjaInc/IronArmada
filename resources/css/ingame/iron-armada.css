@@ -4029,3 +4029,183 @@ button.ia-msg-act-btn {
     gap: 4px;
 }
 
+/* ===== Fleet Dispatch Step 3 Cargo & Plunder Auto-Balance Helper ===== */
+#fleet2 div#mission #iaCargoHelperBar {
+    grid-column: 1 / 3;
+    margin: 6px 14px 4px;
+    padding: 8px 11px;
+    background: linear-gradient(90deg, rgba(18, 34, 52, .92), rgba(11, 19, 30, .95));
+    border: 1px solid rgba(116, 168, 212, .38);
+    border-left: 3px solid var(--ia-amber);
+    border-radius: 3px;
+    font-size: 11px;
+    color: var(--ia-ink2);
+    box-sizing: border-box;
+}
+.ia-cargo-helper-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+.ia-cargo-helper-meter-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+    min-width: 240px;
+    flex: 1 1 280px;
+}
+.ia-cargo-helper-label {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: var(--ia-amber-hi);
+    white-space: nowrap;
+}
+.ia-cargo-util-track {
+    position: relative;
+    width: 110px;
+    height: 8px;
+    background: rgba(6, 12, 20, .92);
+    border: 1px solid rgba(116, 168, 212, .35);
+    border-radius: 9px;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+.ia-cargo-util-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 9px;
+    background: linear-gradient(90deg, #3c9ad6, #5fd1a0);
+    transition: width .15s ease;
+}
+.ia-cargo-util-fill.is-full {
+    background: linear-gradient(90deg, #2ca96e, #6be39c);
+}
+.ia-cargo-util-fill.is-over {
+    background: linear-gradient(90deg, #d94646, #ff7070);
+}
+.ia-cargo-util-pct {
+    font-weight: 700;
+    color: #d6eefc;
+    font-variant-numeric: tabular-nums;
+    min-width: 36px;
+}
+.ia-cargo-util-pct.is-full { color: #8bf0b8; }
+.ia-cargo-util-pct.is-over { color: #ff9c9c; }
+.ia-cargo-util-detail {
+    font-size: 10px;
+    color: var(--ia-steel-hi);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.ia-cargo-free-pill {
+    display: inline-block;
+    padding: 0 5px;
+    border-radius: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    background: rgba(34, 158, 92, .18);
+    border: 1px solid rgba(74, 214, 138, .48);
+    color: #9ef2c4;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.ia-cargo-free-pill.is-over {
+    background: rgba(196, 38, 38, .22);
+    border-color: rgba(244, 88, 88, .62);
+    color: #ff9c9c;
+}
+.ia-cargo-helper-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+}
+.ia-cargo-helper-btn {
+    padding: 3px 8px;
+    border-radius: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 15px;
+    cursor: pointer;
+    border: 1px solid rgba(116, 168, 212, .5);
+    background: rgba(22, 42, 64, .85);
+    color: #d4e8fa;
+    white-space: nowrap;
+}
+.ia-cargo-helper-btn.is-optimal {
+    background: rgba(34, 158, 92, .26);
+    border-color: rgba(74, 214, 138, .72);
+    color: #c2fae0;
+}
+.ia-cargo-helper-btn.is-optimal:hover:not(:disabled) {
+    background: rgba(34, 158, 92, .46);
+    border-color: #8bf0b8;
+    color: #fff;
+}
+.ia-cargo-helper-btn.is-fill {
+    background: rgba(44, 118, 168, .28);
+    border-color: rgba(98, 178, 232, .72);
+    color: #c4e8ff;
+}
+.ia-cargo-helper-btn.is-fill:hover:not(:disabled) {
+    background: rgba(44, 132, 186, .48);
+    border-color: #88d0ff;
+    color: #fff;
+}
+.ia-cargo-helper-btn.is-clear {
+    background: rgba(36, 46, 58, .7);
+    border-color: rgba(132, 150, 168, .42);
+    color: #b8c6d4;
+}
+.ia-cargo-helper-btn.is-clear:hover:not(:disabled) {
+    background: rgba(196, 38, 38, .28);
+    border-color: rgba(244, 88, 88, .65);
+    color: #ffd0d0;
+}
+.ia-cargo-helper-btn:disabled {
+    opacity: .42;
+    cursor: default;
+}
+.ia-cargo-helper-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 10px;
+}
+.ia-cargo-fuel-pill {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 2px;
+    background: rgba(44, 118, 168, .18);
+    border: 1px solid rgba(98, 178, 232, .42);
+    color: #b8e2ff;
+    font-variant-numeric: tabular-nums;
+}
+.ia-cargo-fuel-pill.is-warn {
+    background: rgba(209, 133, 51, .24);
+    border-color: rgba(245, 185, 66, .78);
+    color: #ffe29e;
+    font-weight: 700;
+}
+.ia-cargo-plunder-pill {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 2px;
+    background: rgba(132, 92, 208, .2);
+    border: 1px solid rgba(176, 138, 245, .52);
+    color: #dfd0ff;
+    font-variant-numeric: tabular-nums;
+}
+.ia-cargo-plunder-pill.is-warn {
+    background: rgba(209, 133, 51, .24);
+    border-color: rgba(245, 185, 66, .75);
+    color: #ffe29e;
+    font-weight: 700;
+}

@@ -47,4 +47,55 @@ class FleetDispatchPageResourcesTest extends FleetDispatchTestCase
         $response->assertDontSee('var crystalOnPlanet = 5000;', false);
         $response->assertDontSee('var deuteriumOnPlanet = 9991;', false);
     }
+
+    /**
+     * Step 3 renders the Cargo & Plunder Auto-Balance Helper bar alongside ?metal=&crystal=&deuterium=&speed= pre-fill.
+     */
+    public function testFleetPageRendersCargoAndPlunderAutoBalanceHelper(): void
+    {
+        DB::table('planets')->where('id', $this->planetService->getPlanetId())->update([
+            'metal' => 150000,
+            'crystal' => 80000,
+            'deuterium' => 40000,
+        ]);
+        $this->planetService->reloadPlanet();
+
+        $response = $this->get(route('fleet.index', [
+            'mission' => 3,
+            'metal' => 50000,
+            'crystal' => 20000,
+            'deuterium' => 5000,
+            'speed' => 70,
+        ]));
+        $response->assertStatus(200);
+
+        // Cargo & Plunder Auto-Balance Helper container, meter, buttons, and live readouts
+        $response->assertSee('id="iaCargoHelperBar"', false);
+        $response->assertSee('id="iaCargoUtilMeterFill"', false);
+        $response->assertSee('id="iaCargoUtilPct"', false);
+        $response->assertSee('id="iaCargoUtilDetail"', false);
+        $response->assertSee('id="iaCargoFreePill"', false);
+        $response->assertSee('id="iaCargoOptimalMixBtn"', false);
+        $response->assertSee('id="iaCargoFillRemainingBtn"', false);
+        $response->assertSee('id="iaCargoClearBtn"', false);
+        $response->assertSee('id="iaCargoFuelReserve"', false);
+        $response->assertSee('id="iaCargoPlunderHint"', false);
+
+        // Localized labels & loca JS entries
+        $response->assertSee(__('t_ingame.fleet.cargo_util_label'));
+        $response->assertSee(__('t_ingame.fleet.btn_load_optimal_mix'));
+        $response->assertSee(__('t_ingame.fleet.btn_fill_remaining'));
+        $response->assertSee(__('t_ingame.fleet.btn_clear_cargo'));
+        $response->assertSee('"LOCA_FLEET_CARGO_FREE":', false);
+        $response->assertSee('"LOCA_FLEET_CARGO_FUEL_RESERVED":', false);
+        $response->assertSee('"LOCA_FLEET_CARGO_FUEL_WARNING":', false);
+        $response->assertSee('"LOCA_FLEET_CARGO_PLUNDER_READY":', false);
+        $response->assertSee('"LOCA_FLEET_CARGO_PLUNDER_REDUCED":', false);
+
+        // Complements ?metal=&crystal=&deuterium=&speed= pre-fill cleanly
+        $response->assertSee('var cargoMetal = 50000;', false);
+        $response->assertSee('var cargoCrystal = 20000;', false);
+        $response->assertSee('var cargoDeuterium = 5000;', false);
+        $response->assertSee('var fleetSpeedValue = 7;', false);
+    }
 }
