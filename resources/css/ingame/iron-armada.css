@@ -4768,5 +4768,163 @@ li.ia-msg-triage-empty {
     display: none !important;
 }
 
+/* ===== Fleet Dispatch Step 3 Return-Time & Recall Preview ===== */
+#fleet2 div#mission #iaFleetTimingPreview {
+    clear: both;
+    margin: 10px 14px 4px;
+    padding: 8px 11px;
+    background: linear-gradient(90deg, rgba(16, 30, 48, .93), rgba(10, 17, 28, .96));
+    border: 1px solid rgba(116, 168, 212, .36);
+    border-left: 3px solid #4fb3e8;
+    border-radius: 3px;
+    font-size: 11px;
+    color: var(--ia-ink2);
+    box-sizing: border-box;
+}
+.ia-timing-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 7px;
+}
+.ia-timing-title-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.ia-timing-title {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: #8fd4ff;
+    white-space: nowrap;
+}
+.ia-timing-speed-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(229, 163, 61, .2);
+    border: 1px solid rgba(245, 185, 66, .62);
+    color: #ffe4a4;
+    font-size: 10px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.ia-timing-hold-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(94, 72, 188, .26);
+    border: 1px solid rgba(164, 142, 246, .6);
+    color: #e4dcff;
+    font-size: 10px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.ia-timing-hold-badge[hidden] {
+    display: none !important;
+}
+.ia-timing-now {
+    font-size: 10px;
+    color: #8fb1cf;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.ia-timing-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+}
+.ia-timing-card {
+    padding: 6px 8px;
+    background: rgba(8, 15, 25, .82);
+    border: 1px solid rgba(110, 152, 194, .26);
+    border-radius: 3px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+.ia-timing-card.is-arrival {
+    border-top: 2px solid rgba(79, 179, 232, .75);
+}
+.ia-timing-card.is-return {
+    border-top: 2px solid rgba(74, 214, 138, .72);
+}
+.ia-timing-card.is-return.is-deploy {
+    border-top-color: rgba(245, 185, 66, .75);
+}
+.ia-timing-card.is-recall {
+    border-top: 2px solid rgba(245, 185, 66, .82);
+}
+.ia-timing-card-label {
+    font-size: 9.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: #93b3cf;
+}
+.ia-timing-clock-row {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+.ia-timing-clock {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #eaf5ff;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .01em;
+}
+.ia-timing-card.is-return .ia-timing-clock {
+    color: #b8f7d4;
+}
+.ia-timing-card.is-return.is-deploy .ia-timing-clock {
+    color: #ffe29e;
+    font-size: 11.5px;
+}
+.ia-timing-card.is-recall .ia-timing-clock {
+    color: #ffe29e;
+}
+.ia-timing-day-chip {
+    display: inline-block;
+    padding: 0 4px;
+    border-radius: 2px;
+    background: rgba(229, 163, 61, .2);
+    border: 1px solid rgba(245, 185, 66, .55);
+    color: #ffd982;
+    font-size: 9px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.ia-timing-day-chip[hidden] {
+    display: none !important;
+}
+.ia-timing-sub {
+    font-size: 10px;
+    color: #88a8c6;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+@media (max-width: 720px) {
+    #fleet2 div#mission #iaFleetTimingPreview {
+        margin: 8px 6px 4px;
+        padding: 7px 8px;
+    }
+    .ia-timing-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+
 
 

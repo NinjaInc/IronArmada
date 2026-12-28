@@ -261,6 +261,7 @@
             var unionID = 0;
             var speed = {{ $fleetSpeedValue ?? 10 }};
             var fleetSpeedValue = {{ $fleetSpeedValue ?? 10 }};
+            var iaFleetServerNowEpoch = {{ \Illuminate\Support\Facades\Date::now()->timestamp }};
 
             var missionHold = 5;
             var missionExpedition = 15;
@@ -393,7 +394,19 @@
                 "LOCA_FLEET_CARGO_FUEL_RESERVED": "{{ __('t_ingame.fleet.cargo_fuel_reserved') }}",
                 "LOCA_FLEET_CARGO_FUEL_WARNING": "{{ __('t_ingame.fleet.cargo_fuel_warning') }}",
                 "LOCA_FLEET_CARGO_PLUNDER_READY": "{{ __('t_ingame.fleet.cargo_plunder_ready') }}",
-                "LOCA_FLEET_CARGO_PLUNDER_REDUCED": "{{ __('t_ingame.fleet.cargo_plunder_reduced') }}"
+                "LOCA_FLEET_CARGO_PLUNDER_REDUCED": "{{ __('t_ingame.fleet.cargo_plunder_reduced') }}",
+                "LOCA_FLEET_TIMING_NOW_UTC": "{{ __('t_ingame.fleet.timing_now_utc') }}",
+                "LOCA_FLEET_TIMING_SPEED_BADGE": "{{ __('t_ingame.fleet.timing_speed_badge') }}",
+                "LOCA_FLEET_TIMING_HOLD_BADGE": "{{ __('t_ingame.fleet.timing_hold_badge') }}",
+                "LOCA_FLEET_TIMING_ARRIVAL_SUB": "{{ __('t_ingame.fleet.timing_arrival_sub') }}",
+                "LOCA_FLEET_TIMING_ARRIVAL_ACS_SUB": "{{ __('t_ingame.fleet.timing_arrival_acs_sub') }}",
+                "LOCA_FLEET_TIMING_RETURN_SUB": "{{ __('t_ingame.fleet.timing_return_sub') }}",
+                "LOCA_FLEET_TIMING_RETURN_HOLD_SUB": "{{ __('t_ingame.fleet.timing_return_hold_sub') }}",
+                "LOCA_FLEET_TIMING_DEPLOY_ONEWAY": "{{ __('t_ingame.fleet.timing_deploy_oneway') }}",
+                "LOCA_FLEET_TIMING_DEPLOY_SUB": "{{ __('t_ingame.fleet.timing_deploy_sub') }}",
+                "LOCA_FLEET_TIMING_RECALL_LANDS_SUB": "{{ __('t_ingame.fleet.timing_recall_lands_sub') }}",
+                "LOCA_FLEET_TIMING_RECALL_TOOLTIP": "{{ __('t_ingame.fleet.timing_recall_tooltip') }}",
+                "LOCA_FLEET_TIMING_UNAVAILABLE": "{{ __('t_ingame.fleet.timing_unavailable') }}"
             };
             var locadyn = {
                 "locaAllOutlawWarning": "{{ __('t_ingame.layout.js_outlaw_warning') }}",
@@ -1489,6 +1502,44 @@
                                             });
                                         </script>
                                         <div id="additionalFleetSpeedInfo" style="margin-top:43px"></div>
+                                        <!-- START: Return-Time & Recall Preview -->
+                                        <div id="iaFleetTimingPreview" aria-label="{{ __('t_ingame.fleet.timing_preview_title') }}">
+                                            <div class="ia-timing-header">
+                                                <div class="ia-timing-title-wrap">
+                                                    <span class="ia-timing-title">{{ __('t_ingame.fleet.timing_preview_title') }}</span>
+                                                    <span id="iaTimingSpeedBadge" class="ia-timing-speed-badge">{{ __('t_ingame.fleet.timing_speed_badge', ['pct' => (int)round(($fleetSpeedValue ?? 10) * 10)]) }}</span>
+                                                    <span id="iaTimingHoldBadge" class="ia-timing-hold-badge" hidden></span>
+                                                </div>
+                                                <span id="iaTimingNowUtc" class="ia-timing-now">{{ __('t_ingame.fleet.timing_now_utc', ['time' => '--:--:-- UTC']) }}</span>
+                                            </div>
+                                            <div class="ia-timing-grid">
+                                                <div class="ia-timing-card is-arrival" id="iaTimingArrivalCard">
+                                                    <span class="ia-timing-card-label">{{ __('t_ingame.fleet.timing_arrival_utc') }}</span>
+                                                    <div class="ia-timing-clock-row">
+                                                        <time id="iaTimingArrivalUtc" class="ia-timing-clock">--:--:-- UTC</time>
+                                                        <span id="iaTimingArrivalDay" class="ia-timing-day-chip" hidden></span>
+                                                    </div>
+                                                    <span id="iaTimingArrivalSub" class="ia-timing-sub">{{ __('t_ingame.fleet.timing_unavailable') }}</span>
+                                                </div>
+                                                <div class="ia-timing-card is-return" id="iaTimingReturnCard">
+                                                    <span class="ia-timing-card-label">{{ __('t_ingame.fleet.timing_return_utc') }}</span>
+                                                    <div class="ia-timing-clock-row">
+                                                        <time id="iaTimingReturnUtc" class="ia-timing-clock">--:--:-- UTC</time>
+                                                        <span id="iaTimingReturnDay" class="ia-timing-day-chip" hidden></span>
+                                                    </div>
+                                                    <span id="iaTimingReturnSub" class="ia-timing-sub">{{ __('t_ingame.fleet.timing_unavailable') }}</span>
+                                                </div>
+                                                <div class="ia-timing-card is-recall" id="iaTimingRecallCard">
+                                                    <span class="ia-timing-card-label">{{ __('t_ingame.fleet.timing_recall_utc') }}</span>
+                                                    <div class="ia-timing-clock-row">
+                                                        <time id="iaTimingRecallTriggerUtc" class="ia-timing-clock">--:--:-- UTC</time>
+                                                        <span id="iaTimingRecallDay" class="ia-timing-day-chip" hidden></span>
+                                                    </div>
+                                                    <span id="iaTimingRecallLandsSub" class="ia-timing-sub">{{ __('t_ingame.fleet.timing_unavailable') }}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <!-- END: Return-Time & Recall Preview -->
                                     </div>
                                     <!-- END: Speed percentage -->
                                 </div>

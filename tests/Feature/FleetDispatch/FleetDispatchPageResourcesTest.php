@@ -98,4 +98,62 @@ class FleetDispatchPageResourcesTest extends FleetDispatchTestCase
         $response->assertSee('var cargoDeuterium = 5000;', false);
         $response->assertSee('var fleetSpeedValue = 7;', false);
     }
+
+    /**
+     * Step 3 renders the live Return-Time & Recall Preview panel right beside the speed slider
+     * with UTC clock readouts, server UTC epoch sync, localized JS strings, and ?speed= integration.
+     */
+    public function testFleetPageRendersReturnTimeAndRecallPreviewPanel(): void
+    {
+        $response = $this->get(route('fleet.index', [
+            'mission' => 4,
+            'speed' => 60,
+        ]));
+        $response->assertStatus(200);
+
+        // Timing preview container & live UTC clock slots
+        $response->assertSee('id="iaFleetTimingPreview"', false);
+        $response->assertSee('id="iaTimingSpeedBadge"', false);
+        $response->assertSee('id="iaTimingHoldBadge"', false);
+        $response->assertSee('id="iaTimingNowUtc"', false);
+        $response->assertSee('id="iaTimingArrivalCard"', false);
+        $response->assertSee('id="iaTimingArrivalUtc"', false);
+        $response->assertSee('id="iaTimingArrivalDay"', false);
+        $response->assertSee('id="iaTimingArrivalSub"', false);
+        $response->assertSee('id="iaTimingReturnCard"', false);
+        $response->assertSee('id="iaTimingReturnUtc"', false);
+        $response->assertSee('id="iaTimingReturnDay"', false);
+        $response->assertSee('id="iaTimingReturnSub"', false);
+        $response->assertSee('id="iaTimingRecallCard"', false);
+        $response->assertSee('id="iaTimingRecallTriggerUtc"', false);
+        $response->assertSee('id="iaTimingRecallDay"', false);
+        $response->assertSee('id="iaTimingRecallLandsSub"', false);
+
+        // Reflects ?speed=60 pre-fill on initial badge render and injects server UTC epoch
+        $response->assertSee(__('t_ingame.fleet.timing_speed_badge', ['pct' => 60]));
+        $response->assertSee('var iaFleetServerNowEpoch = ', false);
+
+        // Localized headers & JS loca strings
+        $response->assertSee(__('t_ingame.fleet.timing_preview_title'));
+        $response->assertSee(__('t_ingame.fleet.timing_arrival_utc'));
+        $response->assertSee(__('t_ingame.fleet.timing_return_utc'));
+        $response->assertSee(__('t_ingame.fleet.timing_recall_utc'));
+        $response->assertSee('"LOCA_FLEET_TIMING_NOW_UTC":', false);
+        $response->assertSee('"LOCA_FLEET_TIMING_SPEED_BADGE":', false);
+        $response->assertSee('"LOCA_FLEET_TIMING_HOLD_BADGE":', false);
+        $response->assertSee('"LOCA_FLEET_TIMING_ARRIVAL_SUB":', false);
+        $response->assertSee('"LOCA_FLEET_TIMING_ARRIVAL_ACS_SUB":', false);
+        $response->assertSee('"LOCA_FLEET_TIMING_RETURN_SUB":', false);
+        $response->assertSee('"LOCA_FLEET_TIMING_RETURN_HOLD_SUB":', false);
+        $response->assertSee('"LOCA_FLEET_TIMING_DEPLOY_ONEWAY":', false);
+        $response->assertSee('"LOCA_FLEET_TIMING_DEPLOY_SUB":', false);
+        $response->assertSee('"LOCA_FLEET_TIMING_RECALL_LANDS_SUB":', false);
+        $response->assertSee('"LOCA_FLEET_TIMING_RECALL_TOOLTIP":', false);
+        $response->assertSee('"LOCA_FLEET_TIMING_UNAVAILABLE":', false);
+
+        // Default speed (no ?speed=) displays 100% Speed badge
+        $defaultResponse = $this->get(route('fleet.index'));
+        $defaultResponse->assertStatus(200);
+        $defaultResponse->assertSee(__('t_ingame.fleet.timing_speed_badge', ['pct' => 100]));
+    }
 }

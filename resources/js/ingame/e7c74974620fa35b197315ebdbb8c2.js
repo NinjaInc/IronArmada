@@ -32464,6 +32464,10 @@ function FleetDispatcher(cfg) {
   this.expeditionTime = cfg.expeditionTime;
   let initialSpeed = parseFloat(cfg.fleetSpeedValue);
   this.speedPercent = !isNaN(initialSpeed) && initialSpeed > 0 ? initialSpeed : 10;
+  let serverNowEpoch = parseInt(cfg.iaFleetServerNowEpoch, 10);
+  this.iaServerOffsetSec = !isNaN(serverNowEpoch) && serverNowEpoch > 0
+    ? (serverNowEpoch - Math.floor(Date.now() / 1000))
+    : 0;
   this.prefillCargo = {
     metal: Math.max(0, parseInt(cfg.cargoMetal, 10) || 0),
     crystal: Math.max(0, parseInt(cfg.cargoCrystal, 10) || 0),
@@ -33454,6 +33458,225 @@ FleetDispatcher.prototype.refreshFleetTimes = function () {
       // fleet will land before confirming dispatch.
     }
   }
+
+  this.refreshTimingPreview();
+};
+
+FleetDispatcher.prototype.iaFormatUtcTime = function (tsSec) {
+  let d = new Date(tsSec * 1000);
+  let pad = function (n) { return n < 10 ? '0' + n : String(n); };
+  return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ':' + pad(d.getUTCSeconds()) + ' UTC';
+};
+
+FleetDispatcher.prototype.iaFormatUtcFull = function (tsSec) {
+  let d = new Date(tsSec * 1000);
+  let pad = function (n) { return n < 10 ? '0' + n : String(n); };
+  return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' + this.iaFormatUtcTime(tsSec);
+};
+
+FleetDispatcher.prototype.iaUtcDayOffset = function (baseTsSec, targetTsSec) {
+  let baseDay = Math.floor(baseTsSec / 86400);
+  let targetDay = Math.floor(targetTsSec / 86400);
+  return Math.max(0, targetDay - baseDay);
+};
+
+FleetDispatcher.prototype.computeTimingPreview = function (nowUtcSec, durationSec, holdingSec, isDeployment, unionArrivalTs) {
+  let oneWay = !isNaN(durationSec) && isFinite(durationSec) && durationSec > 0 ? Math.round(durationSec) : 0;
+  let hold = !isNaN(holdingSec) && isFinite(holdingSec) && holdingSec > 0 ? Math.round(holdingSec) : 0;
+
+  if (oneWay <= 0) {
+    return {
+      valid: false,
+      nowUtcSec: nowUtcSec,
+      oneWaySec: 0,
+      holdingSec: hold,
+      isDeployment: Boolean(isDeployment),
+      acsDelayed: false,
+      arrivalTs: null,
+      returnTs: null,
+      totalTripSec: 0,
+      recallHalfSec: 0,
+      recallTriggerTs: null,
+      recallLandsTs: null
+    };
+  }
+
+  let rawArrivalTs = nowUtcSec + oneWay;
+  let acsDelayed = false;
+  let effectiveArrivalTs = rawArrivalTs;
+  if (unionArrivalTs !== null && unionArrivalTs !== undefined && !isNaN(unionArrivalTs) && unionArrivalTs > rawArrivalTs) {
+    effectiveArrivalTs = Math.round(unionArrivalTs);
+    acsDelayed = true;
+  }
+
+  let effectiveOutboundSec = Math.max(1, effectiveArrivalTs - nowUtcSec);
+  let isOneWay = Boolean(isDeployment);
+  let totalTripSec = isOneWay ? effectiveOutboundSec : (effectiveOutboundSec + hold + oneWay);
+  let returnTs = isOneWay ? null : (effectiveArrivalTs + hold + oneWay);
+
+  let recallHalfSec = effectiveOutboundSec >= 2 ? Math.floor(effectiveOutboundSec / 2) : 1;
+  let recallTriggerTs = nowUtcSec + recallHalfSec;
+  let recallLandsTs = recallTriggerTs + recallHalfSec;
+
+  return {
+    valid: true,
+    nowUtcSec: nowUtcSec,
+    oneWaySec: oneWay,
+    effectiveOutboundSec: effectiveOutboundSec,
+    holdingSec: hold,
+    isDeployment: isOneWay,
+    acsDelayed: acsDelayed,
+    arrivalTs: effectiveArrivalTs,
+    returnTs: returnTs,
+    totalTripSec: totalTripSec,
+    recallHalfSec: recallHalfSec,
+    recallTriggerTs: recallTriggerTs,
+    recallLandsTs: recallLandsTs
+  };
+};
+
+FleetDispatcher.prototype.refreshTimingPreview = function () {
+  let panel = $('#iaFleetTimingPreview');
+  if (!panel.length) {
+    return;
+  }
+
+  let loca = this.loca || {};
+  let nowUtcSec = Math.floor(Date.now() / 1000) + (this.iaServerOffsetSec || 0);
+  let duration = this.getDuration();
+  duration = !isNaN(duration) && isFinite(duration) ? duration : 0;
+
+  let holdingTime = 0;
+  let holdingHours = 0;
+  if (this.fleetHelper && this.mission === this.fleetHelper.MISSION_EXPEDITION) {
+    holdingHours = Math.max(0, parseInt(this.expeditionTime, 10) || 0);
+    holdingTime = holdingHours * 3600;
+  } else if (this.fleetHelper && this.mission === this.fleetHelper.MISSION_HOLD) {
+    holdingHours = Math.max(0, parseInt(this.holdingTime, 10) || 0);
+    holdingTime = holdingHours * 3600;
+  }
+
+  let isDeployment = Boolean(this.fleetHelper && this.mission === this.fleetHelper.MISSION_DEPLOY);
+  let unionArrivalTs = null;
+  if (this.fleetHelper && this.mission === this.fleetHelper.MISSION_UNIONATTACK && this.union) {
+    let union = this.getUnionData(this.union);
+    if (union !== null && union.time) {
+      unionArrivalTs = parseInt(union.time, 10) || null;
+    }
+  }
+
+  let speedPct = Math.round((parseFloat(this.speedPercent) || 10) * 10);
+  let speedTpl = loca.LOCA_FLEET_TIMING_SPEED_BADGE || ':pct% Speed';
+  $('#iaTimingSpeedBadge').text(speedTpl.replace(':pct', String(speedPct)));
+
+  let holdBadge = $('#iaTimingHoldBadge');
+  if (holdingHours > 0) {
+    let holdTpl = loca.LOCA_FLEET_TIMING_HOLD_BADGE || '+:hours h hold';
+    holdBadge.text(holdTpl.replace(':hours', String(holdingHours))).prop('hidden', false);
+  } else {
+    holdBadge.text('').prop('hidden', true);
+  }
+
+  let nowTpl = loca.LOCA_FLEET_TIMING_NOW_UTC || 'Now: :time';
+  $('#iaTimingNowUtc').text(nowTpl.replace(':time', this.iaFormatUtcTime(nowUtcSec)));
+
+  let hasShips = this.shipsToSend && this.shipsToSend.length > 0;
+  let preview = this.computeTimingPreview(nowUtcSec, hasShips ? duration : 0, holdingTime, isDeployment, unionArrivalTs);
+  let unavailText = loca.LOCA_FLEET_TIMING_UNAVAILABLE || 'Select target & ships';
+
+  let arrivalEl = $('#iaTimingArrivalUtc');
+  let arrivalDayEl = $('#iaTimingArrivalDay');
+  let arrivalSubEl = $('#iaTimingArrivalSub');
+  let returnCard = $('#iaTimingReturnCard');
+  let returnEl = $('#iaTimingReturnUtc');
+  let returnDayEl = $('#iaTimingReturnDay');
+  let returnSubEl = $('#iaTimingReturnSub');
+  let recallCard = $('#iaTimingRecallCard');
+  let recallEl = $('#iaTimingRecallTriggerUtc');
+  let recallDayEl = $('#iaTimingRecallDay');
+  let recallSubEl = $('#iaTimingRecallLandsSub');
+
+  if (!preview.valid) {
+    arrivalEl.text('--:--:-- UTC').removeAttr('datetime').removeAttr('title');
+    arrivalDayEl.text('').prop('hidden', true);
+    arrivalSubEl.text(unavailText);
+    returnCard.removeClass('is-deploy');
+    returnEl.text('--:--:-- UTC').removeAttr('datetime').removeAttr('title');
+    returnDayEl.text('').prop('hidden', true);
+    returnSubEl.text(unavailText);
+    recallCard.removeAttr('title');
+    recallEl.text('--:--:-- UTC').removeAttr('datetime').removeAttr('title');
+    recallDayEl.text('').prop('hidden', true);
+    recallSubEl.text(unavailText);
+    return;
+  }
+
+  let arrivalDayDiff = this.iaUtcDayOffset(nowUtcSec, preview.arrivalTs);
+  arrivalEl
+    .text(this.iaFormatUtcTime(preview.arrivalTs))
+    .attr('datetime', new Date(preview.arrivalTs * 1000).toISOString())
+    .attr('title', this.iaFormatUtcFull(preview.arrivalTs));
+  if (arrivalDayDiff > 0) {
+    arrivalDayEl.text('+' + arrivalDayDiff + 'd').prop('hidden', false);
+  } else {
+    arrivalDayEl.text('').prop('hidden', true);
+  }
+  let arrivalSubTpl = preview.acsDelayed
+    ? (loca.LOCA_FLEET_TIMING_ARRIVAL_ACS_SUB || 'ACS synced · One-way: :duration')
+    : (loca.LOCA_FLEET_TIMING_ARRIVAL_SUB || 'One-way: :duration');
+  arrivalSubEl.text(arrivalSubTpl.replace(':duration', formatTime(preview.effectiveOutboundSec)));
+
+  if (preview.isDeployment) {
+    returnCard.addClass('is-deploy');
+    returnEl
+      .text(loca.LOCA_FLEET_TIMING_DEPLOY_ONEWAY || 'One-way (stays)')
+      .removeAttr('datetime')
+      .attr('title', loca.LOCA_FLEET_TIMING_DEPLOY_SUB || 'Stays at target unless recalled');
+    returnDayEl.text('').prop('hidden', true);
+    returnSubEl.text(loca.LOCA_FLEET_TIMING_DEPLOY_SUB || 'Stays at target unless recalled');
+  } else {
+    returnCard.removeClass('is-deploy');
+    let returnDayDiff = this.iaUtcDayOffset(nowUtcSec, preview.returnTs);
+    returnEl
+      .text(this.iaFormatUtcTime(preview.returnTs))
+      .attr('datetime', new Date(preview.returnTs * 1000).toISOString())
+      .attr('title', this.iaFormatUtcFull(preview.returnTs));
+    if (returnDayDiff > 0) {
+      returnDayEl.text('+' + returnDayDiff + 'd').prop('hidden', false);
+    } else {
+      returnDayEl.text('').prop('hidden', true);
+    }
+    let returnSubText = holdingHours > 0
+      ? (loca.LOCA_FLEET_TIMING_RETURN_HOLD_SUB || 'Round-trip: :duration (+:hours h hold)')
+          .replace(':duration', formatTime(preview.totalTripSec))
+          .replace(':hours', String(holdingHours))
+      : (loca.LOCA_FLEET_TIMING_RETURN_SUB || 'Round-trip: :duration')
+          .replace(':duration', formatTime(preview.totalTripSec));
+    returnSubEl.text(returnSubText);
+  }
+
+  let recallDayDiff = this.iaUtcDayOffset(nowUtcSec, preview.recallTriggerTs);
+  let recallLandsDayDiff = this.iaUtcDayOffset(nowUtcSec, preview.recallLandsTs);
+  let recallTooltipTpl = loca.LOCA_FLEET_TIMING_RECALL_TOOLTIP || 'Recall halfway at :trigger → fleet lands back at origin at :lands';
+  let recallTooltip = recallTooltipTpl
+    .replace(':trigger', this.iaFormatUtcFull(preview.recallTriggerTs))
+    .replace(':lands', this.iaFormatUtcFull(preview.recallLandsTs));
+
+  recallCard.attr('title', recallTooltip);
+  recallEl
+    .text(this.iaFormatUtcTime(preview.recallTriggerTs))
+    .attr('datetime', new Date(preview.recallTriggerTs * 1000).toISOString())
+    .attr('title', recallTooltip);
+  if (recallDayDiff > 0) {
+    recallDayEl.text('+' + recallDayDiff + 'd').prop('hidden', false);
+  } else {
+    recallDayEl.text('').prop('hidden', true);
+  }
+
+  let recallLandsDisplay = this.iaFormatUtcTime(preview.recallLandsTs)
+    + (recallLandsDayDiff > 0 ? ' (+' + recallLandsDayDiff + 'd)' : '');
+  let recallLandsTpl = loca.LOCA_FLEET_TIMING_RECALL_LANDS_SUB || 'Lands home: :time';
+  recallSubEl.text(recallLandsTpl.replace(':time', recallLandsDisplay));
 };
 
 FleetDispatcher.prototype.refreshMaxSpeed = function () {
