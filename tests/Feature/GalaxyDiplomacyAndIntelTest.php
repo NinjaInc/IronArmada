@@ -11,6 +11,7 @@ use OGame\Models\Enums\PlanetType;
 use OGame\Models\EspionageReport;
 use OGame\Models\Message;
 use OGame\Models\Planet;
+use OGame\Models\Resources;
 use OGame\Models\User;
 use OGame\Services\AllianceDiplomacyService;
 use OGame\Services\AllianceService;
@@ -264,6 +265,173 @@ class GalaxyDiplomacyAndIntelTest extends IsolatedAccountTestCase
         $response->assertSee(__('t_ingame.galaxy.legend_diplomacy_war'));
         $response->assertSee(__('t_ingame.galaxy.legend_diplomacy_allied'));
         $response->assertSee(__('t_ingame.galaxy.legend_diplomacy_nap'));
+    }
+
+    public function testGalaxyPageRendersQuickSpySystemSweepBarWithConfiguredProbeCount(): void
+    {
+        $viewerPlayer = $this->planetService->getPlayer();
+        $this->assertNotNull($viewerPlayer);
+        $viewerPlayer->setEspionageProbesAmount(4);
+        $viewerPlayer->setResearchLevel('espionage_technology', 3);
+        $viewerPlayer->save();
+
+        $this->planetService->addUnit('espionage_probe', 12);
+
+        $freshViewer = User::findOrFail($this->currentUserId);
+        app()->forgetInstance(PlayerService::class);
+        app()->forgetInstance(PlayerServiceFactory::class);
+        $this->actingAs($freshViewer);
+
+        $response = $this->get(route('galaxy.index'));
+        $response->assertStatus(200);
+        $response->assertSee('id="iaGalaxySweepBar"', false);
+        $response->assertSee('id="iaGalaxySweepStartBtn"', false);
+        $response->assertSee('id="iaGalaxySweepStopBtn"', false);
+        $response->assertSee('id="iaGalaxySweepMeta"', false);
+        $response->assertSee('id="iaGalaxySweepProgress"', false);
+        $response->assertSee('id="iaGalaxySweepStatus"', false);
+        $response->assertSee('data-sweep-mode="both"', false);
+        $response->assertSee('data-sweep-mode="inactive"', false);
+        $response->assertSee('data-sweep-mode="unscouted"', false);
+        $response->assertSee('var spionageAmount = 4;', false);
+        $response->assertSee(__('t_ingame.galaxy.sweep_mode_both'));
+        $response->assertSee(__('t_ingame.galaxy.sweep_mode_inactive'));
+        $response->assertSee(__('t_ingame.galaxy.sweep_mode_unscouted'));
+    }
+
+    public function testGalaxyAjaxBuildsEligibleSystemSweepTargetsSkippingFriendlyProtectedAndScoutedActive(): void
+    {
+        $allianceService = resolve(AllianceService::class);
+        $diplomacyService = resolve(AllianceDiplomacyService::class);
+
+        $viewer = User::findOrFail($this->currentUserId);
+        $viewerAlliance = $allianceService->createAlliance($viewer->id, 'SWP', 'Sweep Command');
+
+        $viewerPlayer = $this->planetService->getPlayer();
+        $this->assertNotNull($viewerPlayer);
+        $viewerPlayer->setEspionageProbesAmount(4);
+        $viewerPlayer->setResearchLevel('espionage_technology', 4);
+        $viewerPlayer->save();
+
+        $this->planetService->addUnit('espionage_probe', 12);
+        $this->planetService->addResources(new Resources(0, 0, 50000, 0));
+
+        $testGalaxy = 1;
+        $testSystem = 251;
+        Planet::where('galaxy', $testGalaxy)->where('system', $testSystem)->delete();
+
+        // Pos 2: Inactive + Unscouted -> ELIGIBLE (isInactive=true, isUnscouted=true)
+        $inactiveUnscouted = $this->createForeignPlanet();
+        $inactiveUnscoutedUser = $this->planetUser($inactiveUnscouted);
+        $inactiveUnscoutedUser->time = (string)Date::now()->subDays(10)->timestamp;
+        $inactiveUnscoutedUser->save();
+        $this->movePlanetTo($inactiveUnscouted->getPlanetId(), $testGalaxy, $testSystem, 2);
+
+        // Pos 3: Inactive + Already Scouted -> ELIGIBLE (isInactive=true, isUnscouted=false)
+        $inactiveScouted = $this->createForeignPlanet();
+        $inactiveScoutedUser = $this->planetUser($inactiveScouted);
+        $inactiveScoutedUser->time = (string)Date::now()->subDays(12)->timestamp;
+        $inactiveScoutedUser->save();
+        $this->movePlanetTo($inactiveScouted->getPlanetId(), $testGalaxy, $testSystem, 3);
+        $this->createSpyReportForViewer($viewer->id, $inactiveScoutedUser->id, $testGalaxy, $testSystem, 3, PlanetType::Planet->value);
+
+        // Pos 4: Active + Unscouted War Enemy -> ELIGIBLE (isInactive=false, isUnscouted=true)
+        $warEnemy = $this->createForeignPlanet();
+        $warEnemyUser = $this->planetUser($warEnemy);
+        $warEnemyUser->time = (string)Date::now()->timestamp;
+        $warEnemyUser->save();
+        $warEnemyAlliance = $allianceService->createAlliance($warEnemyUser->id, 'FOE', 'Crimson Raiders');
+        $diplomacyService->declareWar($viewerAlliance->id, $viewer->id, $warEnemyAlliance->id, 'System sweep war');
+        $this->movePlanetTo($warEnemy->getPlanetId(), $testGalaxy, $testSystem, 4);
+
+        // Pos 5: Active + Already Scouted -> EXCLUDED
+        $activeScouted = $this->createForeignPlanet();
+        $activeScoutedUser = $this->planetUser($activeScouted);
+        $activeScoutedUser->time = (string)Date::now()->timestamp;
+        $activeScoutedUser->save();
+        $this->movePlanetTo($activeScouted->getPlanetId(), $testGalaxy, $testSystem, 5);
+        $this->createSpyReportForViewer($viewer->id, $activeScoutedUser->id, $testGalaxy, $testSystem, 5, PlanetType::Planet->value);
+
+        // Pos 6: Vacation Mode (unscouted) -> EXCLUDED
+        $vacationPlanet = $this->createForeignPlanet();
+        $vacationUser = $this->planetUser($vacationPlanet);
+        $vacationUser->vacation_mode = true;
+        $vacationUser->save();
+        $this->movePlanetTo($vacationPlanet->getPlanetId(), $testGalaxy, $testSystem, 6);
+
+        // Pos 7: Own Alliance Teammate (unscouted) -> EXCLUDED
+        $teammatePlanet = $this->createForeignPlanet();
+        $teammateUser = $this->planetUser($teammatePlanet);
+        $teammateUser->alliance_id = $viewerAlliance->id;
+        $teammateUser->save();
+        AllianceMember::create([
+            'alliance_id' => $viewerAlliance->id,
+            'user_id' => $teammateUser->id,
+            'joined_at' => Date::now(),
+        ]);
+        $this->movePlanetTo($teammatePlanet->getPlanetId(), $testGalaxy, $testSystem, 7);
+
+        // Pos 8: Military Alliance (ALLIED) partner (unscouted) -> EXCLUDED
+        $alliedPlanet = $this->createForeignPlanet();
+        $alliedUser = $this->planetUser($alliedPlanet);
+        $alliedAlliance = $allianceService->createAlliance($alliedUser->id, 'ALD', 'Allied Fleet');
+        $allyRel = $diplomacyService->proposePact($viewerAlliance->id, $viewer->id, $alliedAlliance->id, AllianceRelation::TYPE_ALLIED);
+        $diplomacyService->acceptPact($alliedAlliance->id, $alliedUser->id, $allyRel->id);
+        $this->movePlanetTo($alliedPlanet->getPlanetId(), $testGalaxy, $testSystem, 8);
+
+        // Pos 9: NAP partner (unscouted) -> EXCLUDED
+        $napPlanet = $this->createForeignPlanet();
+        $napUser = $this->planetUser($napPlanet);
+        $napAlliance = $allianceService->createAlliance($napUser->id, 'NPT', 'Trade Pact');
+        $napRel = $diplomacyService->proposePact($viewerAlliance->id, $viewer->id, $napAlliance->id, AllianceRelation::TYPE_NAP);
+        $diplomacyService->acceptPact($napAlliance->id, $napUser->id, $napRel->id);
+        $this->movePlanetTo($napPlanet->getPlanetId(), $testGalaxy, $testSystem, 9);
+
+        // Clear cached PlayerService/Factory singletons so the request sees fresh alliance & probe preferences
+        $freshViewer = User::findOrFail($viewer->id);
+        app()->forgetInstance(PlayerService::class);
+        app()->forgetInstance(PlayerServiceFactory::class);
+        $this->actingAs($freshViewer);
+
+        $response = $this->postJson(route('galaxy.ajax'), [
+            'galaxy' => $testGalaxy,
+            'system' => $testSystem,
+        ]);
+        $response->assertStatus(200);
+        $response->assertJsonPath('system.settingsProbeCount', 4);
+        $response->assertJsonPath('system.sweepSummary.total', 3);
+        $response->assertJsonPath('system.sweepSummary.inactiveCount', 2);
+        $response->assertJsonPath('system.sweepSummary.unscoutedCount', 2);
+        $response->assertJsonPath('system.sweepSummary.probesPerMission', 4);
+        $response->assertJsonPath('system.sweepSummary.canEspionage', true);
+
+        $targets = $response->json('system.sweepTargets');
+        $this->assertCount(3, $targets);
+        $this->assertSame([2, 3, 4], array_column($targets, 'position'));
+
+        $this->assertTrue($targets[0]['isInactive']);
+        $this->assertTrue($targets[0]['isUnscouted']);
+        $this->assertSame($testGalaxy . ':' . $testSystem . ':2', $targets[0]['coords']);
+
+        $this->assertTrue($targets[1]['isInactive']);
+        $this->assertFalse($targets[1]['isUnscouted']);
+
+        $this->assertFalse($targets[2]['isInactive']);
+        $this->assertTrue($targets[2]['isUnscouted']);
+
+        // Sequential mini-fleet probe dispatch against the first sweep target sends exact configured 4 probes
+        $dispatch = $this->postJson(route('fleet.dispatch.sendminifleet'), [
+            'mission' => 6,
+            'galaxy' => $targets[0]['galaxy'],
+            'system' => $targets[0]['system'],
+            'position' => $targets[0]['position'],
+            'type' => $targets[0]['type'],
+            'shipCount' => 4,
+            'speed' => 10,
+        ]);
+        $dispatch->assertStatus(200);
+        $dispatch->assertJsonPath('response.success', true);
+        $dispatch->assertJsonPath('response.shipsSent', 4);
     }
 
     private function planetUser(PlanetService $planet): User

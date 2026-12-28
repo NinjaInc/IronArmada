@@ -35,7 +35,7 @@
             var system = {{ $current_system }};
             var maxGalaxies = {{ $max_galaxies }};
             var maxSystems = 499;
-            var spionageAmount = 3;
+            var spionageAmount = {{ (int)($default_probe_count ?? 1) }};
             var contentLink = "{{ route('galaxy.ajax') }}";
             var galaxyContentLink = "{{ route('galaxy.ajax') }}";
             var preserveSystemOnPlanetChange = false;
@@ -276,6 +276,57 @@
                         </div>
                     </div>
                 </form>
+            </div>
+            <div id="iaGalaxySweepBar" role="region" aria-label="{{ __('t_ingame.galaxy.sweep_bar_label') }}">
+                <div class="ia-galaxy-sweep-top">
+                    <div class="ia-galaxy-sweep-controls">
+                        <button type="button"
+                                id="iaGalaxySweepStartBtn"
+                                class="ia-galaxy-sweep-btn"
+                                title="{{ __('t_ingame.galaxy.sweep_btn_title') }}"
+                                disabled>
+                            {{ __('t_ingame.galaxy.sweep_btn_label', ['count' => 0]) }}
+                        </button>
+                        <button type="button"
+                                id="iaGalaxySweepStopBtn"
+                                class="ia-galaxy-sweep-stop"
+                                hidden>
+                            {{ __('t_ingame.galaxy.sweep_stop_btn') }}
+                        </button>
+                        <div class="ia-galaxy-sweep-modes" role="group" aria-label="{{ __('t_ingame.galaxy.sweep_bar_label') }}">
+                            <button type="button"
+                                    class="ia-galaxy-sweep-mode js-galaxy-sweep-mode is-active"
+                                    data-sweep-mode="both"
+                                    aria-pressed="true">
+                                {{ __('t_ingame.galaxy.sweep_mode_both') }}
+                            </button>
+                            <button type="button"
+                                    class="ia-galaxy-sweep-mode js-galaxy-sweep-mode"
+                                    data-sweep-mode="inactive"
+                                    aria-pressed="false">
+                                {{ __('t_ingame.galaxy.sweep_mode_inactive') }}
+                            </button>
+                            <button type="button"
+                                    class="ia-galaxy-sweep-mode js-galaxy-sweep-mode"
+                                    data-sweep-mode="unscouted"
+                                    aria-pressed="false">
+                                {{ __('t_ingame.galaxy.sweep_mode_unscouted') }}
+                            </button>
+                        </div>
+                    </div>
+                    <span id="iaGalaxySweepMeta" class="ia-galaxy-sweep-meta">
+                        {{ __('t_ingame.galaxy.sweep_meta_ready', [
+                            'eligible' => 0,
+                            'slots' => max(0, (int)($max_slots ?? 0) - (int)($used_slots ?? 0)),
+                            'probes' => (int)($default_probe_count ?? 1),
+                            'available' => (int)($espionage_probe_count ?? 0),
+                        ]) }}
+                    </span>
+                </div>
+                <div id="iaGalaxySweepProgressWrap" class="ia-galaxy-sweep-progress-wrap" hidden>
+                    <progress id="iaGalaxySweepProgress" class="ia-galaxy-sweep-progress" value="0" max="1"></progress>
+                    <span id="iaGalaxySweepStatus" class="ia-galaxy-sweep-status" role="status" aria-live="polite"></span>
+                </div>
             </div>
 
             <div id="galaxyLoading" style="display: none;">
@@ -949,6 +1000,390 @@
                 }
                 return false;
             });
+
+            // Galaxy Quick-Spy Batch System Sweep (sequential AJAX queue matching /intel Stale Sweep)
+            (function ($) {
+                var startBtn = document.getElementById('iaGalaxySweepStartBtn');
+                var stopBtn = document.getElementById('iaGalaxySweepStopBtn');
+                var metaEl = document.getElementById('iaGalaxySweepMeta');
+                var progressWrapEl = document.getElementById('iaGalaxySweepProgressWrap');
+                var progressEl = document.getElementById('iaGalaxySweepProgress');
+                var statusEl = document.getElementById('iaGalaxySweepStatus');
+                if (!startBtn) {
+                    return;
+                }
+
+                var spyUrl = @json(route('fleet.dispatch.sendminifleet'));
+                var csrfToken = @json(csrf_token());
+                var usedSlots = {{ (int)($used_slots ?? 0) }};
+                var maxSlots = {{ (int)($max_slots ?? 0) }};
+                var probesAvailable = {{ (int)($espionage_probe_count ?? 0) }};
+                var probesPerMission = {{ (int)($default_probe_count ?? 1) }};
+                var canEspionage = {{ ((int)($espionage_tech_level ?? 0)) > 0 ? 'true' : 'false' }};
+                var currentMode = 'both';
+                var currentTargets = [];
+                var dispatchedKeys = {};
+                var sweepRunning = false;
+                var sweepStopRequested = false;
+                var sweepSleepCancel = null;
+
+                var labels = {
+                    btnBoth: @json(__('t_ingame.galaxy.sweep_btn_label')),
+                    btnInactive: @json(__('t_ingame.galaxy.sweep_btn_inactive')),
+                    btnUnscouted: @json(__('t_ingame.galaxy.sweep_btn_unscouted')),
+                    btnRunning: @json(__('t_ingame.galaxy.sweep_btn_running')),
+                    stopBtn: @json(__('t_ingame.galaxy.sweep_stop_btn')),
+                    stoppingBtn: @json(__('t_ingame.galaxy.sweep_stopping_btn')),
+                    metaReady: @json(__('t_ingame.galaxy.sweep_meta_ready')),
+                    noTech: @json(__('t_ingame.galaxy.sweep_no_tech')),
+                    noTargets: @json(__('t_ingame.galaxy.sweep_no_targets')),
+                    noSlots: @json(__('t_ingame.galaxy.sweep_no_slots')),
+                    noProbes: @json(__('t_ingame.galaxy.sweep_no_probes')),
+                    progressSending: @json(__('t_ingame.galaxy.sweep_progress_sending')),
+                    done: @json(__('t_ingame.galaxy.sweep_done')),
+                    stopped: @json(__('t_ingame.galaxy.sweep_stopped')),
+                    haltedReason: @json(__('t_ingame.galaxy.sweep_halted_reason')),
+                    networkError: @json(__('t_ingame.galaxy.sweep_network_error'))
+                };
+
+                function interpolate(template, vars) {
+                    return String(template || '').replace(/:([a-zA-Z0-9_]+)/g, function (_, key) {
+                        return Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : '';
+                    });
+                }
+
+                function targetKey(t) {
+                    return String(t.galaxy) + ':' + String(t.system) + ':' + String(t.position) + ':' + String(t.type || 1);
+                }
+
+                function getFilteredCandidates() {
+                    var list = [];
+                    for (var i = 0; i < currentTargets.length; i++) {
+                        var t = currentTargets[i];
+                        if (dispatchedKeys[targetKey(t)]) {
+                            continue;
+                        }
+                        if (currentMode === 'inactive' && !t.isInactive) {
+                            continue;
+                        }
+                        if (currentMode === 'unscouted' && !t.isUnscouted) {
+                            continue;
+                        }
+                        list.push(t);
+                    }
+                    return list;
+                }
+
+                function setSweepStatus(message, tone, showBar) {
+                    if (!progressWrapEl || !statusEl) {
+                        return;
+                    }
+                    if (!message && !showBar) {
+                        progressWrapEl.hidden = true;
+                        statusEl.textContent = '';
+                        statusEl.className = 'ia-galaxy-sweep-status';
+                        return;
+                    }
+                    progressWrapEl.hidden = false;
+                    statusEl.textContent = message || '';
+                    statusEl.className = 'ia-galaxy-sweep-status' + (tone ? (' is-' + tone) : '');
+                }
+
+                function setModeButtonsDisabled(disabled) {
+                    $('.js-galaxy-sweep-mode').prop('disabled', Boolean(disabled));
+                }
+
+                function refreshSweepUi() {
+                    var candidates = getFilteredCandidates();
+                    var freeSlots = Math.max(0, maxSlots - usedSlots);
+                    var probeRuns = probesPerMission > 0 ? Math.floor(probesAvailable / probesPerMission) : 0;
+                    var planned = canEspionage ? Math.min(candidates.length, freeSlots, probeRuns) : 0;
+
+                    if (metaEl) {
+                        metaEl.textContent = interpolate(labels.metaReady, {
+                            eligible: candidates.length,
+                            slots: freeSlots,
+                            probes: probesPerMission,
+                            available: probesAvailable
+                        });
+                    }
+
+                    if (!sweepRunning) {
+                        var btnTpl = currentMode === 'inactive'
+                            ? labels.btnInactive
+                            : (currentMode === 'unscouted' ? labels.btnUnscouted : labels.btnBoth);
+                        startBtn.textContent = interpolate(btnTpl, { count: planned });
+                        startBtn.disabled = planned <= 0;
+                    }
+                }
+
+                function sleepAbortable(ms) {
+                    return new Promise(function (resolve) {
+                        var timer = window.setTimeout(function () {
+                            sweepSleepCancel = null;
+                            resolve();
+                        }, ms);
+                        sweepSleepCancel = function () {
+                            window.clearTimeout(timer);
+                            sweepSleepCancel = null;
+                            resolve();
+                        };
+                    });
+                }
+
+                function dispatchSingleTarget(t) {
+                    return new Promise(function (resolve) {
+                        $.ajax({
+                            url: spyUrl,
+                            method: 'POST',
+                            dataType: 'json',
+                            data: {
+                                _token: csrfToken,
+                                mission: 6,
+                                galaxy: t.galaxy,
+                                system: t.system,
+                                position: t.position,
+                                type: t.type || 1,
+                                shipCount: probesPerMission,
+                                speed: 10
+                            }
+                        }).done(function (data) {
+                            if (data && data.newAjaxToken) {
+                                csrfToken = data.newAjaxToken;
+                                if (typeof token !== 'undefined') {
+                                    token = data.newAjaxToken;
+                                }
+                            }
+                            var resp = data && data.response ? data.response : null;
+                            if (resp && resp.success) {
+                                var sentCount = parseInt(resp.shipsSent, 10);
+                                if (isNaN(sentCount) || sentCount <= 0) {
+                                    sentCount = probesPerMission;
+                                }
+                                usedSlots = Math.min(maxSlots, usedSlots + 1);
+                                probesAvailable = Math.max(0, probesAvailable - sentCount);
+                                $('#slotUsed').text(usedSlots);
+                                $('#probeValue').text(probesAvailable);
+                                dispatchedKeys[targetKey(t)] = true;
+                                $('#galaxyRow' + t.position).addClass('ia-galaxy-sweep-sent');
+                                $('#ownFleetStatus_' + t.position + '_' + (t.type || 1))
+                                    .removeClass('fleetNeutral')
+                                    .addClass('fleetHostile');
+                                resolve({ ok: true, message: resp.message || '' });
+                            } else {
+                                var errMsg = resp && resp.message ? resp.message : labels.networkError;
+                                resolve({ ok: false, fatal: false, message: errMsg });
+                            }
+                        }).fail(function (xhr) {
+                            var resp = xhr && xhr.responseJSON ? xhr.responseJSON : null;
+                            if (resp && resp.newAjaxToken) {
+                                csrfToken = resp.newAjaxToken;
+                            }
+                            var errMsg = (resp && resp.response && resp.response.message)
+                                ? resp.response.message
+                                : ((resp && resp.message) ? resp.message : labels.networkError);
+                            resolve({ ok: false, fatal: xhr && xhr.status === 419, message: errMsg });
+                        });
+                    });
+                }
+
+                async function runSystemSweep() {
+                    if (sweepRunning) {
+                        return;
+                    }
+
+                    var candidates = getFilteredCandidates();
+                    var freeSlots = Math.max(0, maxSlots - usedSlots);
+                    var probeRuns = probesPerMission > 0 ? Math.floor(probesAvailable / probesPerMission) : 0;
+                    var plannedTotal = canEspionage ? Math.min(candidates.length, freeSlots, probeRuns) : 0;
+
+                    if (plannedTotal <= 0) {
+                        if (!canEspionage) {
+                            setSweepStatus(labels.noTech, 'err', true);
+                        } else if (candidates.length === 0) {
+                            setSweepStatus(labels.noTargets, 'warn', true);
+                        } else if (freeSlots <= 0) {
+                            setSweepStatus(labels.noSlots, 'warn', true);
+                        } else {
+                            setSweepStatus(interpolate(labels.noProbes, { needed: probesPerMission }), 'warn', true);
+                        }
+                        refreshSweepUi();
+                        return;
+                    }
+
+                    sweepRunning = true;
+                    sweepStopRequested = false;
+                    setModeButtonsDisabled(true);
+                    startBtn.disabled = true;
+                    startBtn.textContent = labels.btnRunning;
+                    if (stopBtn) {
+                        stopBtn.hidden = false;
+                        stopBtn.disabled = false;
+                        stopBtn.textContent = labels.stopBtn;
+                    }
+                    if (progressEl) {
+                        progressEl.max = plannedTotal;
+                        progressEl.value = 0;
+                    }
+
+                    var sent = 0;
+                    var skipped = 0;
+                    var haltReason = '';
+
+                    try {
+                        for (var i = 0; i < candidates.length; i++) {
+                            if (sweepStopRequested) {
+                                break;
+                            }
+                            if (maxSlots - usedSlots <= 0) {
+                                haltReason = labels.noSlots;
+                                break;
+                            }
+                            if (probesAvailable < probesPerMission) {
+                                haltReason = interpolate(labels.noProbes, { needed: probesPerMission });
+                                break;
+                            }
+
+                            var target = candidates[i];
+                            var stepIndex = Math.min(plannedTotal, sent + 1);
+                            setSweepStatus(
+                                interpolate(labels.progressSending, {
+                                    coords: target.coords,
+                                    current: stepIndex,
+                                    total: plannedTotal,
+                                    sent: sent,
+                                    skipped: skipped
+                                }),
+                                '',
+                                true
+                            );
+
+                            var result = await dispatchSingleTarget(target);
+                            if (result.ok) {
+                                sent += 1;
+                                if (progressEl) {
+                                    progressEl.value = Math.min(plannedTotal, sent);
+                                }
+                            } else {
+                                skipped += 1;
+                                if (result.fatal) {
+                                    haltReason = result.message || labels.networkError;
+                                    break;
+                                }
+                            }
+
+                            refreshSweepUi();
+
+                            if (sent >= plannedTotal || maxSlots - usedSlots <= 0 || probesAvailable < probesPerMission) {
+                                break;
+                            }
+
+                            if (!sweepStopRequested && i + 1 < candidates.length) {
+                                await sleepAbortable(250);
+                            }
+                        }
+                    } finally {
+                        sweepRunning = false;
+                        setModeButtonsDisabled(false);
+                        if (stopBtn) {
+                            stopBtn.hidden = true;
+                            stopBtn.disabled = false;
+                            stopBtn.textContent = labels.stopBtn;
+                        }
+
+                        if (sweepStopRequested) {
+                            setSweepStatus(interpolate(labels.stopped, { sent: sent, skipped: skipped }), 'warn', true);
+                        } else if (haltReason) {
+                            setSweepStatus(interpolate(labels.haltedReason, {
+                                reason: haltReason,
+                                sent: sent,
+                                skipped: skipped
+                            }), 'warn', true);
+                        } else {
+                            setSweepStatus(interpolate(labels.done, { sent: sent, skipped: skipped }), sent > 0 ? 'ok' : 'warn', true);
+                            if (progressEl) {
+                                progressEl.value = progressEl.max;
+                            }
+                        }
+
+                        if (sent > 0 && typeof getAjaxEventbox === 'function') {
+                            getAjaxEventbox();
+                        }
+                        refreshSweepUi();
+                    }
+                }
+
+                startBtn.addEventListener('click', function () {
+                    runSystemSweep();
+                });
+
+                if (stopBtn) {
+                    stopBtn.addEventListener('click', function () {
+                        if (!sweepRunning) {
+                            return;
+                        }
+                        sweepStopRequested = true;
+                        stopBtn.disabled = true;
+                        stopBtn.textContent = labels.stoppingBtn;
+                        if (typeof sweepSleepCancel === 'function') {
+                            sweepSleepCancel();
+                        }
+                    });
+                }
+
+                $(document).on('click', '.js-galaxy-sweep-mode', function (e) {
+                    e.preventDefault();
+                    if (sweepRunning) {
+                        return;
+                    }
+                    var nextMode = String($(this).attr('data-sweep-mode') || 'both');
+                    currentMode = nextMode;
+                    $('.js-galaxy-sweep-mode').each(function () {
+                        var active = String($(this).attr('data-sweep-mode') || '') === currentMode;
+                        $(this).toggleClass('is-active', active).attr('aria-pressed', active ? 'true' : 'false');
+                    });
+                    refreshSweepUi();
+                });
+
+                window.iaGalaxySweepOnSystemLoaded = function (json) {
+                    if (sweepRunning) {
+                        sweepStopRequested = true;
+                        if (typeof sweepSleepCancel === 'function') {
+                            sweepSleepCancel();
+                        }
+                    }
+                    $('.galaxyRow.ia-galaxy-sweep-sent').removeClass('ia-galaxy-sweep-sent');
+                    dispatchedKeys = {};
+
+                    if (json && json.newAjaxToken) {
+                        csrfToken = json.newAjaxToken;
+                    }
+                    var sys = json && json.system ? json.system : null;
+                    if (sys) {
+                        currentTargets = Array.isArray(sys.sweepTargets) ? sys.sweepTargets : [];
+                        usedSlots = parseInt(sys.usedFleetSlots, 10) || 0;
+                        maxSlots = parseInt(sys.maximumFleetSlots, 10) || 0;
+                        probesAvailable = parseInt(sys.availableProbes, 10) || 0;
+                        var cfgProbes = parseInt(sys.settingsProbeCount, 10);
+                        if (!isNaN(cfgProbes) && cfgProbes > 0) {
+                            probesPerMission = cfgProbes;
+                            spionageAmount = cfgProbes;
+                        }
+                        if (sys.sweepSummary && typeof sys.sweepSummary.canEspionage === 'boolean') {
+                            canEspionage = sys.sweepSummary.canEspionage;
+                        }
+                    } else {
+                        currentTargets = [];
+                    }
+
+                    if (!sweepRunning) {
+                        setSweepStatus('', '', false);
+                    }
+                    refreshSweepUi();
+                };
+
+                refreshSweepUi();
+            })(jQuery);
         </script>
     </div>
     @endif

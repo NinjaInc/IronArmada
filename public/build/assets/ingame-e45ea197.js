@@ -67740,6 +67740,10 @@ function renderContentGalaxy(json) {
   if (typeof IPI !== 'undefined') {
     IPI.refreshHighlights();
   }
+
+  if (typeof window.iaGalaxySweepOnSystemLoaded === 'function') {
+    window.iaGalaxySweepOnSystemLoaded(json);
+  }
 }
 
 function renderPlanet(galaxyContentObject, planet, systemData) {

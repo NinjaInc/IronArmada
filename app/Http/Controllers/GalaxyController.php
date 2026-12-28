@@ -106,6 +106,8 @@ class GalaxyController extends OGameController
             'current_galaxy' => $galaxy,
             'current_system' => $system,
             'espionage_probe_count' => $planet->getObjectAmount('espionage_probe'),
+            'default_probe_count' => max(1, $player->getEspionageProbesAmount()),
+            'espionage_tech_level' => $player->getResearchLevel('espionage_technology'),
             'recycler_count' => $planet->getObjectAmount('recycler'),
             'interplanetary_missiles_count' => $planet->getObjectAmount('interplanetary_missile'),
             'used_slots' => $player->getFleetSlotsInUse(),
@@ -934,6 +936,19 @@ class GalaxyController extends OGameController
 
         $usedFleetSlots = $player->getFleetSlotsInUse();
         $maximumFleetSlots = $player->getFleetSlotsMax();
+        $defaultProbeCount = max(1, $player->getEspionageProbesAmount());
+        $espionageTechLevel = $player->getResearchLevel('espionage_technology');
+        $sweepTargets = $this->buildSystemSweepTargets($galaxyContent, $player->getId());
+        $sweepInactiveCount = 0;
+        $sweepUnscoutedCount = 0;
+        foreach ($sweepTargets as $sweepTarget) {
+            if ($sweepTarget['isInactive']) {
+                $sweepInactiveCount++;
+            }
+            if ($sweepTarget['isUnscouted']) {
+                $sweepUnscoutedCount++;
+            }
+        }
 
         return response()->json([
             'components' => [],
@@ -956,6 +971,7 @@ class GalaxyController extends OGameController
                 'canSystemPhalanx' => $can_system_phalanx,
                 'currentPlanetId' => $planet->getPlanetId(),
                 'deuteriumInDebris' => true,
+                'espionageTechLevel' => $espionageTechLevel,
                 'galaxy' => $galaxy,
                 'system' => $system,
                 'galaxyContent' => $galaxyContent,
@@ -964,14 +980,119 @@ class GalaxyController extends OGameController
                 'isOutlaw' => false,
                 'maximumFleetSlots' => $maximumFleetSlots,
                 'playerId' => $player->getId(),
-                'settingsProbeCount' => 3,
+                'settingsProbeCount' => $defaultProbeCount,
                 'showOutlawWarning' => true,
                 'slotsColonized' => $slotsColonized,
+                'sweepSummary' => [
+                    'total' => count($sweepTargets),
+                    'inactiveCount' => $sweepInactiveCount,
+                    'unscoutedCount' => $sweepUnscoutedCount,
+                    'probesPerMission' => $defaultProbeCount,
+                    'canEspionage' => $espionageTechLevel > 0,
+                ],
+                'sweepTargets' => $sweepTargets,
                 'switchGalaxyDeuteriumCosts' => 10,
                 'toGalaxyLink' => route('galaxy.index', ['galaxy' => $galaxy, 'system' => $system]),
                 'usedFleetSlots' => $usedFleetSlots,
             ],
         ]);
+    }
+
+    /**
+     * Build the ordered list of eligible inactive or unscouted planet targets for the
+     * Galaxy Quick-Spy System Sweep in the currently viewed system.
+     *
+     * Skips own planets, destroyed planets, admins, vacation mode, noob/strong protected players,
+     * alliance teammates, buddies, and Allied/NAP diplomatic partners.
+     *
+     * @param array<int, array<string, mixed>> $galaxyContent
+     * @param int $viewerUserId
+     * @return array<int, array{
+     *     galaxy: int,
+     *     system: int,
+     *     position: int,
+     *     type: int,
+     *     coords: string,
+     *     planetName: string,
+     *     playerName: string,
+     *     isInactive: bool,
+     *     isUnscouted: bool
+     * }>
+     */
+    private function buildSystemSweepTargets(array $galaxyContent, int $viewerUserId): array
+    {
+        $targets = [];
+
+        foreach ($galaxyContent as $row) {
+            $position = (int)($row['position'] ?? 0);
+            if ($position < 1 || $position > 15) {
+                continue;
+            }
+
+            $planets = $row['planets'] ?? [];
+            if (!is_array($planets) || $planets === []) {
+                continue;
+            }
+
+            $planetObj = null;
+            foreach ($planets as $spaceObj) {
+                if (is_array($spaceObj) && (int)($spaceObj['planetType'] ?? 0) === PlanetType::Planet->value) {
+                    $planetObj = $spaceObj;
+                    break;
+                }
+            }
+
+            if ($planetObj === null || !empty($planetObj['isDestroyed'])) {
+                continue;
+            }
+
+            $rowPlayer = is_array($row['player'] ?? null) ? $row['player'] : [];
+            $targetPlayerId = (int)($rowPlayer['playerId'] ?? 0);
+            if ($targetPlayerId <= 0 || $targetPlayerId === $viewerUserId || $targetPlayerId === 99999) {
+                continue;
+            }
+
+            if (
+                !empty($rowPlayer['isAdmin'])
+                || !empty($rowPlayer['isOnVacation'])
+                || !empty($rowPlayer['isNewbie'])
+                || !empty($rowPlayer['isStrong'])
+                || !empty($rowPlayer['isAllianceMember'])
+                || !empty($rowPlayer['isBuddy'])
+            ) {
+                continue;
+            }
+
+            $diplomacyStatus = $rowPlayer['diplomacyStatus'] ?? null;
+            if (in_array($diplomacyStatus, [AllianceRelation::TYPE_ALLIED, AllianceRelation::TYPE_NAP], true)) {
+                continue;
+            }
+
+            $isInactive = !empty($rowPlayer['isInactive']) || !empty($rowPlayer['isLongInactive']);
+            $intel = is_array($planetObj['intel'] ?? null) ? $planetObj['intel'] : [];
+            $isUnscouted = empty($intel['hasSpyReport']);
+
+            if (!$isInactive && !$isUnscouted) {
+                continue;
+            }
+
+            $rowGalaxy = (int)($row['galaxy'] ?? 0);
+            $rowSystem = (int)($row['system'] ?? 0);
+
+            $targets[] = [
+                'galaxy' => $rowGalaxy,
+                'system' => $rowSystem,
+                'position' => $position,
+                'type' => PlanetType::Planet->value,
+                'coords' => $rowGalaxy . ':' . $rowSystem . ':' . $position,
+                'planetName' => (string)($planetObj['planetName'] ?? ''),
+                'playerName' => (string)($rowPlayer['playerName'] ?? ''),
+                'isInactive' => $isInactive,
+                'isUnscouted' => $isUnscouted,
+            ];
+        }
+
+        return $targets;
     }
 
     /**
