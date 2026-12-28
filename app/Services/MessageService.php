@@ -364,6 +364,47 @@ class MessageService
     }
 
     /**
+     * Deletes multiple messages owned by the current player in a single query.
+     *
+     * @param array<int, mixed> $messageIds
+     * @return array<int, int> The message IDs that were owned and deleted.
+     */
+    public function deleteMessages(array $messageIds): array
+    {
+        $cleanIds = [];
+        foreach ($messageIds as $rawId) {
+            $id = (int)$rawId;
+            if ($id > 0) {
+                $cleanIds[$id] = $id;
+            }
+            if (count($cleanIds) >= 100) {
+                break;
+            }
+        }
+
+        if ($cleanIds === []) {
+            return [];
+        }
+
+        /** @var array<int, int|string> $ownedRaw */
+        $ownedRaw = Message::where('user_id', $this->player->getId())
+            ->whereIn('id', array_values($cleanIds))
+            ->pluck('id')
+            ->all();
+
+        $ownedIds = array_values(array_map(static fn ($id): int => (int)$id, $ownedRaw));
+        if ($ownedIds === []) {
+            return [];
+        }
+
+        Message::where('user_id', $this->player->getId())
+            ->whereIn('id', $ownedIds)
+            ->delete();
+
+        return $ownedIds;
+    }
+
+    /**
      * Get an individual message with pagination context for navigation in full screen overlay.
      *
      * @param int $messageId

@@ -196,6 +196,8 @@ Route::middleware(['auth', 'banned', 'globalgame', 'locale', 'firstlogin'])->gro
     Route::post('/messages', [MessagesController::class, 'post'])->name('messages.post');
     // For handling tab change AJAX requests
     Route::get('/ajax/messages', [MessagesController::class, 'ajaxGetTabContents'])->name('messages.ajax.gettabcontents');
+    // For bulk deleting filtered messages
+    Route::post('/ajax/messages/bulk-delete', [MessagesController::class, 'bulkDelete'])->name('messages.ajax.bulk_delete');
     // For handling individual message AJAX requests by ID
     Route::get('/ajax/messages/{messageId}', [MessagesController::class, 'ajaxGetMessage'])->name('messages.ajax.getmessage');
 
@@ -293,6 +295,7 @@ Route::middleware(['auth', 'banned', 'globalgame', 'locale', 'firstlogin'])->gro
     Route::delete('/simulator/presets/{presetId}', [CombatSimulatorController::class, 'deletePreset'])->name('simulator.presets.delete');
     Route::get('/intel', [TargetIntelController::class, 'index'])->name('intel.index');
     Route::post('/ajax/intel/share', [TargetIntelController::class, 'share'])->name('intel.share');
+    Route::post('/ajax/intel/share-bulk', [TargetIntelController::class, 'shareBulk'])->name('intel.share.bulk');
     Route::post('/ajax/intel/update', [TargetIntelController::class, 'updateShare'])->name('intel.update');
     Route::post('/ajax/intel/refresh', [TargetIntelController::class, 'refresh'])->name('intel.refresh');
     Route::post('/ajax/intel/unshare', [TargetIntelController::class, 'unshare'])->name('intel.unshare');

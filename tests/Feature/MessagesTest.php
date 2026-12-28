@@ -1288,5 +1288,166 @@ class MessagesTest extends MoonTestCase
         $response->assertSee('data-count-for="high_loot">1<', false);
         $response->assertSee('data-count-for="moon_created">1<', false);
         $response->assertSee(__('t_ingame.messages.triage_showing', ['visible' => 3, 'total' => 3]));
+        $response->assertSee('js-msg-bulk-delete', false);
+        $response->assertDontSee('js-msg-bulk-share', false);
+    }
+
+    /**
+     * Quick Triage Bar renders bulk Share All Visible Unshared (alliance commanders only) and
+     * Delete Filtered/Visible actions, and both batch endpoints strictly enforce message and
+     * espionage report ownership while rejecting empty or unauthorized payloads.
+     */
+    public function testQuickTriageBulkShareAndDeleteEndpointsEnforceOwnershipAndRenderButtons(): void
+    {
+        $messageService = resolve(MessageService::class);
+        $foreignPlanet = $this->createForeignPlanet();
+        $foreignPlayer = $foreignPlanet->getPlayer();
+        $viewer = $this->planetService->getPlayer();
+        if ($foreignPlayer === null || $viewer === null) {
+            $this->fail('Player not found.');
+        }
+
+        // Put viewer in an alliance so Share All Visible Unshared is rendered and authorized.
+        $alliance = new Alliance();
+        $alliance->alliance_name = 'Bulk Triage Pact ' . $viewer->getId();
+        $alliance->alliance_tag = 'BTP' . ($viewer->getId() % 100);
+        $alliance->founder_user_id = $viewer->getId();
+        $alliance->save();
+
+        $viewerUser = $viewer->getUser();
+        $viewerUser->alliance_id = $alliance->id;
+        $viewerUser->save();
+
+        $coords = $foreignPlanet->getPlanetCoordinates();
+
+        // Create 3 espionage reports owned by viewer (1 already shared, 2 unshared)
+        $report1 = new EspionageReport();
+        $report1->planet_galaxy = $coords->galaxy;
+        $report1->planet_system = $coords->system;
+        $report1->planet_position = $coords->position;
+        $report1->planet_type = 1;
+        $report1->planet_user_id = $foreignPlayer->getId();
+        $report1->resources = ['metal' => 260000, 'crystal' => 40000, 'deuterium' => 0, 'energy' => 0];
+        $report1->ships = [];
+        $report1->defense = [];
+        $report1->player_info = ['player_name' => $foreignPlayer->getUsername(), 'activity_minutes' => '75'];
+        $report1->save();
+        $msg1 = $messageService->sendEspionageReportMessageToPlayer($viewer, $report1->id);
+
+        $report2 = new EspionageReport();
+        $report2->planet_galaxy = $coords->galaxy;
+        $report2->planet_system = $coords->system;
+        $report2->planet_position = $coords->position;
+        $report2->planet_type = 1;
+        $report2->planet_user_id = $foreignPlayer->getId();
+        $report2->resources = ['metal' => 320000, 'crystal' => 80000, 'deuterium' => 0, 'energy' => 0];
+        $report2->ships = [];
+        $report2->defense = [];
+        $report2->player_info = ['player_name' => $foreignPlayer->getUsername(), 'activity_minutes' => '80'];
+        $report2->save();
+        $msg2 = $messageService->sendEspionageReportMessageToPlayer($viewer, $report2->id);
+
+        $report3 = new EspionageReport();
+        $report3->planet_galaxy = $coords->galaxy;
+        $report3->planet_system = $coords->system;
+        $report3->planet_position = $coords->position;
+        $report3->planet_type = 1;
+        $report3->planet_user_id = $foreignPlayer->getId();
+        $report3->resources = ['metal' => 20000, 'crystal' => 10000, 'deuterium' => 0, 'energy' => 0];
+        $report3->player_info = ['player_name' => $foreignPlayer->getUsername(), 'activity_minutes' => '90'];
+        $report3->save();
+        $msg3 = $messageService->sendEspionageReportMessageToPlayer($viewer, $report3->id);
+
+        $existingShare = new AllianceSharedIntel();
+        $existingShare->alliance_id = $alliance->id;
+        $existingShare->espionage_report_id = $report3->id;
+        $existingShare->shared_by_user_id = $viewer->getId();
+        $existingShare->expires_at = Date::now()->addHours(24);
+        $existingShare->save();
+
+        // Create a foreign player's espionage report & message that the viewer does NOT own
+        $foreignReport = new EspionageReport();
+        $foreignReport->planet_galaxy = $coords->galaxy;
+        $foreignReport->planet_system = $coords->system;
+        $foreignReport->planet_position = $coords->position;
+        $foreignReport->planet_type = 1;
+        $foreignReport->planet_user_id = $viewer->getId();
+        $foreignReport->resources = ['metal' => 50000, 'crystal' => 50000, 'deuterium' => 0, 'energy' => 0];
+        $foreignReport->player_info = ['player_name' => $viewer->getUsername(), 'activity_minutes' => '15'];
+        $foreignReport->save();
+        $foreignMsg = $messageService->sendEspionageReportMessageToPlayer($foreignPlayer, $foreignReport->id);
+
+        // 1. Espionage subtab renders bulk share (2 unshared) and bulk delete (3 visible) buttons + data-triage-report-id
+        $tabResponse = $this->get(route('messages.ajax.gettabcontents', ['tab' => 'fleets', 'subtab' => 'espionage']));
+        $tabResponse->assertStatus(200);
+        $tabResponse->assertSee('js-msg-bulk-share', false);
+        $tabResponse->assertSee(__('t_ingame.messages.triage_bulk_share', ['count' => 2]));
+        $tabResponse->assertSee('js-msg-bulk-delete', false);
+        $tabResponse->assertSee(__('t_ingame.messages.triage_bulk_delete_visible', ['count' => 3]));
+        $tabResponse->assertSee('data-triage-report-id="' . $report1->id . '"', false);
+        $tabResponse->assertSee('data-triage-report-id="' . $report2->id . '"', false);
+
+        // 2. Bulk share shares the 2 owned reports and ignores the foreign report ID
+        $bulkShare = $this->postJson(route('intel.share.bulk'), [
+            'espionage_report_ids' => [$report1->id, $report2->id, $foreignReport->id],
+            'ttl_hours' => 48,
+        ]);
+        $bulkShare->assertStatus(200);
+        $bulkShare->assertJsonPath('success', true);
+        $bulkShare->assertJsonPath('shared_count', 2);
+        $bulkShare->assertJsonPath('failed_count', 1);
+        $this->assertEqualsCanonicalizing([$report1->id, $report2->id], $bulkShare->json('shared_report_ids'));
+
+        $this->assertTrue(AllianceSharedIntel::where('alliance_id', $alliance->id)->where('espionage_report_id', $report1->id)->exists());
+        $this->assertTrue(AllianceSharedIntel::where('alliance_id', $alliance->id)->where('espionage_report_id', $report2->id)->exists());
+        $this->assertFalse(AllianceSharedIntel::where('espionage_report_id', $foreignReport->id)->exists());
+
+        // After bulk share, Unshared count drops to 0 on subtab render
+        $afterShareResponse = $this->get(route('messages.ajax.gettabcontents', ['tab' => 'fleets', 'subtab' => 'espionage']));
+        $afterShareResponse->assertStatus(200);
+        $afterShareResponse->assertSee('data-count-for="unshared">0<', false);
+        $afterShareResponse->assertSee(__('t_ingame.messages.triage_bulk_share', ['count' => 0]));
+
+        // Empty bulk share payload returns 422
+        $emptyShare = $this->postJson(route('intel.share.bulk'), ['espionage_report_ids' => []]);
+        $emptyShare->assertStatus(422);
+        $emptyShare->assertJsonPath('success', false);
+
+        // 3. Bulk delete removes owned messages and refuses to touch the foreign player's message
+        $bulkDelete = $this->postJson(route('messages.ajax.bulk_delete'), [
+            'message_ids' => [$msg1->id, $msg2->id, $foreignMsg->id],
+        ]);
+        $bulkDelete->assertStatus(200);
+        $bulkDelete->assertJsonPath('success', true);
+        $bulkDelete->assertJsonPath('deleted_count', 2);
+        $this->assertEqualsCanonicalizing([$msg1->id, $msg2->id], $bulkDelete->json('deleted_ids'));
+
+        $this->assertNull(Message::find($msg1->id));
+        $this->assertNull(Message::find($msg2->id));
+        $this->assertNotNull(Message::find($msg3->id));
+        $this->assertNotNull(Message::find($foreignMsg->id));
+
+        // Bulk delete with only foreign or empty IDs returns 422 and preserves the foreign message
+        $foreignOnlyDelete = $this->postJson(route('messages.ajax.bulk_delete'), [
+            'message_ids' => [$foreignMsg->id],
+        ]);
+        $foreignOnlyDelete->assertStatus(422);
+        $foreignOnlyDelete->assertJsonPath('success', false);
+        $this->assertNotNull(Message::find($foreignMsg->id));
+
+        // 4. Solo commander (no alliance) omits bulk share button and gets 422 on bulk share endpoint
+        $viewerUser->alliance_id = null;
+        $viewerUser->save();
+
+        $soloTab = $this->get(route('messages.ajax.gettabcontents', ['tab' => 'fleets', 'subtab' => 'espionage']));
+        $soloTab->assertStatus(200);
+        $soloTab->assertDontSee('js-msg-bulk-share', false);
+        $soloTab->assertSee('js-msg-bulk-delete', false);
+
+        $soloShare = $this->postJson(route('intel.share.bulk'), [
+            'espionage_report_ids' => [$report3->id],
+        ]);
+        $soloShare->assertStatus(422);
+        $soloShare->assertJsonPath('success', false);
     }
 }

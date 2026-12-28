@@ -152,6 +152,7 @@ class EspionageReport extends GameMessage
 
         $this->triageAttributesCache = [
             'kind' => 'espionage',
+            'report_id' => (int)$espionageReportModel->id,
             'loot' => $lootTotal,
             'high_loot' => $lootTotal >= self::TRIAGE_HIGH_LOOT_THRESHOLD ? 1 : 0,
             'undefended' => $isUndefended ? 1 : 0,

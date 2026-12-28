@@ -105,6 +105,67 @@ class EspionageIntelService
     }
 
     /**
+     * Opt-in share multiple owned espionage reports with the commander's alliance in a single request.
+     *
+     * @param PlayerService $player
+     * @param array<int, mixed> $espionageReportIds
+     * @param int $ttlHours
+     * @return array{shared_report_ids: array<int, int>, failed_count: int, ttl_hours: int}
+     * @throws Exception
+     */
+    public function shareReportsBulkWithAlliance(
+        PlayerService $player,
+        array $espionageReportIds,
+        int $ttlHours = AllianceSharedIntel::DEFAULT_TTL_HOURS
+    ): array {
+        $allianceId = (int)($player->getUser()->alliance_id ?? 0);
+        if ($allianceId <= 0) {
+            throw new Exception((string)__('t_ingame.intel.error_no_alliance'));
+        }
+
+        $validatedTtl = in_array($ttlHours, AllianceSharedIntel::ALLOWED_TTL_HOURS, true)
+            ? $ttlHours
+            : AllianceSharedIntel::DEFAULT_TTL_HOURS;
+
+        $uniqueIds = [];
+        foreach ($espionageReportIds as $rawId) {
+            $id = (int)$rawId;
+            if ($id > 0) {
+                $uniqueIds[$id] = $id;
+            }
+            if (count($uniqueIds) >= 100) {
+                break;
+            }
+        }
+
+        if ($uniqueIds === []) {
+            throw new Exception((string)__('t_ingame.intel.error_report_not_owned'));
+        }
+
+        $sharedReportIds = [];
+        $failedCount = 0;
+
+        foreach ($uniqueIds as $reportId) {
+            try {
+                $this->shareReportWithAlliance($player, $reportId, $validatedTtl, null);
+                $sharedReportIds[] = $reportId;
+            } catch (Exception) {
+                $failedCount++;
+            }
+        }
+
+        if ($sharedReportIds === []) {
+            throw new Exception((string)__('t_ingame.intel.error_report_not_owned'));
+        }
+
+        return [
+            'shared_report_ids' => $sharedReportIds,
+            'failed_count' => $failedCount,
+            'ttl_hours' => $validatedTtl,
+        ];
+    }
+
+    /**
      * Replace an active alliance-shared espionage report with a newer personal espionage report
      * owned by any alliance member for the exact same planet/moon coordinates, preserving the
      * existing tactical callout note and resetting the TTL.

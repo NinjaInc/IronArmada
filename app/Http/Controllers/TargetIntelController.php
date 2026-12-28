@@ -104,6 +104,50 @@ class TargetIntelController extends OGameController
         ]);
     }
 
+    public function shareBulk(Request $request, PlayerService $player, EspionageIntelService $intelService): JsonResponse
+    {
+        $rawIds = $request->input('espionage_report_ids', []);
+        if (!is_array($rawIds) || $rawIds === []) {
+            return response()->json([
+                'success' => false,
+                'shared_report_ids' => [],
+                'shared_count' => 0,
+                'message' => (string)__('t_ingame.messages.triage_bulk_share_none'),
+                'newAjaxToken' => csrf_token(),
+            ], 422);
+        }
+
+        $ttlHours = (int)$request->input('ttl_hours', AllianceSharedIntel::DEFAULT_TTL_HOURS);
+
+        try {
+            $result = $intelService->shareReportsBulkWithAlliance($player, $rawIds, $ttlHours);
+        } catch (Exception $e) {
+            return response()->json([
+                'success' => false,
+                'shared_report_ids' => [],
+                'shared_count' => 0,
+                'message' => $e->getMessage(),
+                'newAjaxToken' => csrf_token(),
+            ], 422);
+        }
+
+        $sharedCount = count($result['shared_report_ids']);
+
+        return response()->json([
+            'success' => true,
+            'shared_report_ids' => $result['shared_report_ids'],
+            'shared_count' => $sharedCount,
+            'failed_count' => $result['failed_count'],
+            'message' => $sharedCount === 1
+                ? (string)__('t_ingame.messages.triage_bulk_share_done_one', ['hours' => $result['ttl_hours']])
+                : (string)__('t_ingame.messages.triage_bulk_share_done', [
+                    'count' => $sharedCount,
+                    'hours' => $result['ttl_hours'],
+                ]),
+            'newAjaxToken' => csrf_token(),
+        ]);
+    }
+
     public function refresh(Request $request, PlayerService $player, EspionageIntelService $intelService): JsonResponse
     {
         $currentReportId = (int)$request->input('current_report_id', 0);

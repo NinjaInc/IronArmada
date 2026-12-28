@@ -4704,5 +4704,69 @@ li.ia-msg-triage-empty {
         border-top: 1px solid rgba(110, 152, 194, .18);
     }
 }
+.ia-msg-triage-bulk {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(110, 152, 194, .2);
+}
+.ia-msg-triage-bulk-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 3px;
+    border: 1px solid rgba(116, 156, 196, .45);
+    background: rgba(20, 34, 52, .9);
+    color: #d6eafc;
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.35;
+    cursor: pointer;
+    transition: background-color .14s ease, border-color .14s ease, color .14s ease, opacity .14s ease;
+}
+.ia-msg-triage-bulk-btn.is-share {
+    background: rgba(94, 72, 188, .28);
+    border-color: rgba(164, 142, 246, .68);
+    color: #e4dcff;
+}
+.ia-msg-triage-bulk-btn.is-share:hover:not(:disabled) {
+    background: rgba(94, 72, 188, .48);
+    border-color: #d6c8ff;
+    color: #ffffff;
+}
+.ia-msg-triage-bulk-btn.is-delete {
+    background: rgba(176, 52, 52, .24);
+    border-color: rgba(236, 112, 112, .64);
+    color: #ffd0cc;
+}
+.ia-msg-triage-bulk-btn.is-delete:hover:not(:disabled) {
+    background: rgba(188, 56, 56, .46);
+    border-color: #ff9c94;
+    color: #ffffff;
+}
+.ia-msg-triage-bulk-btn:disabled {
+    opacity: .42;
+    cursor: default;
+}
+.ia-msg-triage-status {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #a8c4de;
+}
+.ia-msg-triage-status.is-ok {
+    color: #9ae6b4;
+}
+.ia-msg-triage-status.is-err {
+    color: #ffb3a7;
+}
+.ia-msg-triage-status[hidden] {
+    display: none !important;
+}
+
 
 

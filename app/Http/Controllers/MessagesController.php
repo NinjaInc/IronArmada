@@ -168,4 +168,47 @@ class MessagesController extends OGameController
             $messageId => true,
         ]);
     }
+
+    /**
+     * Bulk delete multiple messages owned by the current commander.
+     *
+     * @param Request $request
+     * @param MessageService $messageService
+     * @return JsonResponse
+     */
+    public function bulkDelete(Request $request, MessageService $messageService): JsonResponse
+    {
+        $rawIds = $request->input('message_ids', []);
+        if (!is_array($rawIds) || $rawIds === []) {
+            return response()->json([
+                'success' => false,
+                'deleted_ids' => [],
+                'deleted_count' => 0,
+                'message' => (string)__('t_ingame.messages.triage_bulk_delete_none'),
+                'newAjaxToken' => csrf_token(),
+            ], 422);
+        }
+
+        $deletedIds = $messageService->deleteMessages($rawIds);
+        $deletedCount = count($deletedIds);
+        if ($deletedCount === 0) {
+            return response()->json([
+                'success' => false,
+                'deleted_ids' => [],
+                'deleted_count' => 0,
+                'message' => (string)__('t_ingame.messages.triage_bulk_delete_none'),
+                'newAjaxToken' => csrf_token(),
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'deleted_ids' => $deletedIds,
+            'deleted_count' => $deletedCount,
+            'message' => $deletedCount === 1
+                ? (string)__('t_ingame.messages.triage_bulk_delete_done_one')
+                : (string)__('t_ingame.messages.triage_bulk_delete_done', ['count' => $deletedCount]),
+            'newAjaxToken' => csrf_token(),
+        ]);
+    }
 }

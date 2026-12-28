@@ -145,6 +145,28 @@
                         {{ __('t_ingame.messages.triage_reset') }}
                     </button>
                 </div>
+                <div class="ia-msg-triage-bulk">
+                    @if ($activeSubtab === 'espionage' && $triageHasAllianceShare)
+                        <button type="button"
+                                class="ia-msg-triage-bulk-btn is-share js-msg-bulk-share"
+                                data-template="{{ __('t_ingame.messages.triage_bulk_share', ['count' => '__COUNT__']) }}"
+                                title="{{ __('t_ingame.messages.triage_bulk_share_title') }}"
+                                @if ($triageCounts['unshared'] === 0) disabled @endif>
+                            {{ __('t_ingame.messages.triage_bulk_share', ['count' => $triageCounts['unshared']]) }}
+                        </button>
+                    @endif
+                    <button type="button"
+                            class="ia-msg-triage-bulk-btn is-delete js-msg-bulk-delete"
+                            data-template-filtered="{{ __('t_ingame.messages.triage_bulk_delete_filtered', ['count' => '__COUNT__']) }}"
+                            data-template-visible="{{ __('t_ingame.messages.triage_bulk_delete_visible', ['count' => '__COUNT__']) }}"
+                            data-confirm-filtered="{{ __('t_ingame.messages.triage_bulk_delete_confirm_filtered', ['count' => '__COUNT__']) }}"
+                            data-confirm-visible="{{ __('t_ingame.messages.triage_bulk_delete_confirm_visible', ['count' => '__COUNT__']) }}"
+                            title="{{ __('t_ingame.messages.triage_bulk_delete_title') }}"
+                            @if ($triageTotal === 0) disabled @endif>
+                        {{ __('t_ingame.messages.triage_bulk_delete_visible', ['count' => $triageTotal]) }}
+                    </button>
+                    <span class="ia-msg-triage-status js-msg-triage-status" role="status" aria-live="polite" hidden></span>
+                </div>
             </li>
         @endif
         @if (count($messages) === 0)
@@ -161,6 +183,7 @@
                 data-msg-id="{{ $message->getId() }}"
                 @if ($isTriageSubtab)
                     data-triage-kind="{{ $triage['kind'] ?? 'other' }}"
+                    data-triage-report-id="{{ (int)($triage['report_id'] ?? 0) }}"
                     data-triage-loot="{{ (int)($triage['loot'] ?? 0) }}"
                     data-triage-high-loot="{{ (int)($triage['high_loot'] ?? 0) }}"
                     data-triage-undefended="{{ (int)($triage['undefended'] ?? 0) }}"

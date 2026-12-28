@@ -467,10 +467,18 @@
                 requestsReady();
 
                 var intelShareUrl = @json(route('intel.share'));
+                var intelBulkShareUrl = @json(route('intel.share.bulk'));
+                var msgBulkDeleteUrl = @json(route('messages.ajax.bulk_delete'));
                 var msgSpyUrl = @json(route('fleet.dispatch.sendminifleet'));
                 var intelCsrf = @json(csrf_token());
                 var intelLabelShared = @json(__('t_ingame.intel.msg_shared_alliance'));
                 var intelLabelSharing = @json(__('t_ingame.intel.sharing_btn'));
+                var triageBulkSharing = @json(__('t_ingame.messages.triage_bulk_sharing'));
+                var triageBulkShareNone = @json(__('t_ingame.messages.triage_bulk_share_none'));
+                var triageBulkShareErr = @json(__('t_ingame.messages.triage_bulk_share_error'));
+                var triageBulkDeleting = @json(__('t_ingame.messages.triage_bulk_deleting'));
+                var triageBulkDeleteNone = @json(__('t_ingame.messages.triage_bulk_delete_none'));
+                var triageBulkDeleteErr = @json(__('t_ingame.messages.triage_bulk_delete_error'));
                 var msgSpySending = @json(__('t_ingame.intel.respy_sending'));
                 var msgSpySent = @json(__('t_ingame.intel.respy_sent'));
                 var msgSpyRetry = @json(__('t_ingame.messages.battle_respy'));
@@ -485,6 +493,22 @@
                     stale: 'data-triage-stale',
                     moon_created: 'data-triage-moon-created'
                 };
+
+                function setTriageStatus($bar, message, isError) {
+                    var $status = $bar.find('.js-msg-triage-status');
+                    if (!$status.length) {
+                        return;
+                    }
+                    if (!message) {
+                        $status.text('').removeClass('is-ok is-err').prop('hidden', true);
+                        return;
+                    }
+                    $status
+                        .removeClass('is-ok is-err')
+                        .addClass(isError ? 'is-err' : 'is-ok')
+                        .text(message)
+                        .prop('hidden', false);
+                }
 
                 function applyMsgTriage($list) {
                     if (!$list || !$list.length) {
@@ -546,6 +570,7 @@
                     }
 
                     var visible = 0;
+                    var visibleUnshared = 0;
                     $items.each(function () {
                         var el = this;
                         var matches = true;
@@ -559,6 +584,10 @@
                         $(el).toggleClass('ia-msg-triage-hidden', !matches);
                         if (matches) {
                             visible++;
+                            var reportId = parseInt(el.getAttribute('data-triage-report-id') || '0', 10);
+                            if (el.getAttribute('data-triage-unshared') === '1' && reportId > 0) {
+                                visibleUnshared++;
+                            }
                         }
                     });
 
@@ -569,6 +598,22 @@
                     }
 
                     $bar.find('.js-msg-triage-reset').prop('hidden', activeFilters.length === 0);
+
+                    var $bulkShare = $bar.find('.js-msg-bulk-share');
+                    if ($bulkShare.length && !$bulkShare.data('busy')) {
+                        var shareTmpl = String($bulkShare.attr('data-template') || 'Share All Visible Unshared (__COUNT__)');
+                        $bulkShare.text(shareTmpl.replace('__COUNT__', String(visibleUnshared)));
+                        $bulkShare.prop('disabled', visibleUnshared === 0);
+                    }
+
+                    var $bulkDelete = $bar.find('.js-msg-bulk-delete');
+                    if ($bulkDelete.length && !$bulkDelete.data('busy')) {
+                        var delTmpl = activeFilters.length > 0
+                            ? String($bulkDelete.attr('data-template-filtered') || 'Delete Filtered (__COUNT__)')
+                            : String($bulkDelete.attr('data-template-visible') || 'Delete Visible (__COUNT__)');
+                        $bulkDelete.text(delTmpl.replace('__COUNT__', String(visible)));
+                        $bulkDelete.prop('disabled', visible === 0);
+                    }
 
                     var $empty = $list.children('.js-msg-triage-empty');
                     if ($empty.length) {
@@ -605,6 +650,137 @@
                     $bar.find('.js-msg-triage-pill').removeClass('is-active').attr('aria-pressed', 'false');
                     $bar.find('.js-msg-triage-pill[data-triage-filter="all"]').addClass('is-active').attr('aria-pressed', 'true');
                     applyMsgTriage($list);
+                });
+
+                $(document).on('click', '.js-msg-bulk-share', function (e) {
+                    e.preventDefault();
+                    var $btn = $(this);
+                    if ($btn.prop('disabled') || $btn.data('busy')) {
+                        return;
+                    }
+                    var $bar = $btn.closest('.js-msg-triage-bar');
+                    var $list = $bar.closest('ul.tab_inner');
+                    var reportIds = [];
+                    $list.children('li.msg:not(.ia-msg-triage-hidden)').each(function () {
+                        var el = this;
+                        var reportId = parseInt(el.getAttribute('data-triage-report-id') || '0', 10);
+                        if (el.getAttribute('data-triage-unshared') === '1' && reportId > 0 && reportIds.indexOf(reportId) === -1) {
+                            reportIds.push(reportId);
+                        }
+                    });
+                    if (reportIds.length === 0) {
+                        setTriageStatus($bar, triageBulkShareNone, true);
+                        applyMsgTriage($list);
+                        return;
+                    }
+
+                    $btn.data('busy', true).prop('disabled', true).text(triageBulkSharing);
+                    setTriageStatus($bar, '', false);
+
+                    $.ajax({
+                        url: intelBulkShareUrl,
+                        method: 'POST',
+                        dataType: 'json',
+                        data: {
+                            _token: intelCsrf,
+                            espionage_report_ids: reportIds,
+                            ttl_hours: 48
+                        }
+                    }).done(function (data) {
+                        if (data && data.newAjaxToken) {
+                            intelCsrf = data.newAjaxToken;
+                        }
+                        if (data && data.success) {
+                            var sharedIds = Array.isArray(data.shared_report_ids) ? data.shared_report_ids : reportIds;
+                            for (var i = 0; i < sharedIds.length; i++) {
+                                var sid = sharedIds[i];
+                                $('.js-msg-share-alliance-intel[data-report-id="' + sid + '"]')
+                                    .addClass('is-shared')
+                                    .text(intelLabelShared);
+                                $('li.msg[data-triage-report-id="' + sid + '"]')
+                                    .attr('data-triage-shared', '1')
+                                    .attr('data-triage-unshared', '0');
+                            }
+                            setTriageStatus($bar, data.message || '', false);
+                        } else {
+                            setTriageStatus($bar, (data && data.message) ? data.message : triageBulkShareErr, true);
+                        }
+                    }).fail(function (xhr) {
+                        var resp = xhr && xhr.responseJSON ? xhr.responseJSON : null;
+                        if (resp && resp.newAjaxToken) {
+                            intelCsrf = resp.newAjaxToken;
+                        }
+                        setTriageStatus($bar, (resp && resp.message) ? resp.message : triageBulkShareErr, true);
+                    }).always(function () {
+                        $btn.data('busy', false);
+                        applyMsgTriage($list);
+                    });
+                });
+
+                $(document).on('click', '.js-msg-bulk-delete', function (e) {
+                    e.preventDefault();
+                    var $btn = $(this);
+                    if ($btn.prop('disabled') || $btn.data('busy')) {
+                        return;
+                    }
+                    var $bar = $btn.closest('.js-msg-triage-bar');
+                    var $list = $bar.closest('ul.tab_inner');
+                    var messageIds = [];
+                    $list.children('li.msg:not(.ia-msg-triage-hidden)').each(function () {
+                        var msgId = parseInt(this.getAttribute('data-msg-id') || '0', 10);
+                        if (msgId > 0 && messageIds.indexOf(msgId) === -1) {
+                            messageIds.push(msgId);
+                        }
+                    });
+                    if (messageIds.length === 0) {
+                        setTriageStatus($bar, triageBulkDeleteNone, true);
+                        applyMsgTriage($list);
+                        return;
+                    }
+
+                    var isFiltered = $bar.find('.js-msg-triage-pill.is-active').not('[data-triage-filter="all"]').length > 0;
+                    var confirmTmpl = isFiltered
+                        ? String($btn.attr('data-confirm-filtered') || 'Delete __COUNT__ filtered message(s)?')
+                        : String($btn.attr('data-confirm-visible') || 'Delete all __COUNT__ visible message(s)?');
+                    var confirmMsg = confirmTmpl.replace('__COUNT__', String(messageIds.length));
+                    if (!window.confirm(confirmMsg)) {
+                        return;
+                    }
+
+                    $btn.data('busy', true).prop('disabled', true).text(triageBulkDeleting);
+                    setTriageStatus($bar, '', false);
+
+                    $.ajax({
+                        url: msgBulkDeleteUrl,
+                        method: 'POST',
+                        dataType: 'json',
+                        data: {
+                            _token: intelCsrf,
+                            message_ids: messageIds
+                        }
+                    }).done(function (data) {
+                        if (data && data.newAjaxToken) {
+                            intelCsrf = data.newAjaxToken;
+                        }
+                        if (data && data.success) {
+                            var deletedIds = Array.isArray(data.deleted_ids) ? data.deleted_ids : messageIds;
+                            for (var i = 0; i < deletedIds.length; i++) {
+                                $list.children('li.msg[data-msg-id="' + deletedIds[i] + '"]').remove();
+                            }
+                            setTriageStatus($bar, data.message || '', false);
+                        } else {
+                            setTriageStatus($bar, (data && data.message) ? data.message : triageBulkDeleteErr, true);
+                        }
+                    }).fail(function (xhr) {
+                        var resp = xhr && xhr.responseJSON ? xhr.responseJSON : null;
+                        if (resp && resp.newAjaxToken) {
+                            intelCsrf = resp.newAjaxToken;
+                        }
+                        setTriageStatus($bar, (resp && resp.message) ? resp.message : triageBulkDeleteErr, true);
+                    }).always(function () {
+                        $btn.data('busy', false);
+                        applyMsgTriage($list);
+                    });
                 });
 
                 $(document).on('ajaxComplete', function (_event, _xhr, settings) {
