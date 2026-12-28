@@ -7,6 +7,8 @@ use Lang;
 use OGame\Enums\CharacterClass;
 use OGame\Factories\GameMessageFactory;
 use OGame\GameMessages\Abstracts\ExpeditionGameMessage;
+use OGame\Models\Alliance;
+use OGame\Models\AllianceSharedIntel;
 use OGame\Models\BattleReport;
 use OGame\Models\EspionageReport;
 use OGame\Models\Message;
@@ -1051,5 +1053,240 @@ class MessagesTest extends MoonTestCase
         ]);
         $spyDispatch->assertStatus(200);
         $spyDispatch->assertJsonPath('response.success', true);
+    }
+
+    /**
+     * Espionage subtab renders the Quick Triage Filter Bar with accurate server-side counts,
+     * data-triage-* attributes (respecting unscanned ships/defense, debris, staleness, and
+     * alliance share status), and omits the bar on non-triage subtabs.
+     */
+    public function testEspionageSubtabRendersQuickTriageBarWithAccurateCountsAndAttributes(): void
+    {
+        $messageService = resolve(MessageService::class);
+        $foreignPlanet = $this->createForeignPlanet();
+        $foreignPlayer = $foreignPlanet->getPlayer();
+        $viewer = $this->planetService->getPlayer();
+        if ($foreignPlayer === null || $viewer === null) {
+            $this->fail('Player not found.');
+        }
+
+        // Put viewer in an alliance so the Unshared filter pill is active.
+        $alliance = new Alliance();
+        $alliance->alliance_name = 'Triage Vanguard ' . $viewer->getId();
+        $alliance->alliance_tag = 'TRG' . ($viewer->getId() % 100);
+        $alliance->founder_user_id = $viewer->getId();
+        $alliance->save();
+
+        $viewerUser = $viewer->getUser();
+        $viewerUser->alliance_id = $alliance->id;
+        $viewerUser->save();
+
+        $coords = $foreignPlanet->getPlanetCoordinates();
+
+        // Report A: High Loot (200k @ 50%), Undefended (0 ships, 0 def), Has Debris (40k), Fresh, Unshared
+        $reportA = new EspionageReport();
+        $reportA->planet_galaxy = $coords->galaxy;
+        $reportA->planet_system = $coords->system;
+        $reportA->planet_position = $coords->position;
+        $reportA->planet_type = 1;
+        $reportA->planet_user_id = $foreignPlayer->getId();
+        $reportA->resources = ['metal' => 300000, 'crystal' => 100000, 'deuterium' => 0, 'energy' => 0];
+        $reportA->debris = ['metal' => 25000, 'crystal' => 15000, 'deuterium' => 0];
+        $reportA->ships = [];
+        $reportA->defense = [];
+        $reportA->player_info = ['player_name' => $foreignPlayer->getUsername(), 'activity_minutes' => '75'];
+        $reportA->save();
+        $msgA = $messageService->sendEspionageReportMessageToPlayer($viewer, $reportA->id);
+
+        // Report B: Low Loot (30k @ 50%), Defended, No Debris, Stale (>24h), Shared to Alliance
+        $reportB = new EspionageReport();
+        $reportB->planet_galaxy = $coords->galaxy;
+        $reportB->planet_system = $coords->system;
+        $reportB->planet_position = $coords->position;
+        $reportB->planet_type = 1;
+        $reportB->planet_user_id = $foreignPlayer->getId();
+        $reportB->resources = ['metal' => 40000, 'crystal' => 20000, 'deuterium' => 0, 'energy' => 0];
+        $reportB->ships = ['light_fighter' => 10];
+        $reportB->defense = ['rocket_launcher' => 5];
+        $reportB->player_info = ['player_name' => $foreignPlayer->getUsername(), 'activity_minutes' => '10'];
+        $reportB->save();
+        EspionageReport::where('id', $reportB->id)->update([
+            'created_at' => Date::now()->subHours(30),
+        ]);
+        $msgB = $messageService->sendEspionageReportMessageToPlayer($viewer, $reportB->id);
+
+        $shared = new AllianceSharedIntel();
+        $shared->alliance_id = $alliance->id;
+        $shared->espionage_report_id = $reportB->id;
+        $shared->shared_by_user_id = $viewer->getId();
+        $shared->expires_at = Date::now()->addHours(24);
+        $shared->save();
+
+        // Report C: High Loot (120k @ 50%), Unscanned ships/defense (must NOT count as Undefended), Fresh, Unshared
+        $reportC = new EspionageReport();
+        $reportC->planet_galaxy = $coords->galaxy;
+        $reportC->planet_system = $coords->system;
+        $reportC->planet_position = $coords->position;
+        $reportC->planet_type = 1;
+        $reportC->planet_user_id = $foreignPlayer->getId();
+        $reportC->resources = ['metal' => 240000, 'crystal' => 0, 'deuterium' => 0, 'energy' => 0];
+        $reportC->player_info = ['player_name' => $foreignPlayer->getUsername(), 'activity_minutes' => '90'];
+        $reportC->save();
+        $msgC = $messageService->sendEspionageReportMessageToPlayer($viewer, $reportC->id);
+
+        // Verify triage metadata directly on GameMessage objects
+        $triageA = GameMessageFactory::createGameMessage($msgA)->getTriageAttributes();
+        $this->assertSame('espionage', $triageA['kind']);
+        $this->assertSame(1, $triageA['high_loot']);
+        $this->assertSame(1, $triageA['undefended']);
+        $this->assertSame(1, $triageA['has_debris']);
+        $this->assertSame(0, $triageA['stale']);
+        $this->assertSame(1, $triageA['can_share']);
+        $this->assertSame(0, $triageA['shared']);
+        $this->assertSame(1, $triageA['unshared']);
+
+        $triageB = GameMessageFactory::createGameMessage($msgB)->getTriageAttributes();
+        $this->assertSame(0, $triageB['high_loot']);
+        $this->assertSame(0, $triageB['undefended']);
+        $this->assertSame(0, $triageB['has_debris']);
+        $this->assertSame(1, $triageB['stale']);
+        $this->assertSame(1, $triageB['shared']);
+        $this->assertSame(0, $triageB['unshared']);
+
+        $triageC = GameMessageFactory::createGameMessage($msgC)->getTriageAttributes();
+        $this->assertSame(1, $triageC['high_loot']);
+        $this->assertSame(0, $triageC['undefended']);
+        $this->assertSame(1, $triageC['unshared']);
+
+        // Verify rendered HTML in espionage subtab
+        $response = $this->get(route('messages.ajax.gettabcontents', ['tab' => 'fleets', 'subtab' => 'espionage']));
+        $response->assertStatus(200);
+        $response->assertSee('id="iaMsgTriageBar-espionage"', false);
+        $response->assertSee(__('t_ingame.messages.triage_high_loot'));
+        $response->assertSee(__('t_ingame.messages.triage_undefended'));
+        $response->assertSee(__('t_ingame.messages.triage_has_debris'));
+        $response->assertSee(__('t_ingame.messages.triage_unshared'));
+        $response->assertSee(__('t_ingame.messages.triage_stale'));
+        $response->assertSee('data-count-for="all">3<', false);
+        $response->assertSee('data-count-for="high_loot">2<', false);
+        $response->assertSee('data-count-for="undefended">1<', false);
+        $response->assertSee('data-count-for="has_debris">1<', false);
+        $response->assertSee('data-count-for="unshared">2<', false);
+        $response->assertSee('data-count-for="stale">1<', false);
+        $response->assertSee(__('t_ingame.messages.triage_showing', ['visible' => 3, 'total' => 3]));
+        $response->assertSee('js-msg-triage-empty', false);
+
+        // Non-triage subtab (e.g. "other") must not render the triage bar
+        $otherResponse = $this->get(route('messages.ajax.gettabcontents', ['tab' => 'fleets', 'subtab' => 'other']));
+        $otherResponse->assertStatus(200);
+        $otherResponse->assertDontSee('ia-msg-triage-bar', false);
+
+        // Solo commander (no alliance) omits the Unshared pill while keeping all other espionage pills
+        $viewerUser->alliance_id = null;
+        $viewerUser->save();
+        $soloResponse = $this->get(route('messages.ajax.gettabcontents', ['tab' => 'fleets', 'subtab' => 'espionage']));
+        $soloResponse->assertStatus(200);
+        $soloResponse->assertSee('id="iaMsgTriageBar-espionage"', false);
+        $soloResponse->assertDontSee('data-triage-filter="unshared"', false);
+    }
+
+    /**
+     * Combat Reports subtab renders the Quick Triage Filter Bar with accurate Has Debris (>0),
+     * High Loot (>100K), and Moon Formed counts, ignoring Reaper-cleared debris and expedition battles.
+     */
+    public function testCombatSubtabRendersQuickTriageBarWithDebrisLootAndMoonCounts(): void
+    {
+        $messageService = resolve(MessageService::class);
+        $foreignPlanet = $this->createForeignPlanet();
+        $foreignPlayer = $foreignPlanet->getPlayer();
+        $viewer = $this->planetService->getPlayer();
+        if ($foreignPlayer === null || $viewer === null) {
+            $this->fail('Player not found.');
+        }
+
+        $targetCoords = $foreignPlanet->getPlanetCoordinates();
+
+        // Battle 1: High Loot (120k), Remaining Debris (80k), Moon Created
+        $battle1 = new BattleReport();
+        $battle1->planet_galaxy = $targetCoords->galaxy;
+        $battle1->planet_system = $targetCoords->system;
+        $battle1->planet_position = $targetCoords->position;
+        $battle1->planet_type = 1;
+        $battle1->planet_user_id = $foreignPlayer->getId();
+        $battle1->general = ['moon_existed' => false, 'moon_chance' => 20, 'moon_created' => true];
+        $battle1->attacker = ['player_id' => $viewer->getId(), 'planet_id' => $this->planetService->getPlanetId(), 'resource_loss' => 5000, 'units' => ['battle_ship' => 30]];
+        $battle1->defender = ['player_id' => $foreignPlayer->getId(), 'resource_loss' => 250000, 'units' => ['light_fighter' => 40]];
+        $battle1->loot = ['percentage' => 50, 'metal' => 80000, 'crystal' => 40000, 'deuterium' => 0];
+        $battle1->debris = ['metal' => 60000, 'crystal' => 20000, 'deuterium' => 0];
+        $battle1->repaired_defenses = [];
+        $battle1->wreckage = [];
+        $battle1->rounds = [];
+        $battle1->save();
+        $msg1 = $messageService->sendBattleReportMessageToPlayer($viewer, $battle1->id);
+
+        // Battle 2: Low Loot (10k), 100% Reaper-collected Debris (0 remaining), No Moon
+        $battle2 = new BattleReport();
+        $battle2->planet_galaxy = $targetCoords->galaxy;
+        $battle2->planet_system = $targetCoords->system;
+        $battle2->planet_position = $targetCoords->position;
+        $battle2->planet_type = 1;
+        $battle2->planet_user_id = $foreignPlayer->getId();
+        $battle2->general = ['moon_existed' => false, 'moon_chance' => 0, 'moon_created' => false];
+        $battle2->attacker = ['player_id' => $viewer->getId(), 'planet_id' => $this->planetService->getPlanetId(), 'resource_loss' => 0, 'units' => ['reaper' => 5]];
+        $battle2->defender = ['player_id' => $foreignPlayer->getId(), 'resource_loss' => 20000, 'units' => []];
+        $battle2->loot = ['percentage' => 50, 'metal' => 10000, 'crystal' => 0, 'deuterium' => 0];
+        $battle2->debris = ['metal' => 20000, 'crystal' => 0, 'deuterium' => 0, 'collected_metal' => 20000, 'collected_crystal' => 0, 'collected_deuterium' => 0];
+        $battle2->repaired_defenses = [];
+        $battle2->wreckage = [];
+        $battle2->rounds = [];
+        $battle2->save();
+        $msg2 = $messageService->sendBattleReportMessageToPlayer($viewer, $battle2->id);
+
+        // Battle 3: Expedition battle at pos 16 (debris not harvestable by regular Recyclers)
+        $ownCoords = $this->planetService->getPlanetCoordinates();
+        $battle3 = new BattleReport();
+        $battle3->planet_galaxy = $ownCoords->galaxy;
+        $battle3->planet_system = $ownCoords->system;
+        $battle3->planet_position = 16;
+        $battle3->planet_type = 1;
+        $battle3->planet_user_id = null;
+        $battle3->general = ['expedition_battle' => true, 'moon_existed' => false, 'moon_chance' => 0, 'moon_created' => false];
+        $battle3->attacker = ['player_id' => $viewer->getId(), 'resource_loss' => 5000, 'units' => ['light_fighter' => 10]];
+        $battle3->defender = ['player_id' => -1, 'resource_loss' => 10000, 'units' => []];
+        $battle3->loot = ['percentage' => 0, 'metal' => 0, 'crystal' => 0, 'deuterium' => 0];
+        $battle3->debris = ['metal' => 30000, 'crystal' => 10000, 'deuterium' => 0];
+        $battle3->repaired_defenses = [];
+        $battle3->wreckage = [];
+        $battle3->rounds = [];
+        $battle3->save();
+        $msg3 = $messageService->sendBattleReportMessageToPlayer($viewer, $battle3->id);
+
+        $triage1 = GameMessageFactory::createGameMessage($msg1)->getTriageAttributes();
+        $this->assertSame('combat', $triage1['kind']);
+        $this->assertSame(1, $triage1['high_loot']);
+        $this->assertSame(1, $triage1['has_debris']);
+        $this->assertSame(1, $triage1['moon_created']);
+
+        $triage2 = GameMessageFactory::createGameMessage($msg2)->getTriageAttributes();
+        $this->assertSame(0, $triage2['high_loot']);
+        $this->assertSame(0, $triage2['has_debris']);
+        $this->assertSame(0, $triage2['moon_created']);
+
+        $triage3 = GameMessageFactory::createGameMessage($msg3)->getTriageAttributes();
+        $this->assertSame(0, $triage3['has_debris']);
+
+        $response = $this->get(route('messages.ajax.gettabcontents', ['tab' => 'fleets', 'subtab' => 'combat_reports']));
+        $response->assertStatus(200);
+        $response->assertSee('id="iaMsgTriageBar-combat_reports"', false);
+        $response->assertSee(__('t_ingame.messages.triage_has_debris'));
+        $response->assertSee(__('t_ingame.messages.triage_high_loot'));
+        $response->assertSee(__('t_ingame.messages.triage_moon_created'));
+        $response->assertDontSee('data-triage-filter="undefended"', false);
+        $response->assertDontSee('data-triage-filter="unshared"', false);
+        $response->assertSee('data-count-for="all">3<', false);
+        $response->assertSee('data-count-for="has_debris">1<', false);
+        $response->assertSee('data-count-for="high_loot">1<', false);
+        $response->assertSee('data-count-for="moon_created">1<', false);
+        $response->assertSee(__('t_ingame.messages.triage_showing', ['visible' => 3, 'total' => 3]));
     }
 }

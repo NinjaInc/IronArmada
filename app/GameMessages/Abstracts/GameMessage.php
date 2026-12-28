@@ -15,6 +15,8 @@ use OGame\Models\Planet\Coordinate;
  */
 abstract class GameMessage
 {
+    public const int TRIAGE_HIGH_LOOT_THRESHOLD = 100000;
+
     /**
      * @var string The key of the message. This is used to identify the message in the language files.
      */
@@ -236,6 +238,16 @@ abstract class GameMessage
     public function getSubtab(): string
     {
         return $this->subtab;
+    }
+
+    /**
+     * Return structured triage metadata used by the Messages quick-filter bar.
+     *
+     * @return array<string, int|string>
+     */
+    public function getTriageAttributes(): array
+    {
+        return [];
     }
 
     /**

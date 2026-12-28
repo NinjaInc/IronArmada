@@ -4532,3 +4532,177 @@ a.ia-war-feed-player:hover {
     color: #ffe29e;
 }
 
+/* ===== Messages Combat & Espionage Quick Triage Filter Bar ===== */
+li.ia-msg-triage-bar {
+    list-style: none !important;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 6px 8px 8px;
+    padding: 8px 10px;
+    background: linear-gradient(180deg, rgba(16, 26, 40, .94) 0%, rgba(10, 17, 27, .96) 100%);
+    border: 1px solid rgba(110, 152, 194, .34);
+    border-left: 3px solid var(--ia-amber, #e5a33d);
+    border-radius: 3px;
+    box-sizing: border-box;
+    float: none !important;
+    width: auto !important;
+}
+.ia-msg-triage-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+}
+.ia-msg-triage-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--ia-amber-hi, #f7c76e);
+    margin-right: 4px;
+    white-space: nowrap;
+}
+.ia-msg-triage-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(116, 156, 196, .4);
+    background: rgba(18, 30, 46, .88);
+    color: #c8def2;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.3;
+    cursor: pointer;
+    transition: background-color .14s ease, border-color .14s ease, color .14s ease, box-shadow .14s ease;
+}
+.ia-msg-triage-pill:hover {
+    background: rgba(34, 54, 78, .95);
+    border-color: rgba(154, 198, 238, .7);
+    color: #ffffff;
+}
+.ia-msg-triage-pill.is-zero:not(.is-active) {
+    opacity: .56;
+}
+.ia-msg-triage-pill-count {
+    display: inline-block;
+    min-width: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: rgba(8, 14, 22, .72);
+    border: 1px solid rgba(255, 255, 255, .14);
+    font-size: 10px;
+    font-weight: 700;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+.ia-msg-triage-pill.is-active {
+    background: rgba(229, 163, 61, .26);
+    border-color: rgba(247, 199, 110, .88);
+    color: #fff6dc;
+    box-shadow: 0 0 0 1px rgba(247, 199, 110, .24);
+}
+.ia-msg-triage-pill.is-loot.is-active {
+    background: rgba(214, 134, 38, .32);
+    border-color: #f7c76e;
+    color: #fff4d2;
+}
+.ia-msg-triage-pill.is-undefended.is-active {
+    background: rgba(34, 158, 92, .32);
+    border-color: #6ee7a8;
+    color: #e2ffef;
+}
+.ia-msg-triage-pill.is-debris.is-active {
+    background: rgba(42, 134, 196, .34);
+    border-color: #7cc9ff;
+    color: #e4f5ff;
+}
+.ia-msg-triage-pill.is-unshared.is-active {
+    background: rgba(112, 82, 206, .36);
+    border-color: #bfa8ff;
+    color: #f1ebff;
+}
+.ia-msg-triage-pill.is-stale.is-active {
+    background: rgba(196, 102, 54, .34);
+    border-color: #ffae7a;
+    color: #ffefe4;
+}
+.ia-msg-triage-pill.is-moon.is-active {
+    background: rgba(154, 132, 238, .34);
+    border-color: #d6c8ff;
+    color: #f8f4ff;
+}
+.ia-msg-triage-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+.ia-msg-triage-showing {
+    font-size: 11px;
+    color: #9cb8d4;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.ia-msg-triage-reset {
+    padding: 2px 8px;
+    border-radius: 3px;
+    border: 1px solid rgba(245, 185, 66, .58);
+    background: rgba(229, 163, 61, .16);
+    color: #ffe29e;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color .14s ease, border-color .14s ease, color .14s ease;
+}
+.ia-msg-triage-reset:hover {
+    background: rgba(229, 163, 61, .32);
+    border-color: #f7c76e;
+    color: #ffffff;
+}
+.ia-msg-triage-reset[hidden],
+li.ia-msg-triage-empty[hidden] {
+    display: none !important;
+}
+li.msg.ia-msg-triage-hidden {
+    display: none !important;
+}
+li.ia-msg-triage-empty {
+    list-style: none !important;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin: 8px;
+    padding: 14px 12px;
+    background: rgba(12, 20, 31, .88);
+    border: 1px dashed rgba(120, 160, 200, .38);
+    border-radius: 3px;
+    color: #a8c0d8;
+    font-size: 12px;
+    text-align: center;
+    float: none !important;
+    width: auto !important;
+}
+@media (max-width: 720px) {
+    li.ia-msg-triage-bar {
+        margin: 6px 4px 8px;
+        padding: 7px 8px;
+    }
+    .ia-msg-triage-meta {
+        width: 100%;
+        justify-content: space-between;
+        margin-left: 0;
+        padding-top: 4px;
+        border-top: 1px solid rgba(110, 152, 194, .18);
+    }
+}
+
+

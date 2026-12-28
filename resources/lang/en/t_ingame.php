@@ -741,6 +741,26 @@ return [
         'battle_player_from'     => 'from',
         'battle_attacker_fires'  => 'The :attacker fires a total of :hits shots at the :defender with a total strength of :strength. The :defender2\'s shields absorb :absorbed points of damage.',
         'battle_defender_fires'  => 'The :defender fires a total of :hits shots at the :attacker with a total strength of :strength. The :attacker2\'s shields absorb :absorbed points of damage.',
+
+        // Quick Triage Filter Bar (Espionage & Combat Reports)
+        'triage_label'              => 'Quick Triage',
+        'triage_all'                => 'All',
+        'triage_high_loot'          => 'High Loot (>100K)',
+        'triage_high_loot_title'    => 'Show reports with at least 100,000 lootable or plundered resources',
+        'triage_undefended'         => 'Undefended',
+        'triage_undefended_title'   => 'Show scanned targets with zero ships and zero defenses',
+        'triage_has_debris'         => 'Has Debris (>0)',
+        'triage_has_debris_title'   => 'Show reports with harvestable orbital debris',
+        'triage_unshared'           => 'Unshared',
+        'triage_unshared_title'     => 'Show espionage reports not yet shared to Alliance Intel',
+        'triage_stale'              => 'Stale (>24h)',
+        'triage_stale_title'        => 'Show espionage reports older than 24 hours',
+        'triage_moon_created'       => 'Moon Formed',
+        'triage_moon_created_title' => 'Show combat reports where a new moon was created',
+        'triage_showing'            => 'Showing :visible / :total',
+        'triage_reset'              => 'Reset',
+        'triage_empty'              => 'No reports on this page match the active triage filters.',
+        'triage_show_all'           => 'Show All',
     ],
 
     // -------------------------------------------------------------------------

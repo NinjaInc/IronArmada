@@ -22,6 +22,11 @@ class BattleReport extends GameMessage
      */
     private \OGame\Models\BattleReport|null $battleReportModel = null;
 
+    /**
+     * @var array<string, int|string>|null Cached triage attributes for the Messages filter bar.
+     */
+    private array|null $triageAttributesCache = null;
+
     protected function initialize(): void
     {
         $this->key = 'battle_report';
@@ -52,6 +57,54 @@ class BattleReport extends GameMessage
         }
 
         return $this->battleReportModel;
+    }
+
+    /**
+     * @inheritdoc
+     */
+    public function getTriageAttributes(): array
+    {
+        if ($this->triageAttributesCache !== null) {
+            return $this->triageAttributesCache;
+        }
+
+        $battleReportModel = $this->loadBattleReportModel();
+        if (empty($battleReportModel->id)) {
+            $this->triageAttributesCache = [];
+            return $this->triageAttributesCache;
+        }
+
+        $lootMetal = (int)($battleReportModel->loot['metal'] ?? 0);
+        $lootCrystal = (int)($battleReportModel->loot['crystal'] ?? 0);
+        $lootDeuterium = (int)($battleReportModel->loot['deuterium'] ?? 0);
+        $lootTotal = max(0, $lootMetal) + max(0, $lootCrystal) + max(0, $lootDeuterium);
+
+        $debrisMetal = (int)($battleReportModel->debris['metal'] ?? 0);
+        $debrisCrystal = (int)($battleReportModel->debris['crystal'] ?? 0);
+        $debrisDeuterium = (int)($battleReportModel->debris['deuterium'] ?? 0);
+        $collectedMetal = (int)($battleReportModel->debris['collected_metal'] ?? 0);
+        $collectedCrystal = (int)($battleReportModel->debris['collected_crystal'] ?? 0);
+        $collectedDeuterium = (int)($battleReportModel->debris['collected_deuterium'] ?? 0);
+
+        $isExpeditionBattle = !empty($battleReportModel->general['expedition_battle'])
+            || (int)$battleReportModel->planet_position === UniverseConstants::EXPEDITION_POSITION;
+
+        $remainingDebrisTotal = $isExpeditionBattle
+            ? 0
+            : max(0, ($debrisMetal - $collectedMetal) + ($debrisCrystal - $collectedCrystal) + ($debrisDeuterium - $collectedDeuterium));
+
+        $moonCreated = !empty($battleReportModel->general['moon_created']);
+
+        $this->triageAttributesCache = [
+            'kind' => 'combat',
+            'loot' => $lootTotal,
+            'high_loot' => $lootTotal >= self::TRIAGE_HIGH_LOOT_THRESHOLD ? 1 : 0,
+            'debris' => $remainingDebrisTotal,
+            'has_debris' => $remainingDebrisTotal > 0 ? 1 : 0,
+            'moon_created' => $moonCreated ? 1 : 0,
+        ];
+
+        return $this->triageAttributesCache;
     }
 
     /**

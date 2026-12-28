@@ -91,6 +91,7 @@ class MessagesController extends OGameController
                 return view('ingame.messages.tabs.fleets.subtab')->with([
                     'messages' => $result['messages'],
                     'pagination' => $result['pagination'],
+                    'subtab' => $subtab,
                 ]);
             default:
                 return view('ingame.messages.tabs.default.subtab')->with([

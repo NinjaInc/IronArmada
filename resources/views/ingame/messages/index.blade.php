@@ -477,6 +477,150 @@
                 var msgSpyError = @json(__('t_ingame.intel.respy_error'));
                 var msgSpySentPrefix = @json(__('t_ingame.intel.respy_toast_sent'));
 
+                var triageAttrMap = {
+                    high_loot: 'data-triage-high-loot',
+                    undefended: 'data-triage-undefended',
+                    has_debris: 'data-triage-has-debris',
+                    unshared: 'data-triage-unshared',
+                    stale: 'data-triage-stale',
+                    moon_created: 'data-triage-moon-created'
+                };
+
+                function applyMsgTriage($list) {
+                    if (!$list || !$list.length) {
+                        return;
+                    }
+                    var $bar = $list.children('.js-msg-triage-bar');
+                    if (!$bar.length) {
+                        return;
+                    }
+                    var $items = $list.children('li.msg');
+                    var total = $items.length;
+
+                    // Recalculate live counts for every pill on this page.
+                    var counts = {
+                        all: total,
+                        high_loot: 0,
+                        undefended: 0,
+                        has_debris: 0,
+                        unshared: 0,
+                        stale: 0,
+                        moon_created: 0
+                    };
+                    $items.each(function () {
+                        var el = this;
+                        for (var key in triageAttrMap) {
+                            if (Object.prototype.hasOwnProperty.call(triageAttrMap, key)) {
+                                if (el.getAttribute(triageAttrMap[key]) === '1') {
+                                    counts[key]++;
+                                }
+                            }
+                        }
+                    });
+
+                    $bar.find('.js-msg-triage-pill').each(function () {
+                        var $pill = $(this);
+                        var filterKey = String($pill.attr('data-triage-filter') || '');
+                        if (Object.prototype.hasOwnProperty.call(counts, filterKey)) {
+                            var countVal = counts[filterKey];
+                            $pill.find('.js-triage-pill-count').text(countVal);
+                            if (filterKey !== 'all') {
+                                $pill.toggleClass('is-zero', countVal === 0);
+                            }
+                        }
+                    });
+
+                    var activeFilters = [];
+                    $bar.find('.js-msg-triage-pill.is-active').each(function () {
+                        var filterKey = String($(this).attr('data-triage-filter') || '');
+                        if (filterKey && filterKey !== 'all' && Object.prototype.hasOwnProperty.call(triageAttrMap, filterKey)) {
+                            activeFilters.push(filterKey);
+                        }
+                    });
+
+                    var $allPill = $bar.find('.js-msg-triage-pill[data-triage-filter="all"]');
+                    if (activeFilters.length === 0) {
+                        $allPill.addClass('is-active').attr('aria-pressed', 'true');
+                    } else {
+                        $allPill.removeClass('is-active').attr('aria-pressed', 'false');
+                    }
+
+                    var visible = 0;
+                    $items.each(function () {
+                        var el = this;
+                        var matches = true;
+                        for (var i = 0; i < activeFilters.length; i++) {
+                            var attrName = triageAttrMap[activeFilters[i]];
+                            if (el.getAttribute(attrName) !== '1') {
+                                matches = false;
+                                break;
+                            }
+                        }
+                        $(el).toggleClass('ia-msg-triage-hidden', !matches);
+                        if (matches) {
+                            visible++;
+                        }
+                    });
+
+                    var $showing = $bar.find('.js-msg-triage-showing');
+                    if ($showing.length) {
+                        var tmpl = String($showing.attr('data-template') || 'Showing __VISIBLE__ / __TOTAL__');
+                        $showing.text(tmpl.replace('__VISIBLE__', String(visible)).replace('__TOTAL__', String(total)));
+                    }
+
+                    $bar.find('.js-msg-triage-reset').prop('hidden', activeFilters.length === 0);
+
+                    var $empty = $list.children('.js-msg-triage-empty');
+                    if ($empty.length) {
+                        $empty.prop('hidden', !(activeFilters.length > 0 && visible === 0));
+                    }
+                }
+
+                $(document).on('click', '.js-msg-triage-pill', function (e) {
+                    e.preventDefault();
+                    var $pill = $(this);
+                    var $bar = $pill.closest('.js-msg-triage-bar');
+                    var $list = $bar.closest('ul.tab_inner');
+                    var filterKey = String($pill.attr('data-triage-filter') || 'all');
+
+                    if (filterKey === 'all') {
+                        $bar.find('.js-msg-triage-pill').removeClass('is-active').attr('aria-pressed', 'false');
+                        $pill.addClass('is-active').attr('aria-pressed', 'true');
+                    } else {
+                        var nextActive = !$pill.hasClass('is-active');
+                        $pill.toggleClass('is-active', nextActive).attr('aria-pressed', nextActive ? 'true' : 'false');
+                        var hasSpecific = $bar.find('.js-msg-triage-pill.is-active').not('[data-triage-filter="all"]').length > 0;
+                        $bar.find('.js-msg-triage-pill[data-triage-filter="all"]')
+                            .toggleClass('is-active', !hasSpecific)
+                            .attr('aria-pressed', !hasSpecific ? 'true' : 'false');
+                    }
+
+                    applyMsgTriage($list);
+                });
+
+                $(document).on('click', '.js-msg-triage-reset', function (e) {
+                    e.preventDefault();
+                    var $list = $(this).closest('ul.tab_inner');
+                    var $bar = $list.children('.js-msg-triage-bar');
+                    $bar.find('.js-msg-triage-pill').removeClass('is-active').attr('aria-pressed', 'false');
+                    $bar.find('.js-msg-triage-pill[data-triage-filter="all"]').addClass('is-active').attr('aria-pressed', 'true');
+                    applyMsgTriage($list);
+                });
+
+                $(document).on('ajaxComplete', function (_event, _xhr, settings) {
+                    if (!settings || String(settings.type || '').toUpperCase() !== 'POST') {
+                        return;
+                    }
+                    var dataStr = typeof settings.data === 'string' ? settings.data : '';
+                    if (dataStr.indexOf('action=103') !== -1) {
+                        window.setTimeout(function () {
+                            $('.js-msg-triage-bar').each(function () {
+                                applyMsgTriage($(this).closest('ul.tab_inner'));
+                            });
+                        }, 0);
+                    }
+                });
+
                 $(document).on('click', '.js-msg-share-alliance-intel', function (e) {
                     e.preventDefault();
                     var $link = $(this);
@@ -505,7 +649,22 @@
                             intelCsrf = data.newAjaxToken;
                         }
                         if (data && data.success) {
-                            $link.addClass('is-shared').text(intelLabelShared);
+                            var $matchingLinks = $('.js-msg-share-alliance-intel[data-report-id="' + reportId + '"]');
+                            $matchingLinks.addClass('is-shared').text(intelLabelShared);
+                            var touchedLists = [];
+                            $matchingLinks.each(function () {
+                                var $msg = $(this).closest('li.msg');
+                                if ($msg.length) {
+                                    $msg.attr('data-triage-shared', '1').attr('data-triage-unshared', '0');
+                                    var listEl = $msg.closest('ul.tab_inner').get(0);
+                                    if (listEl && touchedLists.indexOf(listEl) === -1) {
+                                        touchedLists.push(listEl);
+                                    }
+                                }
+                            });
+                            for (var i = 0; i < touchedLists.length; i++) {
+                                applyMsgTriage($(touchedLists[i]));
+                            }
                         } else {
                             $link.text(originalText);
                         }

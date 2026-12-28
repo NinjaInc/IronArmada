@@ -15,6 +15,7 @@ use OGame\Models\User;
 use OGame\Services\CharacterClassService;
 use OGame\Services\EspionageIntelService;
 use OGame\Services\ObjectService;
+use OGame\Services\PlayerService;
 use OGame\Services\RaidWavePlannerService;
 use OGame\ViewModels\UnitViewModel;
 
@@ -24,6 +25,16 @@ class EspionageReport extends GameMessage
      * @var EspionageReportModel|null The espionage report model from database.
      */
     private EspionageReportModel|null $espionageReportModel = null;
+
+    /**
+     * @var bool|null Cached alliance-shared status for this report and viewer.
+     */
+    private bool|null $isSharedAllianceCache = null;
+
+    /**
+     * @var array<string, int|string>|null Cached triage attributes for the Messages filter bar.
+     */
+    private array|null $triageAttributesCache = null;
 
     protected function initialize(): void
     {
@@ -55,6 +66,104 @@ class EspionageReport extends GameMessage
         }
 
         return $this->espionageReportModel;
+    }
+
+    /**
+     * Check and cache whether this espionage report is actively shared with the viewer's alliance.
+     */
+    private function isSharedWithViewerAlliance(EspionageReportModel $espionageReportModel, PlayerService|null $viewer): bool
+    {
+        if ($this->isSharedAllianceCache !== null) {
+            return $this->isSharedAllianceCache;
+        }
+
+        $viewerAllianceId = $viewer !== null ? (int)($viewer->getUser()->alliance_id ?? 0) : 0;
+        $canShareAlliance = $viewerAllianceId > 0 && !empty($espionageReportModel->id);
+
+        $this->isSharedAllianceCache = $canShareAlliance
+            && AllianceSharedIntel::query()
+                ->where('alliance_id', $viewerAllianceId)
+                ->where('espionage_report_id', $espionageReportModel->id)
+                ->where('expires_at', '>', Date::now())
+                ->exists();
+
+        return $this->isSharedAllianceCache;
+    }
+
+    /**
+     * @inheritdoc
+     */
+    public function getTriageAttributes(): array
+    {
+        if ($this->triageAttributesCache !== null) {
+            return $this->triageAttributesCache;
+        }
+
+        $espionageReportModel = $this->loadEspionageReportModel();
+        if (empty($espionageReportModel->id)) {
+            $this->triageAttributesCache = [];
+            return $this->triageAttributesCache;
+        }
+
+        $viewer = $this->message->user_id > 0 ? $this->playerServiceFactory->make($this->message->user_id) : null;
+        $characterClassService = app(CharacterClassService::class);
+        $lootPercentage = $viewer !== null
+            ? (int)round($characterClassService->getInactiveLootPercentage($viewer->getUser()) * 100)
+            : 50;
+        $lootFactor = $lootPercentage / 100;
+
+        $metal = max(0, (float)($espionageReportModel->resources['metal'] ?? 0));
+        $crystal = max(0, (float)($espionageReportModel->resources['crystal'] ?? 0));
+        $deuterium = max(0, (float)($espionageReportModel->resources['deuterium'] ?? 0));
+        $lootTotal = (int)(
+            floor($metal * $lootFactor)
+            + floor($crystal * $lootFactor)
+            + floor($deuterium * $lootFactor)
+        );
+
+        $debrisTotal = 0;
+        if ($espionageReportModel->debris !== null) {
+            $debrisTotal = (int)floor(
+                max(0, (float)($espionageReportModel->debris['metal'] ?? 0))
+                + max(0, (float)($espionageReportModel->debris['crystal'] ?? 0))
+                + max(0, (float)($espionageReportModel->debris['deuterium'] ?? 0))
+            );
+        }
+
+        $isUndefended = false;
+        if ($espionageReportModel->ships !== null && $espionageReportModel->defense !== null) {
+            $shipsSum = 0;
+            foreach ($espionageReportModel->ships as $amount) {
+                $shipsSum += max(0, (int)$amount);
+            }
+            $defenseSum = 0;
+            foreach ($espionageReportModel->defense as $amount) {
+                $defenseSum += max(0, (int)$amount);
+            }
+            $isUndefended = $shipsSum === 0 && $defenseSum === 0;
+        }
+
+        $isStale = $espionageReportModel->created_at !== null
+            && ((int)Date::now()->timestamp - (int)$espionageReportModel->created_at->timestamp) >= EspionageIntelService::STALE_AGE_SECONDS;
+
+        $viewerAllianceId = $viewer !== null ? (int)($viewer->getUser()->alliance_id ?? 0) : 0;
+        $canShareAlliance = $viewerAllianceId > 0 && $espionageReportModel->id > 0;
+        $isSharedAlliance = $canShareAlliance && $this->isSharedWithViewerAlliance($espionageReportModel, $viewer);
+
+        $this->triageAttributesCache = [
+            'kind' => 'espionage',
+            'loot' => $lootTotal,
+            'high_loot' => $lootTotal >= self::TRIAGE_HIGH_LOOT_THRESHOLD ? 1 : 0,
+            'undefended' => $isUndefended ? 1 : 0,
+            'debris' => $debrisTotal,
+            'has_debris' => $debrisTotal > 0 ? 1 : 0,
+            'stale' => $isStale ? 1 : 0,
+            'can_share' => $canShareAlliance ? 1 : 0,
+            'shared' => $isSharedAlliance ? 1 : 0,
+            'unshared' => ($canShareAlliance && !$isSharedAlliance) ? 1 : 0,
+        ];
+
+        return $this->triageAttributesCache;
     }
 
     /**
@@ -297,12 +406,7 @@ class EspionageReport extends GameMessage
 
         $viewerAllianceId = $viewer !== null ? (int)($viewer->getUser()->alliance_id ?? 0) : 0;
         $canShareAlliance = $viewerAllianceId > 0 && $espionageReportModel->id > 0;
-        $isSharedAlliance = $canShareAlliance
-            && AllianceSharedIntel::query()
-                ->where('alliance_id', $viewerAllianceId)
-                ->where('espionage_report_id', $espionageReportModel->id)
-                ->where('expires_at', '>', Date::now())
-                ->exists();
+        $isSharedAlliance = $canShareAlliance && $this->isSharedWithViewerAlliance($espionageReportModel, $viewer);
 
         $galaxy = (int)$espionageReportModel->planet_galaxy;
         $system = (int)$espionageReportModel->planet_system;
