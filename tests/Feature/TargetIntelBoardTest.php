@@ -452,7 +452,7 @@ class TargetIntelBoardTest extends IsolatedAccountTestCase
         // HTTP render of /intel?scope=alliance shows sharer, note, and expiry
         $alliancePage = $this->get(route('intel.index', ['scope' => 'alliance']));
         $alliancePage->assertStatus(200);
-        $alliancePage->assertSee($teammate->username, false);
+        $alliancePage->assertSee((string)$teammate->username);
         $alliancePage->assertSee('Fleet sitting, coordinate ACS!', false);
         $alliancePage->assertSee('[IRON]', false);
 
@@ -460,7 +460,7 @@ class TargetIntelBoardTest extends IsolatedAccountTestCase
         $this->assertTrue($intelService->canAccessEspionageReport($founderService, $newerReport->id));
         $simFounder = $this->get(route('simulator.index', ['espionage_report' => $newerReport->id]));
         $simFounder->assertStatus(200);
-        $simFounder->assertSee((string)$targetUser->username, false);
+        $simFounder->assertSee((string)$targetUser->username);
 
         // 5. Outsider (different alliance) sees ZERO rows on Alliance Intel & CANNOT simulate shared report!
         $this->switchActingUser($outsider->id);
@@ -1292,6 +1292,186 @@ class TargetIntelBoardTest extends IsolatedAccountTestCase
         $reloadedPage->assertStatus(200);
         $reloadedPage->assertSee('Officer callout: wave 2 clear');
         $reloadedPage->assertDontSee('ia-intel-exp-pill is-expiring', false);
+    }
+
+    public function testMyIntelBulkShareBarCountsFilteredUnsharedAndPushesToAllianceIntel(): void
+    {
+        $intelService = resolve(EspionageIntelService::class);
+        $allianceService = resolve(AllianceService::class);
+
+        $scout = User::findOrFail($this->currentUserId);
+
+        // Create 3 distinct target worlds:
+        // - Target A: undefended (will be pre-shared)
+        // - Target B: undefended (unshared)
+        // - Target C: defended (unshared)
+        $targetA = $this->createForeignPlanet();
+        $targetB = $this->createForeignPlanet();
+        $targetC = $this->createForeignPlanet();
+
+        $coordsA = $targetA->getPlanetCoordinates();
+        $coordsB = $targetB->getPlanetCoordinates();
+        $coordsC = $targetC->getPlanetCoordinates();
+
+        $reportA = $this->createOwnedEspionageReport(
+            ownerUserId: $scout->id,
+            targetUserId: $this->planetUser($targetA)->id,
+            galaxy: $coordsA->galaxy,
+            system: $coordsA->system,
+            position: $coordsA->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 600000, 'crystal' => 300000, 'deuterium' => 50000],
+            ships: [],
+            defense: [],
+            activityMinutes: 90,
+            ageMinutes: 20,
+        );
+
+        $reportB = $this->createOwnedEspionageReport(
+            ownerUserId: $scout->id,
+            targetUserId: $this->planetUser($targetB)->id,
+            galaxy: $coordsB->galaxy,
+            system: $coordsB->system,
+            position: $coordsB->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 450000, 'crystal' => 200000, 'deuterium' => 40000],
+            ships: [],
+            defense: [],
+            activityMinutes: 75,
+            ageMinutes: 15,
+        );
+
+        $reportC = $this->createOwnedEspionageReport(
+            ownerUserId: $scout->id,
+            targetUserId: $this->planetUser($targetC)->id,
+            galaxy: $coordsC->galaxy,
+            system: $coordsC->system,
+            position: $coordsC->position,
+            planetType: PlanetType::Planet->value,
+            resources: ['metal' => 800000, 'crystal' => 400000, 'deuterium' => 80000],
+            ships: [],
+            defense: ['rocket_launcher' => 25],
+            activityMinutes: 60,
+            ageMinutes: 10,
+        );
+
+        // 1. Solo unallied commander does NOT see the Alliance Bulk Share bar
+        $soloPlayer = resolve(PlayerServiceFactory::class)->make($scout->id);
+        $soloBoard = $intelService->getTargetIntelBoard($soloPlayer);
+        $this->assertSame(0, $soloBoard['summary']['visible_unshared_targets']);
+
+        $soloPage = $this->get(route('intel.index'));
+        $soloPage->assertStatus(200);
+        $soloPage->assertDontSee('id="iaIntelBulkShareBar"', false);
+
+        // 2. Create alliance [SCT] with a teammate and pre-share Target A
+        $alliance = $allianceService->createAlliance($scout->id, 'SCT', 'Scout Corps');
+
+        $teammatePlanet = $this->createForeignPlanet();
+        $teammate = $this->planetUser($teammatePlanet);
+        $teammate->alliance_id = $alliance->id;
+        $teammate->save();
+        AllianceMember::create([
+            'alliance_id' => $alliance->id,
+            'user_id' => $teammate->id,
+            'joined_at' => Date::now(),
+        ]);
+
+        $this->switchActingUser($scout->id);
+        $this->postJson(route('intel.share'), [
+            'espionage_report_id' => $reportA->id,
+            'ttl_hours' => 48,
+        ])->assertStatus(200)->assertJsonPath('success', true);
+
+        // 3. Verify service summary counts for unfiltered, filtered, and alliance scopes
+        $scoutPlayer = resolve(PlayerServiceFactory::class)->make($scout->id);
+        $unfilteredBoard = $intelService->getTargetIntelBoard($scoutPlayer);
+        $this->assertSame(3, $unfilteredBoard['summary']['filtered_targets']);
+        $this->assertSame(2, $unfilteredBoard['summary']['visible_unshared_targets']);
+
+        $undefendedBoard = $intelService->getTargetIntelBoard(
+            player: $scoutPlayer,
+            filters: ['undefended_only' => true],
+        );
+        $this->assertSame(2, $undefendedBoard['summary']['filtered_targets']);
+        $this->assertSame(1, $undefendedBoard['summary']['visible_unshared_targets']);
+
+        $allianceBoard = $intelService->getTargetIntelBoard(
+            player: $scoutPlayer,
+            scope: EspionageIntelService::SCOPE_ALLIANCE,
+        );
+        $this->assertSame(0, $allianceBoard['summary']['visible_unshared_targets']);
+
+        // 4. Verify My Intel renders bulk share bar with exact unfiltered & filtered counts
+        $myIntelPage = $this->get(route('intel.index'));
+        $myIntelPage->assertStatus(200);
+        $myIntelPage->assertSee('id="iaIntelBulkShareBar"', false);
+        $myIntelPage->assertSee('id="iaIntelBulkShareTtl"', false);
+        $myIntelPage->assertSee('id="iaIntelBulkShareBtn"', false);
+        $myIntelPage->assertSee('data-unshared-count="2"', false);
+        $myIntelPage->assertSee('data-is-shared="1"', false);
+        $myIntelPage->assertSee('data-is-shared="0"', false);
+        $myIntelPage->assertSee(__('t_ingame.intel.bulk_share_btn', ['count' => 2]));
+        $myIntelPage->assertSee(__('t_ingame.intel.bulk_share_meta', [
+            'unshared' => 2,
+            'filtered' => 3,
+            'tag' => 'SCT',
+        ]));
+
+        $filteredPage = $this->get(route('intel.index', ['undefended_only' => 1]));
+        $filteredPage->assertStatus(200);
+        $filteredPage->assertSee('id="iaIntelBulkShareBar"', false);
+        $filteredPage->assertSee('data-unshared-count="1"', false);
+        $filteredPage->assertSee(__('t_ingame.intel.bulk_share_btn', ['count' => 1]));
+
+        // Alliance Intel tab does NOT render the My Intel bulk share bar
+        $alliancePage = $this->get(route('intel.index', ['scope' => 'alliance']));
+        $alliancePage->assertStatus(200);
+        $alliancePage->assertDontSee('id="iaIntelBulkShareBar"', false);
+
+        // 5. Bulk-share the remaining unshared reports (B and C) with 72h TTL and optional note
+        $bulkRes = $this->postJson(route('intel.share.bulk'), [
+            'espionage_report_ids' => [$reportB->id, $reportC->id],
+            'ttl_hours' => 72,
+            'note' => '  Scout   sweep  ',
+        ]);
+        $bulkRes->assertStatus(200);
+        $bulkRes->assertJsonPath('success', true);
+        $bulkRes->assertJsonPath('shared_count', 2);
+        $bulkRes->assertJsonPath('failed_count', 0);
+
+        $sharedIds = $bulkRes->json('shared_report_ids');
+        $this->assertIsArray($sharedIds);
+        $this->assertContains($reportB->id, $sharedIds);
+        $this->assertContains($reportC->id, $sharedIds);
+
+        foreach ([$reportB->id, $reportC->id] as $rid) {
+            $record = AllianceSharedIntel::where('alliance_id', $alliance->id)
+                ->where('espionage_report_id', $rid)
+                ->firstOrFail();
+            $this->assertSame('Scout sweep', $record->note);
+            $this->assertGreaterThan(Date::now()->addHours(71)->timestamp, $record->expires_at->timestamp);
+            $this->assertLessThanOrEqual(Date::now()->addHours(73)->timestamp, $record->expires_at->timestamp);
+        }
+
+        // 6. Reloading My Intel now shows 0 unshared targets and all-shared status
+        $afterPage = $this->get(route('intel.index'));
+        $afterPage->assertStatus(200);
+        $afterPage->assertSee('data-unshared-count="0"', false);
+        $afterPage->assertSee(__('t_ingame.intel.bulk_share_btn_empty'));
+        $afterPage->assertSee(__('t_ingame.intel.bulk_share_all_done', [
+            'filtered' => 3,
+            'tag' => 'SCT',
+        ]));
+
+        // 7. Teammate sees all 3 targets on Alliance Intel
+        $this->switchActingUser($teammate->id);
+        $teammatePage = $this->get(route('intel.index', ['scope' => 'alliance']));
+        $teammatePage->assertStatus(200);
+        $teammatePage->assertSee('[' . $coordsA->asString() . ']');
+        $teammatePage->assertSee('[' . $coordsB->asString() . ']');
+        $teammatePage->assertSee('[' . $coordsC->asString() . ']');
+        $teammatePage->assertSee('Scout sweep');
     }
 
     private function switchActingUser(int $userId): void

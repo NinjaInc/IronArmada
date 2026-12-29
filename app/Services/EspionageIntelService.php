@@ -116,7 +116,8 @@ class EspionageIntelService
     public function shareReportsBulkWithAlliance(
         PlayerService $player,
         array $espionageReportIds,
-        int $ttlHours = AllianceSharedIntel::DEFAULT_TTL_HOURS
+        int $ttlHours = AllianceSharedIntel::DEFAULT_TTL_HOURS,
+        string|null $note = null
     ): array {
         $allianceId = (int)($player->getUser()->alliance_id ?? 0);
         if ($allianceId <= 0) {
@@ -147,7 +148,7 @@ class EspionageIntelService
 
         foreach ($uniqueIds as $reportId) {
             try {
-                $this->shareReportWithAlliance($player, $reportId, $validatedTtl, null);
+                $this->shareReportWithAlliance($player, $reportId, $validatedTtl, $note);
                 $sharedReportIds[] = $reportId;
             } catch (Exception) {
                 $failedCount++;
@@ -986,6 +987,7 @@ class EspionageIntelService
         $filteredLootTotal = 0;
         $visibleStaleCount = 0;
         $visibleRefreshableCount = 0;
+        $visibleUnsharedCount = 0;
         $expiringSoonCount = 0;
         foreach ($allTargets as $row) {
             if (!empty($row['is_expiring_soon'])) {
@@ -999,6 +1001,13 @@ class EspionageIntelService
             }
             if (!empty($row['has_newer_personal_scan'])) {
                 $visibleRefreshableCount++;
+            }
+            if (
+                $normalizedScope === self::SCOPE_PERSONAL
+                && $viewerAllianceId > 0
+                && empty($row['is_shared_with_alliance'])
+            ) {
+                $visibleUnsharedCount++;
             }
         }
 
@@ -1040,6 +1049,7 @@ class EspionageIntelService
                 'cold_targets' => $coldCount,
                 'stale_targets' => $staleCount,
                 'visible_stale_targets' => $visibleStaleCount,
+                'visible_unshared_targets' => $visibleUnsharedCount,
                 'refreshable_shared_targets' => $allianceRefreshableTotal,
                 'visible_refreshable_shared_targets' => $visibleRefreshableCount,
                 'expiring_soon_targets' => $expiringSoonCount,

@@ -399,6 +399,53 @@
                                     <a href="{{ $resetUrl }}" class="btn_blue">{{ __('t_ingame.intel.reset_filters') }}</a>
                                 </div>
                             @else
+                                @if (!$isAllianceScope && $viewerAlliance !== null)
+                                    @php
+                                        $visibleUnsharedCount = (int)($summary['visible_unshared_targets'] ?? 0);
+                                        $filteredTargetsCount = (int)($summary['filtered_targets'] ?? count($targets));
+                                    @endphp
+                                    <div id="iaIntelBulkShareBar"
+                                         class="ia-intel-bulk-share-bar"
+                                         data-alliance-tag="{{ $viewerAlliance['tag'] }}"
+                                         data-filtered-count="{{ $filteredTargetsCount }}">
+                                        <div class="ia-intel-bulk-share-info">
+                                            <span class="ia-intel-bulk-share-badge">{{ __('t_ingame.intel.bulk_share_badge') }}</span>
+                                            <span id="iaIntelBulkShareMeta" class="ia-intel-bulk-share-meta">
+                                                {{ $visibleUnsharedCount > 0
+                                                    ? __('t_ingame.intel.bulk_share_meta', [
+                                                        'unshared' => $visibleUnsharedCount,
+                                                        'filtered' => $filteredTargetsCount,
+                                                        'tag' => $viewerAlliance['tag'],
+                                                    ])
+                                                    : __('t_ingame.intel.bulk_share_all_done', [
+                                                        'filtered' => $filteredTargetsCount,
+                                                        'tag' => $viewerAlliance['tag'],
+                                                    ]) }}
+                                            </span>
+                                        </div>
+                                        <div class="ia-intel-bulk-share-controls">
+                                            <select id="iaIntelBulkShareTtl"
+                                                    class="ia-intel-bulk-share-ttl"
+                                                    aria-label="{{ __('t_ingame.intel.bulk_share_ttl_aria') }}"
+                                                    @if ($visibleUnsharedCount === 0) disabled @endif>
+                                                <option value="24">{{ __('t_ingame.intel.ttl_24h') }}</option>
+                                                <option value="48" selected>{{ __('t_ingame.intel.ttl_48h') }}</option>
+                                                <option value="72">{{ __('t_ingame.intel.ttl_72h') }}</option>
+                                                <option value="168">{{ __('t_ingame.intel.ttl_7d') }}</option>
+                                            </select>
+                                            <button type="button"
+                                                    id="iaIntelBulkShareBtn"
+                                                    class="ia-intel-bulk-share-btn"
+                                                    data-unshared-count="{{ $visibleUnsharedCount }}"
+                                                    title="{{ __('t_ingame.intel.bulk_share_btn_title') }}"
+                                                    @if ($visibleUnsharedCount === 0) disabled @endif>
+                                                {{ $visibleUnsharedCount > 0
+                                                    ? __('t_ingame.intel.bulk_share_btn', ['count' => $visibleUnsharedCount])
+                                                    : __('t_ingame.intel.bulk_share_btn_empty') }}
+                                            </button>
+                                        </div>
+                                    </div>
+                                @endif
                                 @if ($summary['visible_stale_targets'] > 0)
                                     @php
                                         $sweepBlockedReason = '';
@@ -726,6 +773,7 @@
                                                                 <button type="button"
                                                                         class="ia-intel-act-btn is-ally-share js-intel-open-share"
                                                                         data-report-id="{{ $row['report_id'] }}"
+                                                                        data-is-shared="{{ $row['is_shared_with_alliance'] ? '1' : '0' }}"
                                                                         data-target-label="{{ $row['planet_name'] }} [{{ $row['coords'] }}]"
                                                                         data-current-note="{{ $row['shared_note'] ?? '' }}">
                                                                     {{ $row['is_shared_with_alliance'] ? __('t_ingame.intel.btn_update_share') : __('t_ingame.intel.btn_share_ally') }}
@@ -862,6 +910,7 @@
         (function () {
             const spyUrl = @json(route('fleet.dispatch.sendminifleet'));
             const shareUrl = @json(route('intel.share'));
+            const bulkShareUrl = @json(route('intel.share.bulk'));
             const updateShareUrl = @json(route('intel.update'));
             const refreshUrl = @json(route('intel.refresh'));
             const unshareUrl = @json(route('intel.unshare'));
@@ -884,6 +933,13 @@
                 sharing: @json(__('t_ingame.intel.sharing_btn')),
                 shareConfirm: @json(__('t_ingame.intel.share_confirm_btn')),
                 shareError: @json(__('t_ingame.intel.share_error')),
+                sharedBadge: @json(__('t_ingame.intel.shared_badge')),
+                bulkShareMeta: @json(__('t_ingame.intel.bulk_share_meta')),
+                bulkShareAllDone: @json(__('t_ingame.intel.bulk_share_all_done')),
+                bulkShareBtn: @json(__('t_ingame.intel.bulk_share_btn')),
+                bulkShareBtnEmpty: @json(__('t_ingame.intel.bulk_share_btn_empty')),
+                bulkShareRunning: @json(__('t_ingame.intel.bulk_share_running')),
+                bulkShareNone: @json(__('t_ingame.intel.bulk_share_none')),
                 unshareBtn: @json(__('t_ingame.intel.btn_unshare')),
                 updateShareBtn: @json(__('t_ingame.intel.btn_update_share')),
                 refreshShareBtn: @json(__('t_ingame.intel.btn_refresh_share')),
@@ -1394,6 +1450,72 @@
                 });
             }
 
+            const bulkShareBarEl = document.getElementById('iaIntelBulkShareBar');
+            const bulkShareMetaEl = document.getElementById('iaIntelBulkShareMeta');
+            const bulkShareTtlEl = document.getElementById('iaIntelBulkShareTtl');
+            const bulkShareBtn = document.getElementById('iaIntelBulkShareBtn');
+            let bulkShareRunning = false;
+
+            function getUnsharedShareButtons() {
+                return Array.from(document.querySelectorAll('.js-intel-open-share[data-is-shared="0"]'));
+            }
+
+            function markPersonalRowShared(btn) {
+                if (!btn) return;
+                btn.dataset.isShared = '1';
+                btn.textContent = labels.updateShareBtn;
+
+                const rowEl = btn.closest('tr');
+                if (!rowEl || rowEl.querySelector('.js-row-shared-badge')) return;
+
+                const targetCell = rowEl.querySelector('td');
+                if (!targetCell) return;
+
+                const metaDiv = document.createElement('div');
+                metaDiv.className = 'ia-intel-shared-meta js-row-shared-badge';
+                const pill = document.createElement('span');
+                pill.className = 'ia-intel-shared-pill';
+                pill.textContent = labels.sharedBadge;
+                metaDiv.appendChild(pill);
+
+                const noteBlock = targetCell.querySelector('.js-row-note-block');
+                if (noteBlock) {
+                    targetCell.insertBefore(metaDiv, noteBlock);
+                } else {
+                    targetCell.appendChild(metaDiv);
+                }
+            }
+
+            function refreshBulkShareBar() {
+                if (!bulkShareBarEl || !bulkShareBtn) return;
+                const unsharedCount = getUnsharedShareButtons().length;
+                const filteredCount = bulkShareBarEl.dataset.filteredCount || '0';
+                const allianceTag = bulkShareBarEl.dataset.allianceTag || '';
+
+                bulkShareBtn.dataset.unsharedCount = String(unsharedCount);
+                bulkShareBtn.disabled = bulkShareRunning || unsharedCount === 0;
+                bulkShareBtn.textContent = unsharedCount > 0
+                    ? interpolate(labels.bulkShareBtn, { count: unsharedCount })
+                    : labels.bulkShareBtnEmpty;
+
+                if (bulkShareTtlEl) {
+                    bulkShareTtlEl.disabled = bulkShareRunning || unsharedCount === 0;
+                }
+
+                if (bulkShareMetaEl) {
+                    bulkShareMetaEl.textContent = unsharedCount > 0
+                        ? interpolate(labels.bulkShareMeta, {
+                            unshared: unsharedCount,
+                            filtered: filteredCount,
+                            tag: allianceTag,
+                        })
+                        : interpolate(labels.bulkShareAllDone, {
+                            filtered: filteredCount,
+                            tag: allianceTag,
+                        });
+                }
+            }
+
             if (confirmBtn && reportIdInput) {
                 confirmBtn.addEventListener('click', function () {
                     const reportId = reportIdInput.value;
@@ -1425,13 +1547,14 @@
                             if (data && data.success) {
                                 if (drawer) drawer.style.display = 'none';
                                 if (activeShareButton) {
-                                    const wasAlreadyShared = activeShareButton.textContent.trim() === labels.updateShareBtn;
-                                    activeShareButton.textContent = labels.updateShareBtn;
+                                    const wasAlreadyShared = activeShareButton.dataset.isShared === '1';
+                                    markPersonalRowShared(activeShareButton);
                                     activeShareButton.dataset.currentNote = (data.share && data.share.note) ? data.share.note : '';
                                     if (!wasAlreadyShared) {
                                         allianceCount += 1;
                                         if (allianceCountEl) allianceCountEl.textContent = allianceCount.toLocaleString();
                                     }
+                                    refreshBulkShareBar();
                                 }
                                 showToast(data.message || labels.shareConfirm, true);
                             } else {
@@ -1445,6 +1568,106 @@
                             confirmBtn.disabled = false;
                             confirmBtn.textContent = labels.shareConfirm;
                         });
+                });
+            }
+
+            if (bulkShareBtn) {
+                bulkShareBtn.addEventListener('click', async function () {
+                    if (bulkShareBtn.disabled || bulkShareRunning) return;
+
+                    const unsharedBtns = getUnsharedShareButtons();
+                    const btnByReportId = new Map();
+                    const reportIds = [];
+                    unsharedBtns.forEach(function (btn) {
+                        const id = (btn.dataset.reportId || '').trim();
+                        if (id && !btnByReportId.has(id)) {
+                            btnByReportId.set(id, btn);
+                            reportIds.push(id);
+                        }
+                    });
+
+                    if (reportIds.length === 0) {
+                        refreshBulkShareBar();
+                        showToast(labels.bulkShareNone, true);
+                        return;
+                    }
+
+                    bulkShareRunning = true;
+                    bulkShareBtn.disabled = true;
+                    if (bulkShareTtlEl) bulkShareTtlEl.disabled = true;
+                    bulkShareBtn.textContent = interpolate(labels.bulkShareRunning, { count: reportIds.length });
+
+                    const ttlHours = bulkShareTtlEl ? bulkShareTtlEl.value : '48';
+                    let totalShared = 0;
+                    let lastMessage = '';
+                    let hadError = false;
+
+                    try {
+                        for (let offset = 0; offset < reportIds.length; offset += 100) {
+                            const chunk = reportIds.slice(offset, offset + 100);
+                            const body = new URLSearchParams();
+                            body.append('_token', csrfToken);
+                            body.append('ttl_hours', ttlHours);
+                            chunk.forEach(function (id) {
+                                body.append('espionage_report_ids[]', id);
+                            });
+
+                            const res = await fetch(bulkShareUrl, {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                                    'X-Requested-With': 'XMLHttpRequest',
+                                    'Accept': 'application/json',
+                                },
+                                body: body.toString(),
+                            });
+
+                            let data = null;
+                            try {
+                                data = await res.json();
+                            } catch (_) {
+                                data = null;
+                            }
+
+                            if (data && data.newAjaxToken) {
+                                csrfToken = data.newAjaxToken;
+                            }
+                            if (data && data.message) {
+                                lastMessage = data.message;
+                            }
+
+                            if (data && Array.isArray(data.shared_report_ids)) {
+                                data.shared_report_ids.forEach(function (sharedId) {
+                                    const btn = btnByReportId.get(String(sharedId));
+                                    if (btn && btn.dataset.isShared !== '1') {
+                                        markPersonalRowShared(btn);
+                                        totalShared += 1;
+                                        allianceCount += 1;
+                                    }
+                                });
+                            }
+
+                            if (!res.ok || !data || !data.success) {
+                                hadError = true;
+                                break;
+                            }
+                        }
+
+                        if (allianceCountEl) {
+                            allianceCountEl.textContent = allianceCount.toLocaleString();
+                        }
+
+                        if (totalShared > 0 && !hadError) {
+                            showToast(lastMessage || labels.shareConfirm, true);
+                        } else {
+                            showToast(lastMessage || labels.shareError, false);
+                        }
+                    } catch (_) {
+                        showToast(labels.shareError, false);
+                    } finally {
+                        bulkShareRunning = false;
+                        refreshBulkShareBar();
+                    }
                 });
             }
 

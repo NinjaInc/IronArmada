@@ -118,9 +118,11 @@ class TargetIntelController extends OGameController
         }
 
         $ttlHours = (int)$request->input('ttl_hours', AllianceSharedIntel::DEFAULT_TTL_HOURS);
+        $noteInput = $request->input('note');
+        $note = is_string($noteInput) ? $noteInput : null;
 
         try {
-            $result = $intelService->shareReportsBulkWithAlliance($player, $rawIds, $ttlHours);
+            $result = $intelService->shareReportsBulkWithAlliance($player, $rawIds, $ttlHours, $note);
         } catch (Exception $e) {
             return response()->json([
                 'success' => false,

@@ -5078,6 +5078,85 @@ li.ia-msg-triage-empty {
     }
 }
 
+/* ===== Target Intel Board — Alliance Bulk Share Bar ===== */
+.ia-intel-bulk-share-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+    padding: 7px 10px;
+    background: linear-gradient(90deg, rgba(94, 72, 188, .22), rgba(14, 24, 38, .94));
+    border: 1px solid rgba(154, 132, 238, .48);
+    border-left: 3px solid #9a84ee;
+    border-radius: 3px;
+    font-size: 11px;
+    color: var(--ia-ink2);
+}
+.ia-intel-bulk-share-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+}
+.ia-intel-bulk-share-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    background: rgba(94, 72, 188, .35);
+    border: 1px solid rgba(176, 156, 250, .68);
+    color: #eae4ff;
+}
+.ia-intel-bulk-share-meta {
+    color: #c6d8ec;
+    font-variant-numeric: tabular-nums;
+}
+.ia-intel-bulk-share-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.ia-intel-bulk-share-ttl {
+    padding: 3px 6px;
+    border-radius: 2px;
+    border: 1px solid rgba(154, 132, 238, .5);
+    background: rgba(10, 18, 30, .92);
+    color: #e4eeff;
+    font-family: inherit;
+    font-size: 11px;
+}
+.ia-intel-bulk-share-ttl:disabled {
+    opacity: .5;
+}
+.ia-intel-bulk-share-btn {
+    padding: 4px 10px;
+    border-radius: 2px;
+    border: 1px solid rgba(174, 154, 252, .78);
+    background: rgba(98, 74, 198, .38);
+    color: #f2edff;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color .14s ease, border-color .14s ease, color .14s ease, opacity .14s ease;
+}
+.ia-intel-bulk-share-btn:hover:not(:disabled) {
+    background: rgba(114, 88, 224, .58);
+    border-color: #e2d8ff;
+    color: #ffffff;
+}
+.ia-intel-bulk-share-btn:disabled {
+    opacity: .46;
+    cursor: default;
+}
+
+
 
 
 

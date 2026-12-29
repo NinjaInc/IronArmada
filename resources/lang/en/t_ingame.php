@@ -2832,5 +2832,16 @@ return [
         'error_cannot_edit_share'   => 'Only the original sharer or an alliance officer can edit this shared report.',
         'error_edit_empty_request'  => 'Provide an updated tactical note or a TTL extension.',
         'error_invalid_extend_hours' => 'Invalid TTL extension increment selected.',
+
+        // Alliance Shared Intel Bulk Share from My Intel
+        'bulk_share_badge'          => 'Alliance Bulk Share',
+        'bulk_share_meta'           => ':unshared of :filtered filtered target(s) not yet shared with [:tag]',
+        'bulk_share_all_done'       => 'All :filtered filtered target(s) are already shared with [:tag].',
+        'bulk_share_btn'            => 'Share All Filtered Unshared (:count)',
+        'bulk_share_btn_empty'      => 'Share All Filtered Unshared (0)',
+        'bulk_share_btn_title'      => 'Push every currently visible unshared espionage report to your Alliance Intel tab in one click',
+        'bulk_share_running'        => 'Sharing :count...',
+        'bulk_share_ttl_aria'       => 'Expiry duration for bulk alliance share',
+        'bulk_share_none'           => 'All filtered targets are already shared with your alliance.',
     ],
 ];
