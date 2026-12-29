@@ -277,7 +277,19 @@
                     </div>
                 </form>
             </div>
-            <div id="iaGalaxySweepBar" role="region" aria-label="{{ __('t_ingame.galaxy.sweep_bar_label') }}">
+            @php
+                $initialSweepMode = in_array($sweep_mode ?? 'both', ['both', 'inactive', 'unscouted'], true)
+                    ? (string)$sweep_mode
+                    : 'both';
+                $initialProbeCount = max(1, (int)($default_probe_count ?? 1));
+                $maxProbeCount = (int)($max_probe_count ?? \OGame\Services\EspionageIntelService::MAX_PROBE_COUNT);
+                $initialStartBtnLabel = match ($initialSweepMode) {
+                    'inactive' => __('t_ingame.galaxy.sweep_btn_inactive', ['count' => 0]),
+                    'unscouted' => __('t_ingame.galaxy.sweep_btn_unscouted', ['count' => 0]),
+                    default => __('t_ingame.galaxy.sweep_btn_label', ['count' => 0]),
+                };
+            @endphp
+            <div id="iaGalaxySweepBar" role="region" aria-label="{{ __('t_ingame.galaxy.sweep_bar_label') }}" data-sweep-mode="{{ $initialSweepMode }}">
                 <div class="ia-galaxy-sweep-top">
                     <div class="ia-galaxy-sweep-controls">
                         <button type="button"
@@ -285,7 +297,7 @@
                                 class="ia-galaxy-sweep-btn"
                                 title="{{ __('t_ingame.galaxy.sweep_btn_title') }}"
                                 disabled>
-                            {{ __('t_ingame.galaxy.sweep_btn_label', ['count' => 0]) }}
+                            {{ $initialStartBtnLabel }}
                         </button>
                         <button type="button"
                                 id="iaGalaxySweepStopBtn"
@@ -295,22 +307,25 @@
                         </button>
                         <div class="ia-galaxy-sweep-modes" role="group" aria-label="{{ __('t_ingame.galaxy.sweep_bar_label') }}">
                             <button type="button"
-                                    class="ia-galaxy-sweep-mode js-galaxy-sweep-mode is-active"
+                                    class="ia-galaxy-sweep-mode js-galaxy-sweep-mode {{ $initialSweepMode === 'both' ? 'is-active' : '' }}"
                                     data-sweep-mode="both"
-                                    aria-pressed="true">
-                                {{ __('t_ingame.galaxy.sweep_mode_both') }}
+                                    aria-pressed="{{ $initialSweepMode === 'both' ? 'true' : 'false' }}">
+                                <span>{{ __('t_ingame.galaxy.sweep_mode_both') }}</span>
+                                <span class="ia-galaxy-sweep-mode-count" data-sweep-mode-count="both">0</span>
                             </button>
                             <button type="button"
-                                    class="ia-galaxy-sweep-mode js-galaxy-sweep-mode"
+                                    class="ia-galaxy-sweep-mode js-galaxy-sweep-mode {{ $initialSweepMode === 'inactive' ? 'is-active' : '' }}"
                                     data-sweep-mode="inactive"
-                                    aria-pressed="false">
-                                {{ __('t_ingame.galaxy.sweep_mode_inactive') }}
+                                    aria-pressed="{{ $initialSweepMode === 'inactive' ? 'true' : 'false' }}">
+                                <span>{{ __('t_ingame.galaxy.sweep_mode_inactive') }}</span>
+                                <span class="ia-galaxy-sweep-mode-count" data-sweep-mode-count="inactive">0</span>
                             </button>
                             <button type="button"
-                                    class="ia-galaxy-sweep-mode js-galaxy-sweep-mode"
+                                    class="ia-galaxy-sweep-mode js-galaxy-sweep-mode {{ $initialSweepMode === 'unscouted' ? 'is-active' : '' }}"
                                     data-sweep-mode="unscouted"
-                                    aria-pressed="false">
-                                {{ __('t_ingame.galaxy.sweep_mode_unscouted') }}
+                                    aria-pressed="{{ $initialSweepMode === 'unscouted' ? 'true' : 'false' }}">
+                                <span>{{ __('t_ingame.galaxy.sweep_mode_unscouted') }}</span>
+                                <span class="ia-galaxy-sweep-mode-count" data-sweep-mode-count="unscouted">0</span>
                             </button>
                         </div>
                     </div>
@@ -318,10 +333,34 @@
                         {{ __('t_ingame.galaxy.sweep_meta_ready', [
                             'eligible' => 0,
                             'slots' => max(0, (int)($max_slots ?? 0) - (int)($used_slots ?? 0)),
-                            'probes' => (int)($default_probe_count ?? 1),
+                            'probes' => $initialProbeCount,
                             'available' => (int)($espionage_probe_count ?? 0),
                         ]) }}
                     </span>
+                </div>
+                <div class="ia-galaxy-sweep-prefs">
+                    <span class="ia-galaxy-probe-label">{{ __('t_ingame.galaxy.sweep_probes_label') }}:</span>
+                    <div class="ia-galaxy-probe-presets">
+                        @foreach ([1, 3, 5, 10] as $presetProbes)
+                            <button type="button"
+                                    class="ia-galaxy-probe-preset js-galaxy-probe-preset {{ $initialProbeCount === $presetProbes ? 'is-active' : '' }}"
+                                    data-probes="{{ $presetProbes }}"
+                                    aria-pressed="{{ $initialProbeCount === $presetProbes ? 'true' : 'false' }}">
+                                {{ $presetProbes }}
+                            </button>
+                        @endforeach
+                    </div>
+                    <input type="number"
+                           id="iaGalaxySweepProbeInput"
+                           class="ia-galaxy-probe-input"
+                           min="1"
+                           max="{{ $maxProbeCount }}"
+                           value="{{ $initialProbeCount }}"
+                           aria-label="{{ __('t_ingame.galaxy.sweep_probes_label') }}">
+                    <button type="button" id="iaGalaxySweepSaveProbesBtn" class="ia-galaxy-probe-save">
+                        {{ __('t_ingame.intel.save_probes_btn') }}
+                    </button>
+                    <span class="ia-galaxy-probe-hint">{{ __('t_ingame.galaxy.sweep_probes_hint') }}</span>
                 </div>
                 <div id="iaGalaxySweepProgressWrap" class="ia-galaxy-sweep-progress-wrap" hidden>
                     <progress id="iaGalaxySweepProgress" class="ia-galaxy-sweep-progress" value="0" max="1"></progress>
@@ -1003,9 +1042,12 @@
 
             // Galaxy Quick-Spy Batch System Sweep (sequential AJAX queue matching /intel Stale Sweep)
             (function ($) {
+                var sweepBarEl = document.getElementById('iaGalaxySweepBar');
                 var startBtn = document.getElementById('iaGalaxySweepStartBtn');
                 var stopBtn = document.getElementById('iaGalaxySweepStopBtn');
                 var metaEl = document.getElementById('iaGalaxySweepMeta');
+                var probeInputEl = document.getElementById('iaGalaxySweepProbeInput');
+                var saveProbesBtn = document.getElementById('iaGalaxySweepSaveProbesBtn');
                 var progressWrapEl = document.getElementById('iaGalaxySweepProgressWrap');
                 var progressEl = document.getElementById('iaGalaxySweepProgress');
                 var statusEl = document.getElementById('iaGalaxySweepStatus');
@@ -1014,18 +1056,22 @@
                 }
 
                 var spyUrl = @json(route('fleet.dispatch.sendminifleet'));
+                var probePrefUrl = @json(route('intel.probes'));
+                var sweepModeUrl = @json(route('galaxy.sweep-mode'));
                 var csrfToken = @json(csrf_token());
                 var usedSlots = {{ (int)($used_slots ?? 0) }};
                 var maxSlots = {{ (int)($max_slots ?? 0) }};
                 var probesAvailable = {{ (int)($espionage_probe_count ?? 0) }};
-                var probesPerMission = {{ (int)($default_probe_count ?? 1) }};
+                var probesPerMission = {{ $initialProbeCount }};
+                var maxProbeCount = {{ $maxProbeCount }};
                 var canEspionage = {{ ((int)($espionage_tech_level ?? 0)) > 0 ? 'true' : 'false' }};
-                var currentMode = 'both';
+                var currentMode = @json($initialSweepMode);
                 var currentTargets = [];
                 var dispatchedKeys = {};
                 var sweepRunning = false;
                 var sweepStopRequested = false;
                 var sweepSleepCancel = null;
+                var savingProbePref = false;
 
                 var labels = {
                     btnBoth: @json(__('t_ingame.galaxy.sweep_btn_label')),
@@ -1043,7 +1089,10 @@
                     done: @json(__('t_ingame.galaxy.sweep_done')),
                     stopped: @json(__('t_ingame.galaxy.sweep_stopped')),
                     haltedReason: @json(__('t_ingame.galaxy.sweep_halted_reason')),
-                    networkError: @json(__('t_ingame.galaxy.sweep_network_error'))
+                    networkError: @json(__('t_ingame.galaxy.sweep_network_error')),
+                    saveProbes: @json(__('t_ingame.intel.save_probes_btn')),
+                    savingProbes: @json(__('t_ingame.intel.saving_probes_btn')),
+                    probesRangeError: @json(__('t_ingame.intel.probes_range_error', ['max' => $maxProbeCount]))
                 };
 
                 function interpolate(template, vars) {
@@ -1056,22 +1105,37 @@
                     return String(t.galaxy) + ':' + String(t.system) + ':' + String(t.position) + ':' + String(t.type || 1);
                 }
 
-                function getFilteredCandidates() {
+                function getCandidatesForMode(mode) {
                     var list = [];
                     for (var i = 0; i < currentTargets.length; i++) {
                         var t = currentTargets[i];
                         if (dispatchedKeys[targetKey(t)]) {
                             continue;
                         }
-                        if (currentMode === 'inactive' && !t.isInactive) {
+                        if (mode === 'inactive' && !t.isInactive) {
                             continue;
                         }
-                        if (currentMode === 'unscouted' && !t.isUnscouted) {
+                        if (mode === 'unscouted' && !t.isUnscouted) {
                             continue;
                         }
                         list.push(t);
                     }
                     return list;
+                }
+
+                function getFilteredCandidates() {
+                    return getCandidatesForMode(currentMode);
+                }
+
+                function syncProbePresetUi(count) {
+                    if (probeInputEl) {
+                        probeInputEl.value = String(count);
+                    }
+                    $('.js-galaxy-probe-preset').each(function () {
+                        var preset = parseInt($(this).attr('data-probes') || '0', 10);
+                        var active = preset === count;
+                        $(this).toggleClass('is-active', active).attr('aria-pressed', active ? 'true' : 'false');
+                    });
                 }
 
                 function setSweepStatus(message, tone, showBar) {
@@ -1080,20 +1144,49 @@
                     }
                     if (!message && !showBar) {
                         progressWrapEl.hidden = true;
+                        if (progressEl) {
+                            progressEl.hidden = true;
+                        }
                         statusEl.textContent = '';
                         statusEl.className = 'ia-galaxy-sweep-status';
                         return;
                     }
                     progressWrapEl.hidden = false;
+                    if (progressEl) {
+                        progressEl.hidden = !showBar;
+                    }
                     statusEl.textContent = message || '';
                     statusEl.className = 'ia-galaxy-sweep-status' + (tone ? (' is-' + tone) : '');
                 }
 
                 function setModeButtonsDisabled(disabled) {
-                    $('.js-galaxy-sweep-mode').prop('disabled', Boolean(disabled));
+                    var isDisabled = Boolean(disabled);
+                    $('.js-galaxy-sweep-mode').prop('disabled', isDisabled);
+                    $('.js-galaxy-probe-preset').prop('disabled', isDisabled || savingProbePref);
+                    if (probeInputEl) {
+                        probeInputEl.disabled = isDisabled || savingProbePref;
+                    }
+                    if (saveProbesBtn) {
+                        saveProbesBtn.disabled = isDisabled || savingProbePref;
+                    }
+                }
+
+                function refreshModeCountBadges() {
+                    var counts = {
+                        both: getCandidatesForMode('both').length,
+                        inactive: getCandidatesForMode('inactive').length,
+                        unscouted: getCandidatesForMode('unscouted').length
+                    };
+                    $('[data-sweep-mode-count]').each(function () {
+                        var modeKey = String($(this).attr('data-sweep-mode-count') || '');
+                        if (Object.prototype.hasOwnProperty.call(counts, modeKey)) {
+                            $(this).text(String(counts[modeKey]));
+                        }
+                    });
                 }
 
                 function refreshSweepUi() {
+                    refreshModeCountBadges();
                     var candidates = getFilteredCandidates();
                     var freeSlots = Math.max(0, maxSlots - usedSlots);
                     var probeRuns = probesPerMission > 0 ? Math.floor(probesAvailable / probesPerMission) : 0;
@@ -1331,19 +1424,137 @@
                     });
                 }
 
+                function applySweepModeUi(mode) {
+                    currentMode = mode;
+                    if (sweepBarEl) {
+                        sweepBarEl.setAttribute('data-sweep-mode', currentMode);
+                    }
+                    $('.js-galaxy-sweep-mode').each(function () {
+                        var active = String($(this).attr('data-sweep-mode') || '') === currentMode;
+                        $(this).toggleClass('is-active', active).attr('aria-pressed', active ? 'true' : 'false');
+                    });
+                    refreshSweepUi();
+                }
+
+                function persistSweepMode(mode) {
+                    $.ajax({
+                        url: sweepModeUrl,
+                        method: 'POST',
+                        dataType: 'json',
+                        data: {
+                            _token: csrfToken,
+                            mode: mode
+                        }
+                    }).done(function (data) {
+                        if (data && data.newAjaxToken) {
+                            csrfToken = data.newAjaxToken;
+                            if (typeof token !== 'undefined') {
+                                token = data.newAjaxToken;
+                            }
+                        }
+                        if (!sweepRunning && data && data.success && data.message) {
+                            setSweepStatus(data.message, 'ok', false);
+                        }
+                    }).fail(function (xhr) {
+                        var resp = xhr && xhr.responseJSON ? xhr.responseJSON : null;
+                        if (resp && resp.newAjaxToken) {
+                            csrfToken = resp.newAjaxToken;
+                        }
+                    });
+                }
+
+                function saveProbeCount(rawValue) {
+                    if (savingProbePref || sweepRunning) {
+                        return;
+                    }
+                    var parsed = parseInt(String(rawValue), 10);
+                    if (isNaN(parsed) || parsed < 1 || parsed > maxProbeCount) {
+                        setSweepStatus(labels.probesRangeError, 'err', false);
+                        return;
+                    }
+
+                    savingProbePref = true;
+                    setModeButtonsDisabled(sweepRunning);
+                    if (saveProbesBtn) {
+                        saveProbesBtn.textContent = labels.savingProbes;
+                    }
+
+                    $.ajax({
+                        url: probePrefUrl,
+                        method: 'POST',
+                        dataType: 'json',
+                        data: {
+                            _token: csrfToken,
+                            espionage_probes_amount: parsed
+                        }
+                    }).done(function (data) {
+                        if (data && data.newAjaxToken) {
+                            csrfToken = data.newAjaxToken;
+                            if (typeof token !== 'undefined') {
+                                token = data.newAjaxToken;
+                            }
+                        }
+                        if (data && data.success) {
+                            var savedCount = parseInt(String(data.probes_per_mission || parsed), 10);
+                            if (!isNaN(savedCount) && savedCount > 0) {
+                                probesPerMission = savedCount;
+                                spionageAmount = savedCount;
+                            }
+                            syncProbePresetUi(probesPerMission);
+                            refreshSweepUi();
+                            setSweepStatus(data.message || labels.saveProbes, 'ok', false);
+                        } else {
+                            setSweepStatus((data && data.message) ? data.message : labels.probesRangeError, 'err', false);
+                        }
+                    }).fail(function (xhr) {
+                        var resp = xhr && xhr.responseJSON ? xhr.responseJSON : null;
+                        if (resp && resp.newAjaxToken) {
+                            csrfToken = resp.newAjaxToken;
+                        }
+                        var errMsg = (resp && resp.message) ? resp.message : labels.networkError;
+                        setSweepStatus(errMsg, 'err', false);
+                    }).always(function () {
+                        savingProbePref = false;
+                        if (saveProbesBtn) {
+                            saveProbesBtn.textContent = labels.saveProbes;
+                        }
+                        setModeButtonsDisabled(sweepRunning);
+                    });
+                }
+
                 $(document).on('click', '.js-galaxy-sweep-mode', function (e) {
                     e.preventDefault();
                     if (sweepRunning) {
                         return;
                     }
                     var nextMode = String($(this).attr('data-sweep-mode') || 'both');
-                    currentMode = nextMode;
-                    $('.js-galaxy-sweep-mode').each(function () {
-                        var active = String($(this).attr('data-sweep-mode') || '') === currentMode;
-                        $(this).toggleClass('is-active', active).attr('aria-pressed', active ? 'true' : 'false');
-                    });
-                    refreshSweepUi();
+                    applySweepModeUi(nextMode);
+                    persistSweepMode(nextMode);
                 });
+
+                $(document).on('click', '.js-galaxy-probe-preset', function (e) {
+                    e.preventDefault();
+                    if (sweepRunning || savingProbePref) {
+                        return;
+                    }
+                    var preset = parseInt($(this).attr('data-probes') || '1', 10);
+                    if (probeInputEl) {
+                        probeInputEl.value = String(preset);
+                    }
+                    saveProbeCount(preset);
+                });
+
+                if (saveProbesBtn && probeInputEl) {
+                    saveProbesBtn.addEventListener('click', function () {
+                        saveProbeCount(probeInputEl.value);
+                    });
+                    probeInputEl.addEventListener('keydown', function (ev) {
+                        if (ev.key === 'Enter') {
+                            ev.preventDefault();
+                            saveProbeCount(probeInputEl.value);
+                        }
+                    });
+                }
 
                 window.iaGalaxySweepOnSystemLoaded = function (json) {
                     if (sweepRunning) {
@@ -1365,9 +1576,10 @@
                         maxSlots = parseInt(sys.maximumFleetSlots, 10) || 0;
                         probesAvailable = parseInt(sys.availableProbes, 10) || 0;
                         var cfgProbes = parseInt(sys.settingsProbeCount, 10);
-                        if (!isNaN(cfgProbes) && cfgProbes > 0) {
+                        if (!isNaN(cfgProbes) && cfgProbes > 0 && !savingProbePref) {
                             probesPerMission = cfgProbes;
                             spionageAmount = cfgProbes;
+                            syncProbePresetUi(probesPerMission);
                         }
                         if (sys.sweepSummary && typeof sys.sweepSummary.canEspionage === 'boolean') {
                             canEspionage = sys.sweepSummary.canEspionage;

@@ -22,6 +22,7 @@ use OGame\Services\AllianceDiplomacyService;
 use OGame\Services\BuddyService;
 use OGame\Services\CharacterClassService;
 use OGame\Services\DebrisFieldService;
+use OGame\Services\EspionageIntelService;
 use OGame\Services\PhalanxService;
 use OGame\Services\PlanetMoveService;
 use OGame\Services\PlanetService;
@@ -107,6 +108,8 @@ class GalaxyController extends OGameController
             'current_system' => $system,
             'espionage_probe_count' => $planet->getObjectAmount('espionage_probe'),
             'default_probe_count' => max(1, $player->getEspionageProbesAmount()),
+            'max_probe_count' => EspionageIntelService::MAX_PROBE_COUNT,
+            'sweep_mode' => UserPreferencesService::getGalaxySweepMode($player->getUser()),
             'espionage_tech_level' => $player->getResearchLevel('espionage_technology'),
             'recycler_count' => $planet->getObjectAmount('recycler'),
             'interplanetary_missiles_count' => $planet->getObjectAmount('interplanetary_missile'),
@@ -988,6 +991,7 @@ class GalaxyController extends OGameController
                     'inactiveCount' => $sweepInactiveCount,
                     'unscoutedCount' => $sweepUnscoutedCount,
                     'probesPerMission' => $defaultProbeCount,
+                    'sweepMode' => UserPreferencesService::getGalaxySweepMode($player->getUser()),
                     'canEspionage' => $espionageTechLevel > 0,
                 ],
                 'sweepTargets' => $sweepTargets,
@@ -995,6 +999,42 @@ class GalaxyController extends OGameController
                 'toGalaxyLink' => route('galaxy.index', ['galaxy' => $galaxy, 'system' => $system]),
                 'usedFleetSlots' => $usedFleetSlots,
             ],
+        ]);
+    }
+
+    /**
+     * Persist the commander's preferred Galaxy Quick-Spy System Sweep target filter mode.
+     *
+     * @param Request $request
+     * @param PlayerService $player
+     * @return JsonResponse
+     */
+    public function updateSweepMode(Request $request, PlayerService $player): JsonResponse
+    {
+        $rawMode = $request->input('mode');
+        $mode = is_string($rawMode) ? trim($rawMode) : '';
+
+        if (!UserPreferencesService::isValidGalaxySweepMode($mode)) {
+            return response()->json([
+                'success' => false,
+                'message' => (string)__('t_ingame.galaxy.sweep_mode_invalid'),
+                'newAjaxToken' => csrf_token(),
+            ], 422);
+        }
+
+        $saved = UserPreferencesService::setGalaxySweepMode($player->getUser(), $mode);
+
+        $modeLabel = match ($saved) {
+            'inactive' => (string)__('t_ingame.galaxy.sweep_mode_inactive'),
+            'unscouted' => (string)__('t_ingame.galaxy.sweep_mode_unscouted'),
+            default => (string)__('t_ingame.galaxy.sweep_mode_both'),
+        };
+
+        return response()->json([
+            'success' => true,
+            'mode' => $saved,
+            'message' => (string)__('t_ingame.galaxy.sweep_mode_saved', ['mode' => $modeLabel]),
+            'newAjaxToken' => csrf_token(),
         ]);
     }
 

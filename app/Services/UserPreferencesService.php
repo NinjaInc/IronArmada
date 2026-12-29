@@ -44,6 +44,15 @@ class UserPreferencesService
         'msgResultsPerPage' => [10, 25, 50],
     ];
 
+    public const DEFAULT_GALAXY_SWEEP_MODE = 'both';
+
+    /**
+     * Allowed Galaxy Quick-Spy System Sweep filter modes.
+     *
+     * @var array<int, string>
+     */
+    public const GALAXY_SWEEP_MODES = ['both', 'inactive', 'unscouted'];
+
     /**
      * @return array<string, int>
      */
@@ -65,6 +74,35 @@ class UserPreferencesService
     public static function get(User $user, string $key): int
     {
         return self::forUser($user)[$key] ?? 0;
+    }
+
+    public static function isValidGalaxySweepMode(string $mode): bool
+    {
+        return in_array($mode, self::GALAXY_SWEEP_MODES, true);
+    }
+
+    public static function getGalaxySweepMode(User $user): string
+    {
+        $stored = is_array($user->preferences) ? $user->preferences : [];
+        $mode = $stored['galaxy_sweep_mode'] ?? self::DEFAULT_GALAXY_SWEEP_MODE;
+
+        return is_string($mode) && self::isValidGalaxySweepMode($mode)
+            ? $mode
+            : self::DEFAULT_GALAXY_SWEEP_MODE;
+    }
+
+    public static function setGalaxySweepMode(User $user, string $mode): string
+    {
+        $normalized = self::isValidGalaxySweepMode($mode)
+            ? $mode
+            : self::DEFAULT_GALAXY_SWEEP_MODE;
+
+        $prefs = is_array($user->preferences) ? $user->preferences : [];
+        $prefs['galaxy_sweep_mode'] = $normalized;
+        $user->preferences = $prefs;
+        $user->save();
+
+        return $normalized;
     }
 
     /**

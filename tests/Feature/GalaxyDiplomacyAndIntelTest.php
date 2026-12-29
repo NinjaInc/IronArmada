@@ -17,6 +17,7 @@ use OGame\Services\AllianceDiplomacyService;
 use OGame\Services\AllianceService;
 use OGame\Services\PlanetService;
 use OGame\Services\PlayerService;
+use OGame\Services\UserPreferencesService;
 use Tests\IsolatedAccountTestCase;
 
 class GalaxyDiplomacyAndIntelTest extends IsolatedAccountTestCase
@@ -432,6 +433,119 @@ class GalaxyDiplomacyAndIntelTest extends IsolatedAccountTestCase
         $dispatch->assertStatus(200);
         $dispatch->assertJsonPath('response.success', true);
         $dispatch->assertJsonPath('response.shipsSent', 4);
+    }
+
+    public function testGalaxySweepFilterModePersistsAndProbePreferenceSyncsWithIntel(): void
+    {
+        $viewer = User::findOrFail($this->currentUserId);
+        $this->assertSame('both', UserPreferencesService::getGalaxySweepMode($viewer));
+
+        // 1. Initial /galaxy render includes inline probe controls, preset buttons, and per-mode count badges
+        $initialPage = $this->get(route('galaxy.index'));
+        $initialPage->assertStatus(200);
+        $initialPage->assertSee('id="iaGalaxySweepProbeInput"', false);
+        $initialPage->assertSee('id="iaGalaxySweepSaveProbesBtn"', false);
+        $initialPage->assertSee('data-probes="1"', false);
+        $initialPage->assertSee('data-probes="3"', false);
+        $initialPage->assertSee('data-probes="5"', false);
+        $initialPage->assertSee('data-probes="10"', false);
+        $initialPage->assertSee('data-sweep-mode-count="both"', false);
+        $initialPage->assertSee('data-sweep-mode-count="inactive"', false);
+        $initialPage->assertSee('data-sweep-mode-count="unscouted"', false);
+        $initialPage->assertSee('data-sweep-mode="both"', false);
+        $initialPage->assertSee(__('t_ingame.galaxy.sweep_probes_label'));
+        $initialPage->assertSee(__('t_ingame.galaxy.sweep_probes_hint'));
+
+        // 2. Invalid sweep modes are rejected with 422
+        foreach (['', 'all', 'invalid_mode'] as $badMode) {
+            $this->postJson(route('galaxy.sweep-mode'), [
+                'mode' => $badMode,
+            ])->assertStatus(422)
+                ->assertJsonPath('success', false)
+                ->assertJsonPath('message', __('t_ingame.galaxy.sweep_mode_invalid'));
+        }
+
+        // 3. Valid sweep mode ('inactive') persists and survives Options page save
+        $saveInactive = $this->postJson(route('galaxy.sweep-mode'), [
+            'mode' => 'inactive',
+        ]);
+        $saveInactive->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('mode', 'inactive');
+
+        $viewer->refresh();
+        $this->assertSame('inactive', UserPreferencesService::getGalaxySweepMode($viewer));
+
+        // Saving standard Options checkboxes preserves galaxy_sweep_mode
+        UserPreferencesService::saveFromRequest($viewer, ['showActivityMinutes' => 1]);
+        $viewer->refresh();
+        $this->assertSame('inactive', UserPreferencesService::getGalaxySweepMode($viewer));
+
+        // Fresh /galaxy page & AJAX load both reflect the persisted 'inactive' sweep mode
+        app()->forgetInstance(PlayerService::class);
+        app()->forgetInstance(PlayerServiceFactory::class);
+        $this->actingAs($viewer);
+
+        $inactivePage = $this->get(route('galaxy.index'));
+        $inactivePage->assertStatus(200);
+        $inactivePage->assertSee('id="iaGalaxySweepBar" role="region" aria-label="' . e(__('t_ingame.galaxy.sweep_bar_label')) . '" data-sweep-mode="inactive"', false);
+        $inactivePage->assertSee(__('t_ingame.galaxy.sweep_btn_inactive', ['count' => 0]));
+
+        $coords = $this->planetService->getPlanetCoordinates();
+        $ajaxInactive = $this->postJson(route('galaxy.ajax'), [
+            'galaxy' => $coords->galaxy,
+            'system' => $coords->system,
+        ]);
+        $ajaxInactive->assertStatus(200);
+        $ajaxInactive->assertJsonPath('system.sweepSummary.sweepMode', 'inactive');
+
+        // Switch to 'unscouted' and verify persistence
+        $this->postJson(route('galaxy.sweep-mode'), ['mode' => 'unscouted'])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('mode', 'unscouted');
+
+        $viewer->refresh();
+        app()->forgetInstance(PlayerService::class);
+        app()->forgetInstance(PlayerServiceFactory::class);
+        $this->actingAs($viewer);
+
+        $unscoutedPage = $this->get(route('galaxy.index'));
+        $unscoutedPage->assertStatus(200);
+        $unscoutedPage->assertSee('data-sweep-mode="unscouted"', false);
+        $unscoutedPage->assertSee(__('t_ingame.galaxy.sweep_btn_unscouted', ['count' => 0]));
+
+        // 4. Updating probe preference via shared POST /ajax/intel/probes syncs /galaxy AND /intel
+        $probeRes = $this->postJson(route('intel.probes'), [
+            'espionage_probes_amount' => 5,
+        ]);
+        $probeRes->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('probes_per_mission', 5);
+
+        $viewer->refresh();
+        app()->forgetInstance(PlayerService::class);
+        app()->forgetInstance(PlayerServiceFactory::class);
+        $this->actingAs($viewer);
+
+        $syncedGalaxy = $this->get(route('galaxy.index'));
+        $syncedGalaxy->assertStatus(200);
+        $syncedGalaxy->assertSee('var spionageAmount = 5;', false);
+        $syncedGalaxy->assertSee('value="5"', false);
+
+        $syncedAjax = $this->postJson(route('galaxy.ajax'), [
+            'galaxy' => $coords->galaxy,
+            'system' => $coords->system,
+        ]);
+        $syncedAjax->assertStatus(200);
+        $syncedAjax->assertJsonPath('system.settingsProbeCount', 5);
+        $syncedAjax->assertJsonPath('system.sweepSummary.probesPerMission', 5);
+
+        $syncedIntel = $this->get(route('intel.index'));
+        $syncedIntel->assertStatus(200);
+        $syncedIntel->assertSee('id="iaIntelProbesPerScan">5<', false);
+        $syncedIntel->assertSee('id="iaIntelProbeCountInput"', false);
+        $syncedIntel->assertSee('value="5"', false);
     }
 
     private function planetUser(PlanetService $planet): User

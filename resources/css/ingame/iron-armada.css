@@ -5004,6 +5004,9 @@ li.ia-msg-triage-empty {
     flex-wrap: wrap;
 }
 .ia-galaxy-sweep-mode {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     padding: 2px 8px;
     border-radius: 999px;
     border: 1px solid rgba(116, 156, 196, .36);
@@ -5029,11 +5032,120 @@ li.ia-msg-triage-empty {
     opacity: .5;
     cursor: default;
 }
+.ia-galaxy-sweep-mode-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 15px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: rgba(116, 156, 196, .2);
+    color: #d6e7f7;
+    font-size: 9.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
+}
+.ia-galaxy-sweep-mode.is-active .ia-galaxy-sweep-mode-count {
+    background: rgba(247, 199, 110, .28);
+    color: #fff8e1;
+}
 .ia-galaxy-sweep-meta {
     font-size: 10.5px;
     color: #9cb8d4;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+}
+.ia-galaxy-sweep-prefs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding-top: 5px;
+    border-top: 1px solid rgba(110, 152, 194, .18);
+}
+.ia-galaxy-probe-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: #9cb8d4;
+}
+.ia-galaxy-probe-presets {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+.ia-galaxy-probe-preset {
+    min-width: 24px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    border: 1px solid rgba(116, 156, 196, .34);
+    background: rgba(14, 24, 38, .86);
+    color: #a9c6e0;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition: background-color .14s ease, border-color .14s ease, color .14s ease;
+}
+.ia-galaxy-probe-preset:hover:not(:disabled) {
+    background: rgba(28, 46, 68, .94);
+    border-color: rgba(154, 198, 238, .66);
+    color: #ffffff;
+}
+.ia-galaxy-probe-preset.is-active {
+    background: rgba(94, 178, 230, .24);
+    border-color: rgba(132, 206, 252, .85);
+    color: #e6f6ff;
+}
+.ia-galaxy-probe-preset:disabled {
+    opacity: .5;
+    cursor: default;
+}
+.ia-galaxy-probe-input {
+    width: 54px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    border: 1px solid rgba(116, 156, 196, .42);
+    background: rgba(9, 16, 27, .94);
+    color: #e6f1fc;
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    box-sizing: border-box;
+}
+.ia-galaxy-probe-input:disabled {
+    opacity: .5;
+}
+.ia-galaxy-probe-save {
+    padding: 2px 8px;
+    border-radius: 3px;
+    border: 1px solid rgba(126, 186, 238, .64);
+    background: rgba(34, 92, 146, .34);
+    color: #dcf0ff;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color .14s ease, border-color .14s ease, color .14s ease;
+}
+.ia-galaxy-probe-save:hover:not(:disabled) {
+    background: rgba(46, 118, 184, .54);
+    border-color: #a9d9ff;
+    color: #ffffff;
+}
+.ia-galaxy-probe-save:disabled {
+    opacity: .5;
+    cursor: default;
+}
+.ia-galaxy-probe-hint {
+    margin-left: auto;
+    font-size: 10px;
+    color: #7d9ab6;
 }
 .ia-galaxy-sweep-progress-wrap {
     display: flex;
@@ -5050,6 +5162,9 @@ li.ia-msg-triage-empty {
     width: 140px;
     height: 7px;
     accent-color: #9a84ee;
+}
+.ia-galaxy-sweep-progress[hidden] {
+    display: none !important;
 }
 .ia-galaxy-sweep-status {
     font-size: 10.5px;
@@ -5075,6 +5190,10 @@ li.ia-msg-triage-empty {
     }
     .ia-galaxy-sweep-meta {
         white-space: normal;
+    }
+    .ia-galaxy-probe-hint {
+        margin-left: 0;
+        flex-basis: 100%;
     }
 }
 

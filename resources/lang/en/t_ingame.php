@@ -595,6 +595,10 @@ return [
         'sweep_stopped'           => 'System sweep stopped: :sent probe mission(s) launched, :skipped skipped.',
         'sweep_halted_reason'     => 'System sweep halted (:reason) — :sent sent, :skipped skipped.',
         'sweep_network_error'     => 'Network error while dispatching probes.',
+        'sweep_probes_label'      => 'Probes / Spy',
+        'sweep_probes_hint'       => 'Synced with Target Intel & Options',
+        'sweep_mode_saved'        => 'System sweep filter saved: :mode.',
+        'sweep_mode_invalid'      => 'Invalid system sweep filter mode selected.',
     ],
 
     // -------------------------------------------------------------------------
