@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,nofollow">
     <title>Iron Armada — {{ __('t_ingame.hall_of_fame.report_title') }} {{ $coords }}</title>
     <style>
         body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #070b12 url('/img/iron-armada/ingame-background.jpg') center/cover fixed; color: #dbe7f3; }

@@ -49,6 +49,7 @@
     <meta name="ogame-planet-coordinates" content="{{ $currentPlanet->getPlanetCoordinates()->asString() }}"/>
     <meta name="ogame-planet-type" content="planet"/>
 
+    <meta name="robots" content="noindex,nofollow"/>
     <title>{{ config('app.name', 'Laravel') }}</title>
 
     @vite(['resources/css/ingame.css', 'resources/js/ingame.js'])

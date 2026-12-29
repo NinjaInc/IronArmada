@@ -49,6 +49,11 @@ return [
     ],
 
     // Home tab content
+    'seo' => [
+        'title'        => 'Iron Armada: Space Strategy Browser Game',
+        'og_image_alt' => 'A fleet of warships fighting among asteroids and an exploding nebula',
+    ],
+
     'home' => [
         'title'            => 'Iron Armada - Conquer the universe',
         'description_html' => '<em>Iron Armada</em> is a private space strategy game for a small crew of commanders. Build mines, research tech, raise a fleet and take the galaxy. Fast universe, no pay-to-win, no dark matter shop. You only need a web browser to play.',

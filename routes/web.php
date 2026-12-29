@@ -46,6 +46,7 @@ use OGame\Http\Controllers\ResourcesController;
 use OGame\Http\Controllers\RewardsController;
 use OGame\Http\Controllers\RulesController;
 use OGame\Http\Controllers\SearchController;
+use OGame\Http\Controllers\SeoController;
 use OGame\Http\Controllers\ServerSettingsController;
 use OGame\Http\Controllers\SharedReportController;
 use OGame\Http\Controllers\ShipyardController;
@@ -74,6 +75,10 @@ Route::get('/ajax/main/legal', [RulesController::class, 'ajaxLegal'])->name('leg
 Route::get('/ajax/main/privacy-policy', [RulesController::class, 'ajaxPrivacyPolicy'])->name('privacypolicy.ajax');
 Route::get('/ajax/main/terms', [RulesController::class, 'ajaxTerms'])->name('terms.ajax');
 Route::get('/ajax/main/contact', [RulesController::class, 'ajaxContact'])->name('contact.ajax');
+
+// Search engine files (served dynamically so URLs follow the canonical domain).
+Route::get('/robots.txt', [SeoController::class, 'robots'])->name('seo.robots');
+Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('seo.sitemap');
 
 // Public read-only top 10 feed for outside sites (the xLAx clan website).
 Route::get('/api/public/highscores', [PublicHighscoreController::class, 'top'])

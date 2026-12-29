@@ -29,11 +29,8 @@
     <meta name="Expires" content="never"/>
     <meta name="Keywords"
           content="Game, Browser, online, strategy, Science fiction, space, space ship, Iron Armada"/>
-    <meta name="Description"
-          content="Iron Armada - a private space strategy game by Archon Tech. Build, research, raise a fleet and conquer the universe."/>
-    <meta name="robots" content="index,follow"/>
     <meta name="Revisit" content="After 14 days"/>
-    <title>{{ config('app.name', 'Laravel') }}</title>
+    @include('partials.seo-head')
 
     <link rel="icon" type="image/png" sizes="32x32" href="/img/iron-armada/favicon-32.png"/>
     <link rel="icon" href="/favicon.ico" sizes="any"/>
