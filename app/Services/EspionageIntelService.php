@@ -13,6 +13,7 @@ use OGame\Models\AllianceRelation;
 use OGame\Models\AllianceSharedIntel;
 use OGame\Models\Enums\PlanetType;
 use OGame\Models\EspionageReport;
+use OGame\Models\Highscore;
 use OGame\Models\Message;
 use OGame\Models\Planet;
 use OGame\Models\User;
@@ -533,6 +534,298 @@ class EspionageIntelService
 
             $result[$enemyAllianceId]['personal_targets']++;
             $result[$enemyAllianceId]['personal_loot'] += $this->computeReportLootTotal($report, $lootFactor);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Build the per-enemy-alliance Unscouted Enemy Roster digest for /wars and Alliance -> Diplomacy.
+     *
+     * Lists non-vacation enemy alliance members who currently lack a fresh (<24h) active Alliance
+     * Shared Intel scan, prioritized by blind targets first, active before inactive, and highest
+     * general highscore descending, with 1-click Galaxy jump links to each enemy's primary system.
+     *
+     * @param array<int, int> $enemyAllianceIds
+     * @return array<int, array{
+     *     total_members: int,
+     *     actionable_members: int,
+     *     vacation_members: int,
+     *     fresh_covered_members: int,
+     *     coverage_pct: int,
+     *     unscouted_count: int,
+     *     never_scanned_count: int,
+     *     stale_scanned_count: int,
+     *     remaining_hidden: int,
+     *     members: array<int, array{
+     *         user_id: int,
+     *         username: string,
+     *         profile_url: string,
+     *         player_status: string,
+     *         general_points: int,
+     *         general_rank: int|null,
+     *         military_points: int,
+     *         planet_count: int,
+     *         primary_coords: string|null,
+     *         primary_planet_name: string|null,
+     *         galaxy_url: string|null,
+     *         scan_status: string,
+     *         last_scan_age: string|null,
+     *         has_fresh_personal_scan: bool,
+     *         personal_intel_url: string|null
+     *     }>
+     * }>
+     */
+    public function getWarUnscoutedEnemyRoster(PlayerService $player, array $enemyAllianceIds, int $limitPerAlliance = 12): array
+    {
+        $cleanIds = array_values(array_unique(array_filter(
+            array_map(static fn (int $id): int => $id, $enemyAllianceIds),
+            static fn (int $id): bool => $id > 0
+        )));
+
+        $viewerAllianceId = (int)($player->getUser()->alliance_id ?? 0);
+        if ($cleanIds === [] || $viewerAllianceId <= 0) {
+            return [];
+        }
+
+        $limit = max(1, min(50, $limitPerAlliance));
+        $now = Date::now();
+        $nowTs = (int)$now->timestamp;
+
+        $result = [];
+        foreach ($cleanIds as $enemyId) {
+            $result[$enemyId] = [
+                'total_members' => 0,
+                'actionable_members' => 0,
+                'vacation_members' => 0,
+                'fresh_covered_members' => 0,
+                'coverage_pct' => 100,
+                'unscouted_count' => 0,
+                'never_scanned_count' => 0,
+                'stale_scanned_count' => 0,
+                'remaining_hidden' => 0,
+                'members' => [],
+            ];
+        }
+
+        // Batch 1: Enemy alliance members
+        $enemyUsers = User::query()
+            ->whereIn('alliance_id', $cleanIds)
+            ->get(['id', 'username', 'alliance_id', 'time', 'vacation_mode']);
+
+        if ($enemyUsers->isEmpty()) {
+            return $result;
+        }
+
+        $enemyUserIds = [];
+        foreach ($enemyUsers as $u) {
+            $enemyUserIds[] = (int)$u->id;
+        }
+
+        // Batch 2: Enemy highscores for tactical prioritization
+        /** @var array<int, array{general: int, general_rank: int|null, military: int}> $scoresByUser */
+        $scoresByUser = [];
+        $highscores = Highscore::query()
+            ->whereIn('player_id', $enemyUserIds)
+            ->get(['player_id', 'general', 'general_rank', 'military']);
+        foreach ($highscores as $hs) {
+            $scoresByUser[(int)$hs->player_id] = [
+                'general' => (int)$hs->general,
+                'general_rank' => $hs->general_rank > 0 ? (int)$hs->general_rank : null,
+                'military' => (int)$hs->military,
+            ];
+        }
+
+        // Batch 3: Non-destroyed enemy planets (earliest planet = primary/homeworld for Galaxy jump)
+        /** @var array<int, array{coords: string, name: string, galaxy: int, system: int, count: int}> $planetsByUser */
+        $planetsByUser = [];
+        $enemyPlanets = Planet::query()
+            ->whereIn('user_id', $enemyUserIds)
+            ->where('planet_type', PlanetType::Planet->value)
+            ->where('destroyed', 0)
+            ->orderBy('id')
+            ->get(['id', 'user_id', 'name', 'galaxy', 'system', 'planet']);
+        foreach ($enemyPlanets as $planet) {
+            $uid = (int)$planet->user_id;
+            if (!isset($planetsByUser[$uid])) {
+                $g = (int)$planet->galaxy;
+                $s = (int)$planet->system;
+                $p = (int)$planet->planet;
+                $planetsByUser[$uid] = [
+                    'coords' => $g . ':' . $s . ':' . $p,
+                    'name' => (string)$planet->name,
+                    'galaxy' => $g,
+                    'system' => $s,
+                    'count' => 1,
+                ];
+            } else {
+                $planetsByUser[$uid]['count']++;
+            }
+        }
+
+        // Batch 4: Latest active non-expired Alliance Shared Intel scan timestamp per enemy player
+        /** @var array<int, int> $latestSharedTsByUser */
+        $latestSharedTsByUser = [];
+        $sharedRows = DB::table('espionage_reports')
+            ->join('alliance_shared_intels', 'alliance_shared_intels.espionage_report_id', '=', 'espionage_reports.id')
+            ->where('alliance_shared_intels.alliance_id', $viewerAllianceId)
+            ->where('alliance_shared_intels.expires_at', '>', $now)
+            ->whereIn('espionage_reports.planet_user_id', $enemyUserIds)
+            ->groupBy('espionage_reports.planet_user_id')
+            ->selectRaw('espionage_reports.planet_user_id as enemy_user_id, MAX(espionage_reports.created_at) as latest_scanned_at')
+            ->get();
+
+        foreach ($sharedRows as $row) {
+            $uid = (int)$row->enemy_user_id;
+            $rawDate = $row->latest_scanned_at;
+            if (is_string($rawDate) && $rawDate !== '') {
+                $latestSharedTsByUser[$uid] = (int)Date::parse($rawDate)->timestamp;
+            }
+        }
+
+        // Batch 5: Latest personal scan timestamp per enemy player (to surface 1-click "Share My Scan" hint)
+        /** @var array<int, int> $latestPersonalTsByUser */
+        $latestPersonalTsByUser = [];
+        $personalRows = DB::table('espionage_reports')
+            ->join('messages', 'messages.espionage_report_id', '=', 'espionage_reports.id')
+            ->where('messages.user_id', $player->getId())
+            ->whereIn('espionage_reports.planet_user_id', $enemyUserIds)
+            ->groupBy('espionage_reports.planet_user_id')
+            ->selectRaw('espionage_reports.planet_user_id as enemy_user_id, MAX(espionage_reports.created_at) as latest_scanned_at')
+            ->get();
+
+        foreach ($personalRows as $row) {
+            $uid = (int)$row->enemy_user_id;
+            $rawDate = $row->latest_scanned_at;
+            if (is_string($rawDate) && $rawDate !== '') {
+                $latestPersonalTsByUser[$uid] = (int)Date::parse($rawDate)->timestamp;
+            }
+        }
+
+        /** @var array<int, array<int, array{
+         *     user_id: int,
+         *     username: string,
+         *     profile_url: string,
+         *     player_status: string,
+         *     general_points: int,
+         *     general_rank: int|null,
+         *     military_points: int,
+         *     planet_count: int,
+         *     primary_coords: string|null,
+         *     primary_planet_name: string|null,
+         *     galaxy_url: string|null,
+         *     scan_status: string,
+         *     last_scan_age: string|null,
+         *     has_fresh_personal_scan: bool,
+         *     personal_intel_url: string|null
+         * }>> $pendingByAlliance
+         */
+        $pendingByAlliance = [];
+        foreach ($cleanIds as $enemyId) {
+            $pendingByAlliance[$enemyId] = [];
+        }
+
+        foreach ($enemyUsers as $enemyUser) {
+            $enemyAllianceId = (int)($enemyUser->alliance_id ?? 0);
+            if (!isset($result[$enemyAllianceId])) {
+                continue;
+            }
+
+            $uid = (int)$enemyUser->id;
+            $result[$enemyAllianceId]['total_members']++;
+
+            $status = $this->resolvePlayerStatus($enemyUser, $nowTs);
+            if ($status === 'vacation') {
+                $result[$enemyAllianceId]['vacation_members']++;
+                continue;
+            }
+
+            $result[$enemyAllianceId]['actionable_members']++;
+
+            $sharedTs = $latestSharedTsByUser[$uid] ?? null;
+            if ($sharedTs !== null && ($nowTs - $sharedTs) < self::STALE_AGE_SECONDS) {
+                $result[$enemyAllianceId]['fresh_covered_members']++;
+                continue;
+            }
+
+            $scanStatus = $sharedTs !== null ? 'stale' : 'unscouted';
+            $lastScanAge = $sharedTs !== null ? $this->formatAge(max(0, $nowTs - $sharedTs)) : null;
+
+            $result[$enemyAllianceId]['unscouted_count']++;
+            if ($scanStatus === 'stale') {
+                $result[$enemyAllianceId]['stale_scanned_count']++;
+            } else {
+                $result[$enemyAllianceId]['never_scanned_count']++;
+            }
+
+            $personalTs = $latestPersonalTsByUser[$uid] ?? null;
+            $hasFreshPersonal = $personalTs !== null && ($nowTs - $personalTs) < self::STALE_AGE_SECONDS;
+
+            $planetInfo = $planetsByUser[$uid] ?? null;
+            $scoreInfo = $scoresByUser[$uid] ?? ['general' => 0, 'general_rank' => null, 'military' => 0];
+            $username = (string)$enemyUser->username;
+
+            $pendingByAlliance[$enemyAllianceId][] = [
+                'user_id' => $uid,
+                'username' => $username,
+                'profile_url' => route('profile.show', ['userId' => $uid]),
+                'player_status' => $status,
+                'general_points' => $scoreInfo['general'],
+                'general_rank' => $scoreInfo['general_rank'],
+                'military_points' => $scoreInfo['military'],
+                'planet_count' => $planetInfo['count'] ?? 0,
+                'primary_coords' => $planetInfo['coords'] ?? null,
+                'primary_planet_name' => $planetInfo['name'] ?? null,
+                'galaxy_url' => $planetInfo !== null
+                    ? route('galaxy.index', ['galaxy' => $planetInfo['galaxy'], 'system' => $planetInfo['system']])
+                    : null,
+                'scan_status' => $scanStatus,
+                'last_scan_age' => $lastScanAge,
+                'has_fresh_personal_scan' => $hasFreshPersonal,
+                'personal_intel_url' => $hasFreshPersonal
+                    ? route('intel.index', [
+                        'diplomacy' => 'war',
+                        'target_alliance' => $enemyAllianceId,
+                        'search' => $username,
+                    ])
+                    : null,
+            ];
+        }
+
+        foreach ($result as $enemyId => $entry) {
+            $actionable = $entry['actionable_members'];
+            $entry['coverage_pct'] = $actionable > 0
+                ? (int)round(($entry['fresh_covered_members'] / $actionable) * 100)
+                : 100;
+
+            $rows = $pendingByAlliance[$enemyId] ?? [];
+            usort($rows, static function (array $a, array $b): int {
+                // 1. Completely unscouted before stale
+                $aRank = $a['scan_status'] === 'unscouted' ? 0 : 1;
+                $bRank = $b['scan_status'] === 'unscouted' ? 0 : 1;
+                if ($aRank !== $bRank) {
+                    return $aRank <=> $bRank;
+                }
+
+                // 2. Active players before inactive players
+                $aActive = $a['player_status'] === 'active' ? 0 : 1;
+                $bActive = $b['player_status'] === 'active' ? 0 : 1;
+                if ($aActive !== $bActive) {
+                    return $aActive <=> $bActive;
+                }
+
+                // 3. Higher general points first
+                if ($a['general_points'] !== $b['general_points']) {
+                    return $b['general_points'] <=> $a['general_points'];
+                }
+
+                return strcasecmp($a['username'], $b['username']);
+            });
+
+            $sliced = array_slice($rows, 0, $limit);
+            $entry['members'] = $sliced;
+            $entry['remaining_hidden'] = max(0, count($rows) - count($sliced));
+            $result[$enemyId] = $entry;
         }
 
         return $result;

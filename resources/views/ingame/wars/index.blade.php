@@ -123,6 +123,98 @@
                                         @endif
 
                                         @php
+                                            $enemyRoster = ($enemyAlliance !== null && isset($war_roster_by_enemy[$enemyAlliance->id]))
+                                                ? $war_roster_by_enemy[$enemyAlliance->id]
+                                                : null;
+                                        @endphp
+                                        @if ($enemyAlliance !== null && $enemyRoster !== null)
+                                            <div class="ia-war-roster-box" data-war-roster="{{ $enemyAlliance->id }}">
+                                                <div class="ia-war-roster-head">
+                                                    <div class="ia-war-roster-head-left">
+                                                        <span class="ia-war-roster-title">{{ __('t_ingame.diplomacy.war_roster_title', ['tag' => $enemyAlliance->alliance_tag]) }}</span>
+                                                        @if ($enemyRoster['vacation_members'] > 0)
+                                                            <span class="ia-war-roster-vac">{{ __('t_ingame.diplomacy.war_roster_vacation_note', ['count' => $enemyRoster['vacation_members']]) }}</span>
+                                                        @endif
+                                                    </div>
+                                                    <div class="ia-war-roster-coverage">
+                                                        <span class="ia-war-roster-cov-text {{ $enemyRoster['unscouted_count'] === 0 ? 'is-full' : '' }}">
+                                                            {{ __('t_ingame.diplomacy.war_roster_coverage', [
+                                                                'covered' => $enemyRoster['fresh_covered_members'],
+                                                                'total' => $enemyRoster['actionable_members'],
+                                                                'pct' => $enemyRoster['coverage_pct'],
+                                                            ]) }}
+                                                        </span>
+                                                        <span class="ia-war-roster-cov-bar" aria-hidden="true">
+                                                            <span class="ia-war-roster-cov-fill" style="width:{{ $enemyRoster['coverage_pct'] }}%;"></span>
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                @if ($enemyRoster['actionable_members'] === 0)
+                                                    <div class="ia-war-roster-empty">{{ __('t_ingame.diplomacy.war_roster_all_vacation', ['tag' => $enemyAlliance->alliance_tag]) }}</div>
+                                                @elseif ($enemyRoster['unscouted_count'] === 0)
+                                                    <div class="ia-war-roster-complete">{{ __('t_ingame.diplomacy.war_roster_all_covered', ['count' => $enemyRoster['actionable_members'], 'tag' => $enemyAlliance->alliance_tag]) }}</div>
+                                                @else
+                                                    <div class="ia-war-roster-list">
+                                                        @foreach ($enemyRoster['members'] as $member)
+                                                            @php
+                                                                $statusAbbr = match ($member['player_status']) {
+                                                                    'longinactive' => 'I',
+                                                                    'inactive' => 'i',
+                                                                    default => null,
+                                                                };
+                                                            @endphp
+                                                            <div class="ia-war-roster-row" data-enemy-user-id="{{ $member['user_id'] }}" data-scan-status="{{ $member['scan_status'] }}">
+                                                                <div class="ia-war-roster-main">
+                                                                    <span class="ia-war-roster-pill {{ $member['scan_status'] === 'stale' ? 'is-stale' : 'is-unscouted' }}">
+                                                                        {{ $member['scan_status'] === 'stale'
+                                                                            ? __('t_ingame.diplomacy.war_roster_badge_stale', ['age' => $member['last_scan_age'] ?? '24h+'])
+                                                                            : __('t_ingame.diplomacy.war_roster_badge_unscouted') }}
+                                                                    </span>
+                                                                    <a href="{{ $member['profile_url'] }}" class="ia-war-roster-player">{{ $member['username'] }}</a>
+                                                                    @if ($statusAbbr !== null)
+                                                                        <span class="ia-war-roster-status">({{ $statusAbbr }})</span>
+                                                                    @endif
+                                                                    <span class="ia-war-roster-meta">
+                                                                        @if ($member['general_rank'] !== null)
+                                                                            {{ __('t_ingame.diplomacy.war_roster_pts_rank', ['rank' => number_format($member['general_rank']), 'pts' => $formatShort($member['general_points'])]) }}
+                                                                        @else
+                                                                            {{ __('t_ingame.diplomacy.war_roster_pts_only', ['pts' => $formatShort($member['general_points'])]) }}
+                                                                        @endif
+                                                                        @if ($member['planet_count'] > 0)
+                                                                            &middot; {{ __('t_ingame.diplomacy.war_roster_planets_count', ['count' => $member['planet_count']]) }}
+                                                                        @endif
+                                                                    </span>
+                                                                </div>
+                                                                <div class="ia-war-roster-actions">
+                                                                    @if (!empty($member['has_fresh_personal_scan']) && !empty($member['personal_intel_url']))
+                                                                        <a href="{{ $member['personal_intel_url'] }}"
+                                                                           class="ia-intel-act-btn is-ally-share"
+                                                                           title="{{ __('t_ingame.diplomacy.war_roster_share_mine_title', ['player' => $member['username']]) }}">
+                                                                            {{ __('t_ingame.diplomacy.war_roster_share_mine_btn') }}
+                                                                        </a>
+                                                                    @endif
+                                                                    @if (!empty($member['galaxy_url']) && !empty($member['primary_coords']))
+                                                                        <a href="{{ $member['galaxy_url'] }}"
+                                                                           class="ia-intel-act-btn is-spy"
+                                                                           title="{{ __('t_ingame.diplomacy.war_roster_galaxy_title', ['coords' => $member['primary_coords'], 'player' => $member['username']]) }}">
+                                                                            {{ __('t_ingame.diplomacy.war_roster_galaxy_btn', ['coords' => $member['primary_coords']]) }}
+                                                                        </a>
+                                                                    @endif
+                                                                </div>
+                                                            </div>
+                                                        @endforeach
+                                                    </div>
+                                                    @if ($enemyRoster['remaining_hidden'] > 0)
+                                                        <div class="ia-war-roster-more">
+                                                            {{ __('t_ingame.diplomacy.war_roster_more_hidden', ['count' => $enemyRoster['remaining_hidden'], 'tag' => $enemyAlliance->alliance_tag]) }}
+                                                        </div>
+                                                    @endif
+                                                @endif
+                                            </div>
+                                        @endif
+
+                                        @php
                                             $warBattles = $war_battles_by_war[$war->id] ?? [];
                                         @endphp
                                         <div class="ia-war-feed-box" data-war-feed="{{ $war->id }}">

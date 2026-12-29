@@ -4572,6 +4572,161 @@ button.ia-msg-act-btn {
     font-weight: 700;
 }
 
+/* ===== War Room Unscouted Enemy Roster Digest (/wars & Diplomacy) ===== */
+.ia-war-roster-box {
+    margin-top: 8px;
+    padding: 8px 9px;
+    background: rgba(11, 18, 29, .84);
+    border: 1px solid rgba(154, 132, 238, .34);
+    border-left: 3px solid #9a84ee;
+    border-radius: 3px;
+}
+.ia-war-roster-box.is-compact {
+    margin-top: 6px;
+    padding: 6px 8px;
+}
+.ia-war-roster-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px 10px;
+    margin-bottom: 6px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid rgba(154, 132, 238, .2);
+}
+.ia-war-roster-head-left {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.ia-war-roster-title {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: #d6ccff;
+}
+.ia-war-roster-vac {
+    font-size: 10px;
+    color: #88a4bf;
+}
+.ia-war-roster-coverage {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.ia-war-roster-cov-text {
+    font-size: 10px;
+    font-weight: 700;
+    color: #ffd89b;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.ia-war-roster-cov-text.is-full {
+    color: #9ff5c6;
+}
+.ia-war-roster-cov-bar {
+    display: inline-block;
+    width: 64px;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .1);
+    overflow: hidden;
+}
+.ia-war-roster-cov-fill {
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, #9a84ee, #5ee09b);
+}
+.ia-war-roster-empty {
+    font-size: 11px;
+    color: #8aa5bf;
+    font-style: italic;
+}
+.ia-war-roster-complete {
+    font-size: 11px;
+    font-weight: 600;
+    color: #9ff5c6;
+}
+.ia-war-roster-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.ia-war-roster-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 10px;
+    padding: 5px 7px;
+    background: rgba(16, 26, 42, .8);
+    border: 1px solid rgba(110, 146, 188, .22);
+    border-radius: 2px;
+    font-size: 11px;
+}
+.ia-war-roster-main {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 190px;
+    flex: 1 1 240px;
+}
+.ia-war-roster-pill {
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 2px;
+    font-size: 9.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+    white-space: nowrap;
+}
+.ia-war-roster-pill.is-unscouted {
+    background: rgba(212, 62, 62, .24);
+    border: 1px solid rgba(244, 118, 118, .66);
+    color: #ffd5ce;
+}
+.ia-war-roster-pill.is-stale {
+    background: rgba(229, 152, 44, .22);
+    border: 1px solid rgba(247, 192, 96, .66);
+    color: #ffe8ba;
+}
+.ia-war-roster-player {
+    color: #eef6ff;
+    font-weight: 700;
+    text-decoration: none;
+}
+.ia-war-roster-player:hover {
+    color: var(--ia-amber-hi);
+    text-decoration: underline;
+}
+.ia-war-roster-status {
+    font-size: 10px;
+    font-weight: 700;
+    color: #9bb4cc;
+}
+.ia-war-roster-meta {
+    font-size: 10px;
+    color: #90aecb;
+    font-variant-numeric: tabular-nums;
+}
+.ia-war-roster-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+}
+.ia-war-roster-more {
+    margin-top: 5px;
+    font-size: 10px;
+    color: #98b4d0;
+    text-align: right;
+}
+
 /* ===== War Room Live Battle & Plunder Feed (/wars & Diplomacy) ===== */
 .ia-war-feed-box {
     margin-top: 9px;

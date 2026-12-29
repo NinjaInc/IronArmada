@@ -4,9 +4,11 @@ namespace Tests\Feature;
 
 use Illuminate\Support\Facades\Date;
 use OGame\Factories\PlayerServiceFactory;
+use OGame\Models\AllianceMember;
 use OGame\Models\BattleReport;
 use OGame\Models\Enums\PlanetType;
 use OGame\Models\EspionageReport;
+use OGame\Models\Highscore;
 use OGame\Models\Message;
 use OGame\Models\User;
 use OGame\Services\AllianceDiplomacyService;
@@ -315,6 +317,241 @@ class WarRoomIntelIntegrationTest extends IsolatedAccountTestCase
         $spectatorWars->assertSee('data-war-battle-id="' . $strikeBattle->id . '"', false);
         $spectatorWars->assertSee(route('intel.index', ['search' => $wrxCoordStr]));
         $spectatorWars->assertDontSee('target_alliance=' . $wrxAlliance->id, false);
+    }
+
+    public function testWarRoomUnscoutedEnemyRosterCoveragePriorityGalaxyLinksAndPrivacy(): void
+    {
+        $allianceService = resolve(AllianceService::class);
+        $diplomacyService = resolve(AllianceDiplomacyService::class);
+        $intelService = resolve(EspionageIntelService::class);
+
+        $ironUser = User::findOrFail($this->currentUserId);
+        $ironAlliance = $allianceService->createAlliance($ironUser->id, 'IRON', 'Iron Armada');
+
+        // Build enemy alliance [WRX] with 5 distinct member states:
+        // 1. freshMember: fresh (<24h) active alliance share -> COVERED
+        $freshPlanet = $this->createForeignPlanet();
+        $freshUser = $this->planetUser($freshPlanet);
+        $freshUser->time = (string)Date::now()->timestamp;
+        $freshUser->save();
+        $wrxAlliance = $allianceService->createAlliance($freshUser->id, 'WRX', 'Crimson Syndicate');
+
+        // 2. blindHighMember: no scan at all, high points (50k, rank 2) -> UNSCOUTED #1
+        $blindHighPlanet = $this->createForeignPlanet();
+        $blindHighUser = $this->planetUser($blindHighPlanet);
+        $blindHighUser->alliance_id = $wrxAlliance->id;
+        $blindHighUser->time = (string)Date::now()->timestamp;
+        $blindHighUser->save();
+        AllianceMember::create([
+            'alliance_id' => $wrxAlliance->id,
+            'user_id' => $blindHighUser->id,
+            'joined_at' => Date::now(),
+        ]);
+
+        // 3. blindPersonalMember: expired alliance share + fresh unshared personal scan (20k, rank 5) -> UNSCOUTED #2 + Share My Scan
+        $blindPersonalPlanet = $this->createForeignPlanet();
+        $blindPersonalUser = $this->planetUser($blindPersonalPlanet);
+        $blindPersonalUser->alliance_id = $wrxAlliance->id;
+        $blindPersonalUser->time = (string)Date::now()->timestamp;
+        $blindPersonalUser->save();
+        AllianceMember::create([
+            'alliance_id' => $wrxAlliance->id,
+            'user_id' => $blindPersonalUser->id,
+            'joined_at' => Date::now(),
+        ]);
+
+        // 4. staleMember: active alliance share whose report is 36h old (>=24h), highest score (80k, rank 1) -> STALE #3
+        $stalePlanet = $this->createForeignPlanet();
+        $staleUser = $this->planetUser($stalePlanet);
+        $staleUser->alliance_id = $wrxAlliance->id;
+        $staleUser->time = (string)Date::now()->timestamp;
+        $staleUser->save();
+        AllianceMember::create([
+            'alliance_id' => $wrxAlliance->id,
+            'user_id' => $staleUser->id,
+            'joined_at' => Date::now(),
+        ]);
+
+        // 5. vacationMember: vacation mode -> skipped from actionable roster
+        $vacPlanet = $this->createForeignPlanet();
+        $vacUser = $this->planetUser($vacPlanet);
+        $vacUser->alliance_id = $wrxAlliance->id;
+        $vacUser->vacation_mode = true;
+        $vacUser->save();
+        AllianceMember::create([
+            'alliance_id' => $wrxAlliance->id,
+            'user_id' => $vacUser->id,
+            'joined_at' => Date::now(),
+        ]);
+
+        // Third-party spectator alliance [NEUT]
+        $neutPlanet = $this->createForeignPlanet();
+        $neutUser = $this->planetUser($neutPlanet);
+        $allianceService->createAlliance($neutUser->id, 'NEUT', 'Neutral Observers');
+
+        // Seed highscores for deterministic priority ordering
+        Highscore::updateOrCreate(['player_id' => $staleUser->id], ['general' => 80000, 'general_rank' => 1, 'military' => 40000]);
+        Highscore::updateOrCreate(['player_id' => $blindHighUser->id], ['general' => 50000, 'general_rank' => 2, 'military' => 25000]);
+        Highscore::updateOrCreate(['player_id' => $blindPersonalUser->id], ['general' => 20000, 'general_rank' => 5, 'military' => 9000]);
+
+        $diplomacyService->declareWar($ironAlliance->id, $ironUser->id, $wrxAlliance->id, 'Scouting war');
+
+        // Create espionage reports & shares
+        $freshCoords = $freshPlanet->getPlanetCoordinates();
+        $freshReport = $this->createOwnedReport(
+            $ironUser->id,
+            $freshUser->id,
+            $freshCoords->galaxy,
+            $freshCoords->system,
+            $freshCoords->position,
+            PlanetType::Planet->value,
+            ['metal' => 100000, 'crystal' => 50000, 'deuterium' => 10000],
+            180 // 3h old -> fresh
+        );
+
+        $blindPersonalCoords = $blindPersonalPlanet->getPlanetCoordinates();
+        $expiredPersonalReport = $this->createOwnedReport(
+            $ironUser->id,
+            $blindPersonalUser->id,
+            $blindPersonalCoords->galaxy,
+            $blindPersonalCoords->system,
+            $blindPersonalCoords->position,
+            PlanetType::Planet->value,
+            ['metal' => 80000, 'crystal' => 40000, 'deuterium' => 5000],
+            300 // 5h old, shared then expired
+        );
+        $freshUnsharedPersonalReport = $this->createOwnedReport(
+            $ironUser->id,
+            $blindPersonalUser->id,
+            $blindPersonalCoords->galaxy,
+            $blindPersonalCoords->system,
+            $blindPersonalCoords->position,
+            PlanetType::Planet->value,
+            ['metal' => 120000, 'crystal' => 60000, 'deuterium' => 10000],
+            120 // 2h old -> fresh personal unshared!
+        );
+
+        $staleCoords = $stalePlanet->getPlanetCoordinates();
+        $staleReport = $this->createOwnedReport(
+            $ironUser->id,
+            $staleUser->id,
+            $staleCoords->galaxy,
+            $staleCoords->system,
+            $staleCoords->position,
+            PlanetType::Planet->value,
+            ['metal' => 200000, 'crystal' => 100000, 'deuterium' => 20000],
+            36 * 60 // 36h old -> stale (>=24h)
+        );
+
+        $this->switchActingUser($ironUser->id);
+        $ironService = resolve(PlayerServiceFactory::class)->make($ironUser->id);
+
+        $intelService->shareReportWithAlliance($ironService, $freshReport->id, 48, 'Fresh scan');
+        $expiredShare = $intelService->shareReportWithAlliance($ironService, $expiredPersonalReport->id, 24, 'Expired scan');
+        $expiredShare->expires_at = Date::now()->subHour();
+        $expiredShare->save();
+        $intelService->shareReportWithAlliance($ironService, $staleReport->id, 72, 'Old scan');
+
+        // 1. Verify exact service coverage counts, priority order, and Galaxy jump links
+        $rosterMap = $intelService->getWarUnscoutedEnemyRoster($ironService, [$wrxAlliance->id], 12);
+        $this->assertArrayHasKey($wrxAlliance->id, $rosterMap);
+        $roster = $rosterMap[$wrxAlliance->id];
+
+        $this->assertSame(5, $roster['total_members']);
+        $this->assertSame(4, $roster['actionable_members']);
+        $this->assertSame(1, $roster['vacation_members']);
+        $this->assertSame(1, $roster['fresh_covered_members']);
+        $this->assertSame(25, $roster['coverage_pct']);
+        $this->assertSame(3, $roster['unscouted_count']);
+        $this->assertSame(2, $roster['never_scanned_count']);
+        $this->assertSame(1, $roster['stale_scanned_count']);
+        $this->assertSame(0, $roster['remaining_hidden']);
+
+        // Order: unscouted high score -> unscouted lower score -> stale highest score
+        $this->assertSame(
+            [$blindHighUser->id, $blindPersonalUser->id, $staleUser->id],
+            array_column($roster['members'], 'user_id')
+        );
+
+        $blindHighCoords = $blindHighPlanet->getPlanetCoordinates();
+        $expectedBlindHighGalaxyUrl = route('galaxy.index', [
+            'galaxy' => $blindHighCoords->galaxy,
+            'system' => $blindHighCoords->system,
+        ]);
+
+        $this->assertSame('unscouted', $roster['members'][0]['scan_status']);
+        $this->assertFalse($roster['members'][0]['has_fresh_personal_scan']);
+        $this->assertSame($blindHighCoords->asString(), $roster['members'][0]['primary_coords']);
+        $this->assertSame($expectedBlindHighGalaxyUrl, $roster['members'][0]['galaxy_url']);
+
+        $this->assertSame('unscouted', $roster['members'][1]['scan_status']);
+        $this->assertTrue($roster['members'][1]['has_fresh_personal_scan']);
+        $this->assertNotNull($roster['members'][1]['personal_intel_url']);
+
+        $this->assertSame('stale', $roster['members'][2]['scan_status']);
+        $this->assertNotNull($roster['members'][2]['last_scan_age']);
+
+        // 2. GET /wars displays Unscouted Enemy Roster with coverage, Galaxy jump links, and Share My Scan button
+        $warsRes = $this->get(route('wars.index'));
+        $warsRes->assertStatus(200);
+        $warsRes->assertSee('data-war-roster="' . $wrxAlliance->id . '"', false);
+        $warsRes->assertSee(__('t_ingame.diplomacy.war_roster_title', ['tag' => 'WRX']));
+        $warsRes->assertSee(__('t_ingame.diplomacy.war_roster_coverage', ['covered' => 1, 'total' => 4, 'pct' => 25]));
+        $warsRes->assertSee(__('t_ingame.diplomacy.war_roster_vacation_note', ['count' => 1]));
+        $warsRes->assertSee('data-enemy-user-id="' . $blindHighUser->id . '"', false);
+        $warsRes->assertSee('data-enemy-user-id="' . $blindPersonalUser->id . '"', false);
+        $warsRes->assertSee('data-enemy-user-id="' . $staleUser->id . '"', false);
+        $warsRes->assertDontSee('data-enemy-user-id="' . $freshUser->id . '"', false);
+        $warsRes->assertDontSee('data-enemy-user-id="' . $vacUser->id . '"', false);
+        $warsRes->assertSee($expectedBlindHighGalaxyUrl);
+        $warsRes->assertSee(__('t_ingame.diplomacy.war_roster_galaxy_btn', ['coords' => $blindHighCoords->asString()]));
+        $warsRes->assertSee(__('t_ingame.diplomacy.war_roster_share_mine_btn'));
+
+        // 3. Alliance -> Diplomacy AJAX tab renders compact Unscouted Enemy Roster
+        $dipRes = $this->getJson(route('alliance.ajax.diplomacy'));
+        $dipRes->assertStatus(200);
+        $dipHtml = (string)$dipRes->json('content.alliance/alliance_diplomacy');
+        $this->assertStringContainsString('data-war-roster="' . $wrxAlliance->id . '"', $dipHtml);
+        $this->assertStringContainsString(e($expectedBlindHighGalaxyUrl), $dipHtml);
+
+        // 4. Third-party spectator ([NEUT]) on /wars NEVER sees IRON's unscouted roster or coverage
+        $this->switchActingUser($neutUser->id);
+        $spectatorRes = $this->get(route('wars.index'));
+        $spectatorRes->assertStatus(200);
+        $spectatorRes->assertDontSee('data-war-roster="' . $wrxAlliance->id . '"', false);
+        $spectatorRes->assertDontSee(__('t_ingame.diplomacy.war_roster_title', ['tag' => 'WRX']));
+
+        // 5. Once fresh (<24h) alliance scans cover all remaining actionable members, /wars shows 100% coverage
+        $this->switchActingUser($ironUser->id);
+        $freshBlindHighReport = $this->createOwnedReport(
+            $ironUser->id,
+            $blindHighUser->id,
+            $blindHighCoords->galaxy,
+            $blindHighCoords->system,
+            $blindHighCoords->position,
+            PlanetType::Planet->value,
+            ['metal' => 50000, 'crystal' => 25000, 'deuterium' => 5000],
+            30
+        );
+        $freshStaleReplacement = $this->createOwnedReport(
+            $ironUser->id,
+            $staleUser->id,
+            $staleCoords->galaxy,
+            $staleCoords->system,
+            $staleCoords->position,
+            PlanetType::Planet->value,
+            ['metal' => 90000, 'crystal' => 45000, 'deuterium' => 9000],
+            20
+        );
+        $ironServiceFresh = resolve(PlayerServiceFactory::class)->make($ironUser->id);
+        $intelService->shareReportWithAlliance($ironServiceFresh, $freshUnsharedPersonalReport->id, 48);
+        $intelService->shareReportWithAlliance($ironServiceFresh, $freshBlindHighReport->id, 48);
+        $intelService->shareReportWithAlliance($ironServiceFresh, $freshStaleReplacement->id, 48);
+
+        $fullCoverageRes = $this->get(route('wars.index'));
+        $fullCoverageRes->assertStatus(200);
+        $fullCoverageRes->assertSee(__('t_ingame.diplomacy.war_roster_coverage', ['covered' => 4, 'total' => 4, 'pct' => 100]));
+        $fullCoverageRes->assertSee(__('t_ingame.diplomacy.war_roster_all_covered', ['count' => 4, 'tag' => 'WRX']));
     }
 
     private function switchActingUser(int $userId): void

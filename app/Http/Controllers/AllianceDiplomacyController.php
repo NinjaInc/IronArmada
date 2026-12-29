@@ -38,6 +38,9 @@ class AllianceDiplomacyController extends OGameController
         $warIntelByEnemy = $enemyAllianceIds !== []
             ? $intelService->getWarTargetIntelCounts($player, $enemyAllianceIds)
             : [];
+        $warRosterByEnemy = $enemyAllianceIds !== []
+            ? $intelService->getWarUnscoutedEnemyRoster($player, $enemyAllianceIds, 12)
+            : [];
 
         $warBattlesByWar = $diplomacyService->getRecentWarBattles(
             $warsData['active_wars'],
@@ -49,6 +52,7 @@ class AllianceDiplomacyController extends OGameController
             ...$warsData,
             'viewer_alliance_id' => $viewerAllianceId,
             'war_intel_by_enemy' => $warIntelByEnemy,
+            'war_roster_by_enemy' => $warRosterByEnemy,
             'war_battles_by_war' => $warBattlesByWar,
             'has_viewer_active_war' => $enemyAllianceIds !== [],
         ]);
@@ -82,6 +86,9 @@ class AllianceDiplomacyController extends OGameController
         $warIntelByEnemy = $enemyAllianceIds !== []
             ? $intelService->getWarTargetIntelCounts($player, $enemyAllianceIds)
             : [];
+        $warRosterByEnemy = $enemyAllianceIds !== []
+            ? $intelService->getWarUnscoutedEnemyRoster($player, $enemyAllianceIds, 6)
+            : [];
         $warBattlesByWar = $diplomacyService->getRecentWarBattles(
             $overview['active_wars'],
             (int)$userAllianceId,
@@ -94,6 +101,7 @@ class AllianceDiplomacyController extends OGameController
                     'alliance' => $alliance,
                     'canManage' => $canManage,
                     'war_intel_by_enemy' => $warIntelByEnemy,
+                    'war_roster_by_enemy' => $warRosterByEnemy,
                     'war_battles_by_war' => $warBattlesByWar,
                     ...$overview,
                 ])->render(),
