@@ -8,12 +8,14 @@ use Illuminate\Support\Facades\Cache;
 use OGame\Enums\HighscoreTypeEnum;
 use OGame\Models\Alliance;
 use OGame\Models\Highscore;
+use OGame\Services\SettingsService;
 
 /**
  * Read-only public feed of the top players, for outside sites such as the
  * xLAx clan website. Returns names, alliance tags and points only: no
- * emails, account IDs or coordinates. Admin accounts and Legor are always
- * left out, whatever the in-game highscore setting says.
+ * emails, account IDs or coordinates. Legor is always left out. Admin
+ * accounts follow the in-game "highscore admin visible" setting, so the feed
+ * matches the in-game Highscore page.
  */
 class PublicHighscoreController extends Controller
 {
@@ -80,20 +82,25 @@ class PublicHighscoreController extends Controller
     }
 
     /**
-     * Highscore rows for real, ranked players: has a game state, is not an
-     * admin and is not Legor.
+     * Highscore rows for real, ranked players: has a game state and is not
+     * Legor. Admins are included only when the in-game "highscore admin
+     * visible" setting is on.
      *
      * @return Builder<Highscore>
      */
     private function rankedPlayers(): Builder
     {
+        $adminVisible = app(SettingsService::class)->highscoreAdminVisible();
+
         return Highscore::query()
             ->whereHas('player.tech')
-            ->whereHas('player', function (Builder $query): void {
-                $query->where('username', '!=', 'Legor')
-                    ->whereDoesntHave('roles', function (Builder $roleQuery): void {
+            ->whereHas('player', function (Builder $query) use ($adminVisible): void {
+                $query->where('username', '!=', 'Legor');
+                if (!$adminVisible) {
+                    $query->whereDoesntHave('roles', function (Builder $roleQuery): void {
                         $roleQuery->where('name', 'admin');
                     });
+                }
             });
     }
 }

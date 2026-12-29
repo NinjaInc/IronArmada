@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use Illuminate\Support\Facades\Cache;
 use OGame\Http\Controllers\PublicHighscoreController;
 use OGame\Models\Highscore;
+use OGame\Services\SettingsService;
 use Tests\IsolatedAccountTestCase;
 
 /**
@@ -20,6 +21,8 @@ class PublicHighscoreTest extends IsolatedAccountTestCase
 
     public function testFeedListsTopPlayersAndHidesAdminsAndPrivateData(): void
     {
+        app(SettingsService::class)->set('highscore_admin_visible', 0);
+
         // Scores far above anything else in the shared test database, so these
         // players are guaranteed to be at the top of every list.
         $leader = $this->createUser();
@@ -71,6 +74,23 @@ class PublicHighscoreTest extends IsolatedAccountTestCase
         }
 
         $this->assertStringNotContainsString((string) $leader->email, $response->getContent() ?: '');
+    }
+
+    public function testFeedShowsAdminsWhenTheHighscoreSettingAllowsIt(): void
+    {
+        app(SettingsService::class)->set('highscore_admin_visible', 1);
+
+        $admin = $this->createUser();
+        $admin->assignRole('admin');
+        Highscore::updateOrCreate(['player_id' => $admin->id], ['general' => 9_950_000_000_000, 'economy' => 9_950_000_000_000, 'research' => 9_950_000_000_000, 'military' => 9_950_000_000_000]);
+
+        $response = $this->get('/api/public/highscores');
+
+        $response->assertStatus(200);
+        $this->assertSame($admin->username, $response->json('categories.general.0.name'));
+        $this->assertSame(1, $response->json('categories.general.0.rank'));
+
+        app(SettingsService::class)->set('highscore_admin_visible', 0);
     }
 
     public function testFeedIsReachableWithoutLoggingIn(): void
