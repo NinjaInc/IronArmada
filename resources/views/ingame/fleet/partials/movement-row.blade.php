@@ -202,6 +202,16 @@ $destCoordsStr = $fleet_event->destination_planet_coords->asString();
 
     @if ($hasQuickbar)
         <div class="ia-mv-quickbar">
+            @if ($fleet_event->is_recallable && !$fleet_event->is_return_trip && !$fleet_event->is_at_destination)
+                <label class="ia-mv-select-wrap" title="{{ __('t_ingame.fleet.bulk_recall_select_title') }}">
+                    <input type="checkbox"
+                           class="ia-mv-select-cb js-mv-recall-checkbox"
+                           value="{{ $fleet_event->id }}"
+                           data-fleet-id="{{ $fleet_event->id }}"
+                           aria-label="{{ __('t_ingame.fleet.bulk_recall_select_aria', ['mission' => $fleet_event->mission_label, 'coords' => $destCoordsStr]) }}">
+                    <span>{{ __('t_ingame.fleet.bulk_recall_select') }}</span>
+                </label>
+            @endif
             @if ($showRecallClock && $recallReturnUtc !== null)
                 <span class="ia-mv-recall-clock"
                       data-recall-title-tpl="{{ __('t_ingame.fleet.recall_return_clock_title', ['time' => ':time']) }}"

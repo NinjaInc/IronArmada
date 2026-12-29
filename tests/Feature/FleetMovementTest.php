@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use Illuminate\Support\Facades\Date;
 use OGame\GameObjects\Models\Units\UnitCollection;
 use OGame\Models\Enums\PlanetType;
+use OGame\Models\FleetMission;
 use OGame\Models\Resources;
 use OGame\Services\FleetMissionService;
 use OGame\Services\ObjectService;
@@ -524,6 +525,217 @@ class FleetMovementTest extends FleetDispatchTestCase
             $afterRecallRes->assertStatus(200);
             $afterRecallRes->assertDontSee('ia-mv-recall-clock-val js-recall-return-clock', false);
             $afterRecallRes->assertDontSee('class="ia-mv-quickbar"', false);
+        } finally {
+            Date::setTestNow();
+        }
+    }
+
+    /**
+     * Multi-Fleet Arrival Timeline groups outbound/returning waves in arrival order,
+     * highlights tight landing gaps (<=10s) and same-destination stacks, and renders
+     * bulk-recall selection controls strictly on recallable outbound waves.
+     */
+    public function testFleetMovementRendersArrivalTimelineWithLandingGapsAndOutboundReturningCounts(): void
+    {
+        $this->basicSetup();
+        $this->playerSetResearchLevel('computer_technology', 5);
+        $this->planetAddUnit('small_cargo', 10);
+
+        $startAt = Date::create(2026, 7, 1, 10, 0, 0, 'UTC');
+        Date::setTestNow($startAt);
+
+        try {
+            // Wave 1: Outbound Transport to second planet
+            $u1 = new UnitCollection();
+            $u1->addUnit(ObjectService::getUnitObjectByMachineName('small_cargo'), 1);
+            $this->sendMissionToSecondPlanet($u1, new Resources(100, 0, 0, 0));
+
+            // Advance 4 seconds and launch Wave 2 to the exact same second planet -> +4s tight same-dest gap!
+            Date::setTestNow($startAt->copy()->addSeconds(4));
+            $u2 = new UnitCollection();
+            $u2->addUnit(ObjectService::getUnitObjectByMachineName('small_cargo'), 2);
+            $this->sendMissionToSecondPlanet($u2, new Resources(200, 0, 0, 0));
+
+            // Wave 3: Outbound Transport to moon, then recalled after 10s so it becomes a Returning wave
+            $u3 = new UnitCollection();
+            $u3->addUnit(ObjectService::getUnitObjectByMachineName('small_cargo'), 1);
+            $moonCoords = $this->moonService->getPlanetCoordinates();
+            $this->dispatchFleet($moonCoords, $u3, new Resources(50, 0, 0, 0), PlanetType::Moon);
+
+            $fleetMissionService = resolve(FleetMissionService::class, ['player' => $this->planetService->getPlayer()]);
+            $moonMission = $fleetMissionService->getActiveFleetMissionsForCurrentPlayer()
+                ->first(fn (FleetMission $m): bool => (int)$m->type_to === PlanetType::Moon->value);
+            $this->assertNotNull($moonMission);
+
+            Date::setTestNow($startAt->copy()->addSeconds(14));
+            $this->post('/ajax/fleet/dispatch/recall-fleet', [
+                'fleet_mission_id' => $moonMission->id,
+                '_token' => csrf_token(),
+            ])->assertStatus(200);
+
+            $response = $this->get('/fleet/movement');
+            $response->assertStatus(200);
+
+            // Timeline panel, wave filter counts, and tight-gap callout badge
+            $response->assertSee('id="iaMvTimelinePanel"', false);
+            $response->assertSee('id="iaMvTimelineTrack"', false);
+            $response->assertSee(__('t_ingame.fleet.timeline_filter_all', ['count' => 3]));
+            $response->assertSee(__('t_ingame.fleet.timeline_filter_outbound', ['count' => 2]));
+            $response->assertSee(__('t_ingame.fleet.timeline_filter_returning', ['count' => 1]));
+            $response->assertSee('data-tight-count="1"', false);
+            $response->assertSee(__('t_ingame.fleet.timeline_tight_gaps', ['count' => 1]));
+
+            // Tight +4s same-destination gap connector between Wave 1 and Wave 2
+            $response->assertSee('ia-mv-tl-gap is-tight is-same-dest', false);
+            $response->assertSee('data-gap-seconds="4"', false);
+            $response->assertSee('+4s');
+
+            // Bulk recall safeguard bar with 2 recallable outbound waves (returning wave excluded)
+            $response->assertSee('id="iaMvBulkRecallBar"', false);
+            $response->assertSee('data-recallable-total="2"', false);
+            $response->assertSee('id="iaMvRecallSelectedBtn"', false);
+            $response->assertSee('id="iaMvRecallAllBtn"', false);
+            $response->assertSee(__('t_ingame.fleet.bulk_recall_all_btn', ['count' => 2]));
+
+            $content = $response->getContent();
+            $checkboxCount = $content !== false ? substr_count($content, 'class="ia-mv-select-cb js-mv-recall-checkbox"') : 0;
+            $this->assertSame(2, $checkboxCount, 'Only recallable outbound rows should render a bulk-recall checkbox.');
+        } finally {
+            Date::setTestNow();
+        }
+    }
+
+    /**
+     * POST /ajax/fleet/dispatch/recall-bulk recalls selected outbound fleets or all returnable
+     * outbound fleets while strictly skipping foreign fleets, returning fleets, and non-recallable missions.
+     */
+    public function testBulkRecallSelectedAndRecallAllEnforceOwnershipAndRecallability(): void
+    {
+        $this->basicSetup();
+        $this->playerSetResearchLevel('computer_technology', 5);
+        $this->planetAddUnit('small_cargo', 10);
+
+        $startAt = Date::create(2026, 7, 1, 12, 0, 0, 'UTC');
+        Date::setTestNow($startAt);
+
+        try {
+            // Dispatch 3 outbound fleets for current player
+            for ($i = 0; $i < 3; $i++) {
+                $units = new UnitCollection();
+                $units->addUnit(ObjectService::getUnitObjectByMachineName('small_cargo'), 1);
+                $this->sendMissionToSecondPlanet($units, new Resources(100, 0, 0, 0));
+            }
+
+            $fleetMissionService = resolve(FleetMissionService::class, ['player' => $this->planetService->getPlayer()]);
+            $ownedMissions = $fleetMissionService->getActiveFleetMissionsForCurrentPlayer()->values();
+            $this->assertCount(3, $ownedMissions);
+
+            $mission1 = $ownedMissions[0];
+            $mission2 = $ownedMissions[1];
+            $mission3 = $ownedMissions[2];
+            $this->assertNotNull($mission1);
+            $this->assertNotNull($mission2);
+            $this->assertNotNull($mission3);
+
+            // Create a foreign player's active outbound fleet mission that must NEVER be recallable by current player
+            $foreignPlanet = $this->createForeignPlanet();
+            $foreignPlayer = $foreignPlanet->getPlayer();
+            $this->assertNotNull($foreignPlayer);
+            $foreignCoords = $foreignPlanet->getPlanetCoordinates();
+
+            $foreignMission = new FleetMission();
+            $foreignMission->user_id = $foreignPlayer->getId();
+            $foreignMission->planet_id_from = $foreignPlanet->getPlanetId();
+            $foreignMission->planet_id_to = $this->planetService->getPlanetId();
+            $foreignMission->galaxy_from = $foreignCoords->galaxy;
+            $foreignMission->system_from = $foreignCoords->system;
+            $foreignMission->position_from = $foreignCoords->position;
+            $foreignMission->type_from = PlanetType::Planet->value;
+            $foreignMission->galaxy_to = $this->planetService->getPlanetCoordinates()->galaxy;
+            $foreignMission->system_to = $this->planetService->getPlanetCoordinates()->system;
+            $foreignMission->position_to = $this->planetService->getPlanetCoordinates()->position;
+            $foreignMission->type_to = PlanetType::Planet->value;
+            $foreignMission->mission_type = 3;
+            $foreignMission->time_departure = (int)$startAt->timestamp;
+            $foreignMission->time_arrival = (int)$startAt->copy()->addMinutes(30)->timestamp;
+            $foreignMission->small_cargo = 2;
+            $foreignMission->canceled = 0;
+            $foreignMission->processed = 0;
+            $foreignMission->save();
+
+            // Advance 60s and recall mission3 first so mission3Return is a non-recallable return mission
+            Date::setTestNow($startAt->copy()->addSeconds(60));
+            $this->post('/ajax/fleet/dispatch/recall-fleet', [
+                'fleet_mission_id' => $mission3->id,
+                '_token' => csrf_token(),
+            ])->assertStatus(200);
+
+            $mission3Return = $fleetMissionService->getActiveFleetMissionsForCurrentPlayer()
+                ->firstWhere('parent_id', $mission3->id);
+            $this->assertNotNull($mission3Return);
+
+            // 1. Empty selection rejected with 422
+            $this->postJson(route('fleet.dispatch.recallbulk'), [
+                'mode' => 'selected',
+                'fleet_mission_ids' => [],
+            ])->assertStatus(422)
+                ->assertJsonPath('success', false)
+                ->assertJsonPath('message', __('t_ingame.fleet.bulk_recall_none_selected'));
+
+            // 2. Only foreign + returning missions rejected with 422
+            $this->postJson(route('fleet.dispatch.recallbulk'), [
+                'mode' => 'selected',
+                'fleet_mission_ids' => [$foreignMission->id, $mission3Return->id],
+            ])->assertStatus(422)
+                ->assertJsonPath('success', false)
+                ->assertJsonPath('recalled_count', 0)
+                ->assertJsonPath('skipped_count', 2);
+
+            // 3. Mixed selection [mission1 (valid), mission3Return (returning), foreignMission (other player)]
+            $selectedRes = $this->postJson(route('fleet.dispatch.recallbulk'), [
+                'mode' => 'selected',
+                'fleet_mission_ids' => [$mission1->id, $mission3Return->id, $foreignMission->id],
+            ]);
+            $selectedRes->assertStatus(200)
+                ->assertJsonPath('success', true)
+                ->assertJsonPath('recalled_count', 1)
+                ->assertJsonPath('skipped_count', 2)
+                ->assertJsonPath('recalled_ids', [$mission1->id]);
+
+            $mission1->refresh();
+            $mission2->refresh();
+            $foreignMission->refresh();
+            $this->assertSame(1, (int)$mission1->canceled);
+            $this->assertSame(0, (int)$mission2->canceled);
+            $this->assertSame(0, (int)$foreignMission->canceled);
+
+            // 4. Recall All Returnable recalls only remaining outbound mission2 (leaves returning waves & foreign untouched)
+            $allRes = $this->postJson(route('fleet.dispatch.recallbulk'), [
+                'mode' => 'all',
+            ]);
+            $allRes->assertStatus(200)
+                ->assertJsonPath('success', true)
+                ->assertJsonPath('recalled_count', 1)
+                ->assertJsonPath('recalled_ids', [$mission2->id]);
+
+            $mission2->refresh();
+            $foreignMission->refresh();
+            $this->assertSame(1, (int)$mission2->canceled);
+            $this->assertSame(0, (int)$foreignMission->canceled);
+
+            // 5. With all 3 player fleets now returning (plus 1 foreign incoming fleet), /fleet/movement omits bulk recall bar & checkboxes
+            $afterAllPage = $this->get('/fleet/movement');
+            $afterAllPage->assertStatus(200);
+            $afterAllPage->assertSee(__('t_ingame.fleet.timeline_filter_returning', ['count' => 3]));
+            $afterAllPage->assertDontSee('id="iaMvBulkRecallBar"', false);
+            $afterAllPage->assertDontSee('class="ia-mv-select-cb js-mv-recall-checkbox"', false);
+
+            // 6. Recall All when 0 returnable outbound fleets remain returns 422 cleanly
+            $this->postJson(route('fleet.dispatch.recallbulk'), [
+                'mode' => 'all',
+            ])->assertStatus(422)
+                ->assertJsonPath('success', false)
+                ->assertJsonPath('recalled_count', 0);
         } finally {
             Date::setTestNow();
         }

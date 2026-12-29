@@ -263,10 +263,13 @@ class FleetController extends OGameController
             // Determine friendly status based on mission type for styling
             $mission = GameMissionFactory::getMissionById($row->mission_type, []);
             $eventRowViewModel->friendly_status = $mission::getFriendlyStatus()->value;
-            // Missile attacks (mission type 10) cannot be recalled.
-            // Planet relocation ship transfers (deployment to self) cannot be recalled.
+            // Missile attacks (mission type 10), relocation transfers, and foreign incoming fleets cannot be recalled.
             $isRelocationTransfer = ($row->mission_type === 4 && $row->planet_id_from === $row->planet_id_to);
-            $eventRowViewModel->is_recallable = ($row->mission_type !== 10 && !$isRelocationTransfer);
+            $eventRowViewModel->is_recallable = (
+                (int)$row->user_id === $player->getId()
+                && $row->mission_type !== 10
+                && !$isRelocationTransfer
+            );
 
             // Quick Re-spy & Intel Board eligibility on active outbound missions targeting a foreign planet/moon
             $isSpyableWorldType = in_array(
@@ -343,10 +346,13 @@ class FleetController extends OGameController
             return $a->mission_time_arrival - $b->mission_time_arrival;
         });
 
+        $movementTimeline = $this->buildMovementTimeline($fleet_events);
+
         return view('ingame.fleet.movement')->with([
             'player' => $player,
             'planet' => $player->planets->current(),
             'fleet_events' => $fleet_events,
+            'movement_timeline' => $movementTimeline,
             'fleetSlotsInUse' => $player->getFleetSlotsInUse(),
             'fleetSlotsMax' => $player->getFleetSlotsMax(),
             'expeditionSlotsInUse' => $player->getExpeditionSlotsInUse(),
@@ -966,6 +972,289 @@ class FleetController extends OGameController
             'newAjaxToken' => csrf_token(),
             'success' => true,
         ]);
+    }
+
+    /**
+     * Recall multiple selected outbound fleets (or all currently returnable outbound fleets)
+     * in a single safeguarded request, enforcing identical ownership and OGame recall rules.
+     *
+     * @param Request $request
+     * @param PlayerService $player
+     * @param FleetMissionService $fleetMissionService
+     * @return JsonResponse
+     */
+    public function dispatchRecallBulk(Request $request, PlayerService $player, FleetMissionService $fleetMissionService): JsonResponse
+    {
+        $rawMode = $request->input('mode', 'selected');
+        $mode = is_string($rawMode) && trim($rawMode) === 'all' ? 'all' : 'selected';
+        $now = (int)Date::now()->timestamp;
+        $playerId = $player->getId();
+
+        /** @var array<int, int> $recalledIds */
+        $recalledIds = [];
+        /** @var array<int, int> $skippedIds */
+        $skippedIds = [];
+
+        if ($mode === 'all') {
+            $activeMissions = $fleetMissionService->getActiveFleetMissionsForCurrentPlayer();
+            foreach ($activeMissions as $mission) {
+                if (!$this->isMissionRecallableByPlayer($mission, $playerId, $now)) {
+                    continue;
+                }
+                $fleetMissionService->cancelMission($mission);
+                $recalledIds[] = (int)$mission->id;
+            }
+        } else {
+            $rawIds = $request->input('fleet_mission_ids', []);
+            if (!is_array($rawIds)) {
+                $rawIds = [];
+            }
+
+            /** @var array<int, int> $missionIds */
+            $missionIds = [];
+            foreach ($rawIds as $rawId) {
+                if (is_numeric($rawId)) {
+                    $id = (int)$rawId;
+                    if ($id > 0 && !in_array($id, $missionIds, true)) {
+                        $missionIds[] = $id;
+                        if (count($missionIds) >= 100) {
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if ($missionIds === []) {
+                return response()->json([
+                    'success' => false,
+                    'recalled_ids' => [],
+                    'recalled_count' => 0,
+                    'skipped_ids' => [],
+                    'skipped_count' => 0,
+                    'message' => (string)__('t_ingame.fleet.bulk_recall_none_selected'),
+                    'newAjaxToken' => csrf_token(),
+                ], 422);
+            }
+
+            foreach ($missionIds as $missionId) {
+                $mission = $fleetMissionService->getFleetMissionById($missionId, false);
+                if ($mission === null || !$this->isMissionRecallableByPlayer($mission, $playerId, $now)) {
+                    $skippedIds[] = $missionId;
+                    continue;
+                }
+
+                $fleetMissionService->cancelMission($mission);
+                $recalledIds[] = (int)$mission->id;
+            }
+        }
+
+        $recalledCount = count($recalledIds);
+        $skippedCount = count($skippedIds);
+
+        if ($recalledCount === 0) {
+            return response()->json([
+                'success' => false,
+                'recalled_ids' => [],
+                'recalled_count' => 0,
+                'skipped_ids' => $skippedIds,
+                'skipped_count' => $skippedCount,
+                'message' => (string)__('t_ingame.fleet.bulk_recall_none_eligible'),
+                'newAjaxToken' => csrf_token(),
+            ], 422);
+        }
+
+        $message = $skippedCount > 0
+            ? (string)__('t_ingame.fleet.bulk_recall_done_with_skipped', [
+                'count' => $recalledCount,
+                'skipped' => $skippedCount,
+            ])
+            : (string)__('t_ingame.fleet.bulk_recall_done', [
+                'count' => $recalledCount,
+            ]);
+
+        return response()->json([
+            'success' => true,
+            'recalled_ids' => $recalledIds,
+            'recalled_count' => $recalledCount,
+            'skipped_ids' => $skippedIds,
+            'skipped_count' => $skippedCount,
+            'message' => $message,
+            'newAjaxToken' => csrf_token(),
+        ]);
+    }
+
+    /**
+     * Verify that a fleet mission belongs to the player and is eligible for recall under OGame rules.
+     */
+    private function isMissionRecallableByPlayer(FleetMission $mission, int $playerId, int $now): bool
+    {
+        if ((int)$mission->user_id !== $playerId) {
+            return false;
+        }
+
+        if ($mission->canceled) {
+            return false;
+        }
+
+        // Return trips cannot be recalled.
+        if (!empty($mission->parent_id)) {
+            return false;
+        }
+
+        // Missile attacks (mission type 10) cannot be recalled.
+        if ((int)$mission->mission_type === 10) {
+            return false;
+        }
+
+        // Planet relocation ship transfers (deployment to self) cannot be recalled.
+        if ((int)$mission->mission_type === 4 && $mission->planet_id_from === $mission->planet_id_to) {
+            return false;
+        }
+
+        if ((int)$mission->time_arrival < $now) {
+            return false;
+        }
+
+        $isAcsDefendInHoldTime = (
+            (int)$mission->mission_type === 5
+            && $mission->time_holding !== null
+            && $mission->time_holding > 0
+            && ((int)$mission->time_arrival - (int)$mission->time_holding) <= $now
+        );
+
+        return !($mission->processed && !$isAcsDefendInHoldTime);
+    }
+
+    /**
+     * Build arrival-ordered multi-fleet timeline entries and landing-gap metadata for /fleet/movement.
+     *
+     * @param array<int, FleetEventRowViewModel> $fleetEvents
+     * @return array{
+     *     total: int,
+     *     outbound_count: int,
+     *     returning_count: int,
+     *     recallable_count: int,
+     *     tight_gap_count: int,
+     *     entries: array<int, array{
+     *         id: int,
+     *         direction: string,
+     *         mission_type: int,
+     *         mission_label: string,
+     *         friendly_status: string,
+     *         origin_coords: string,
+     *         destination_coords: string,
+     *         arrival_ts: int,
+     *         arrival_utc: string,
+     *         unit_count: int,
+     *         is_recallable: bool,
+     *         gap_seconds: int|null,
+     *         gap_formatted: string|null,
+     *         gap_severity: string|null,
+     *         same_dest_as_prev: bool
+     *     }>
+     * }
+     */
+    private function buildMovementTimeline(array $fleetEvents): array
+    {
+        $outboundCount = 0;
+        $returningCount = 0;
+        $recallableCount = 0;
+        $tightGapCount = 0;
+        $entries = [];
+
+        $prevArrivalTs = null;
+        $prevDestCoords = null;
+
+        foreach ($fleetEvents as $event) {
+            $isReturning = $event->is_return_trip;
+            $isRecallable = $event->is_recallable && !$isReturning && !$event->is_at_destination;
+
+            if ($isReturning) {
+                $returningCount++;
+            } else {
+                $outboundCount++;
+            }
+            if ($isRecallable) {
+                $recallableCount++;
+            }
+
+            $arrivalTs = (int)$event->timer_time;
+            $destCoords = $event->destination_planet_coords->asString();
+            $gapSeconds = null;
+            $gapFormatted = null;
+            $gapSeverity = null;
+            $sameDestAsPrev = false;
+
+            if ($prevArrivalTs !== null) {
+                $gapSeconds = max(0, $arrivalTs - $prevArrivalTs);
+                $gapFormatted = '+' . $this->formatTimelineGap($gapSeconds);
+                $sameDestAsPrev = ($prevDestCoords !== null && $prevDestCoords === $destCoords);
+
+                if ($gapSeconds === 0) {
+                    $gapSeverity = 'same';
+                    $tightGapCount++;
+                } elseif ($gapSeconds <= 10) {
+                    $gapSeverity = 'tight';
+                    $tightGapCount++;
+                } elseif ($gapSeconds <= 60) {
+                    $gapSeverity = 'close';
+                } else {
+                    $gapSeverity = 'normal';
+                }
+            }
+
+            $entries[] = [
+                'id' => (int)$event->id,
+                'direction' => $isReturning ? 'returning' : 'outbound',
+                'mission_type' => (int)$event->mission_type,
+                'mission_label' => (string)$event->mission_label,
+                'friendly_status' => (string)$event->friendly_status,
+                'origin_coords' => $event->origin_planet_coords->asString(),
+                'destination_coords' => $destCoords,
+                'arrival_ts' => $arrivalTs,
+                'arrival_utc' => Date::createFromTimestamp($arrivalTs, 'UTC')->format('H:i:s') . ' UTC',
+                'unit_count' => (int)$event->fleet_unit_count,
+                'is_recallable' => $isRecallable,
+                'gap_seconds' => $gapSeconds,
+                'gap_formatted' => $gapFormatted,
+                'gap_severity' => $gapSeverity,
+                'same_dest_as_prev' => $sameDestAsPrev,
+            ];
+
+            $prevArrivalTs = $arrivalTs;
+            $prevDestCoords = $destCoords;
+        }
+
+        return [
+            'total' => count($entries),
+            'outbound_count' => $outboundCount,
+            'returning_count' => $returningCount,
+            'recallable_count' => $recallableCount,
+            'tight_gap_count' => $tightGapCount,
+            'entries' => $entries,
+        ];
+    }
+
+    /**
+     * Format a landing gap in seconds into a compact tactical duration (e.g. "0s", "4s", "1m 12s", "2h 05m").
+     */
+    private function formatTimelineGap(int $seconds): string
+    {
+        $seconds = max(0, $seconds);
+        if ($seconds < 60) {
+            return $seconds . 's';
+        }
+        if ($seconds < 3600) {
+            $minutes = intdiv($seconds, 60);
+            $remSec = $seconds % 60;
+
+            return $remSec > 0 ? $minutes . 'm ' . $remSec . 's' : $minutes . 'm';
+        }
+
+        $hours = intdiv($seconds, 3600);
+        $minutes = intdiv($seconds % 3600, 60);
+
+        return $minutes > 0 ? $hours . 'h ' . sprintf('%02d', $minutes) . 'm' : $hours . 'h';
     }
 
     /**
