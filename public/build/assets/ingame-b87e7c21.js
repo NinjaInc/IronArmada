@@ -67747,7 +67747,14 @@ function renderContentGalaxy(json) {
 }
 
 function renderPlanet(galaxyContentObject, planet, systemData) {
-  $("#galaxyRow" + galaxyContentObject.position + " .cellPlanetName").html(`<span class="${galaxyContentObject.player.isBuddy ? "status_abbr_buddy" : ''}">${planet.planetName}</span>`);
+  let scanPill = "";
+  if (planet.intel && planet.intel.hasSpyReport && planet.intel.scanBadgeLabel && planet.intel.intelBoardLink) {
+    let pillTone = planet.intel.scanIsStale ? "is-stale" : "is-fresh";
+    let pillSource = planet.intel.spySource === "alliance" ? " is-alliance" : "";
+    let pillTitle = planet.intel.scanBadgeTitle || planet.intel.intelBoardTitle || "";
+    scanPill = `<a href="${planet.intel.intelBoardLink}" class="ia-galaxy-scan-pill ${pillTone}${pillSource}" title="${pillTitle}">${planet.intel.scanBadgeLabel}</a>`;
+  }
+  $("#galaxyRow" + galaxyContentObject.position + " .cellPlanetName").html(`<span class="${galaxyContentObject.player.isBuddy ? "status_abbr_buddy" : ''}">${planet.planetName}</span>${scanPill}`);
   $("#galaxyRow" + galaxyContentObject.position + " .cellPlanet").html(`<a href="javascript: void(0);" onclick="${getEspionageMission(galaxyContentObject, planet, systemData)}"><div class="microplanet"></div></a>`);
   $("#galaxyRow" + galaxyContentObject.position + " .cellPlanet .microplanet").addClass(planet.imageInformation).append(getActivityStar(planet.activity)).append(addFleetContainer(galaxyContentObject.position, planet.planetType)).append(getFleetIcon(planet.fleet, galaxyContentObject.position, planet.planetType)).attr('data-planet-id', planet.planetId).addClass('planetTooltip tooltipRel tooltipPersistent tooltipClose tooltipRight js_hideTipOnMobile').attr('rel', 'planet' + galaxyContentObject.position).append(getPlanetTooltip(planet, galaxyContentObject, systemData));
 }
@@ -68056,6 +68063,16 @@ function getTargetIntelLinks(planet) {
   }
 
   let intelHTML = "";
+  if (planet.intel.hasSpyReport && planet.intel.intelBoardLink) {
+    let pillTone = planet.intel.scanIsStale ? "is-stale" : "is-fresh";
+    let pillSource = planet.intel.spySource === "alliance" ? " is-alliance" : "";
+    let pillHTML = planet.intel.scanBadgeLabel
+      ? ` <span class="ia-galaxy-scan-pill ${pillTone}${pillSource}">${planet.intel.scanBadgeLabel}</span>`
+      : "";
+    let linkTitle = planet.intel.scanBadgeTitle || planet.intel.intelBoardTitle || "";
+    intelHTML += `<li class="ia-galaxy-intel-item ia-galaxy-intel-board"><a href="${planet.intel.intelBoardLink}" title="${linkTitle}">${planet.intel.intelBoardTitle}${pillHTML}</a></li>`;
+  }
+
   if (planet.intel.simulateAvailable && planet.intel.simulateLink) {
     let spyClass = planet.intel.hasSpyReport ? " ia-galaxy-intel-spy" : "";
     intelHTML += `<li class="ia-galaxy-intel-item${spyClass}"><a href="${planet.intel.simulateLink}">${planet.intel.simulateTitle}</a></li>`;
@@ -68247,6 +68264,18 @@ function getPlayerTooltip(galaxyContentObject) {
     profileLink = `<li><a href="${actions.profile.link}">${actions.profile.title}</a></li>`;
   }
 
+  let intelBoardLink = "";
+
+  if (actions.intelBoard && actions.intelBoard.available && actions.intelBoard.link) {
+    let pillTone = actions.intelBoard.scanIsStale ? "is-stale" : "is-fresh";
+    let pillSource = actions.intelBoard.scanSource === "alliance" ? " is-alliance" : "";
+    let pillHTML = actions.intelBoard.scanBadgeLabel
+      ? ` <span class="ia-galaxy-scan-pill ${pillTone}${pillSource}">${actions.intelBoard.scanBadgeLabel}</span>`
+      : "";
+    let linkTitle = actions.intelBoard.scanBadgeTitle || actions.intelBoard.title || "";
+    intelBoardLink = `<li class="ia-galaxy-intel-item ia-galaxy-intel-board"><a href="${actions.intelBoard.link}" title="${linkTitle}">${actions.intelBoard.title}${pillHTML}</a></li>`;
+  }
+
   let simulateLink = "";
 
   if (actions.simulate && actions.simulate.available && actions.simulate.link) {
@@ -68308,6 +68337,7 @@ function getPlayerTooltip(galaxyContentObject) {
                 ${diplomacyLine}
                 ${rankLink}
                 ${profileLink}
+                ${intelBoardLink}
                 ${simulateLink}
                 ${flightCalcLink}
                 ${messageLink}

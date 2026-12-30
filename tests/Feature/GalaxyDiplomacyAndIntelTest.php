@@ -15,6 +15,7 @@ use OGame\Models\Resources;
 use OGame\Models\User;
 use OGame\Services\AllianceDiplomacyService;
 use OGame\Services\AllianceService;
+use OGame\Services\EspionageIntelService;
 use OGame\Services\PlanetService;
 use OGame\Services\PlayerService;
 use OGame\Services\UserPreferencesService;
@@ -548,6 +549,189 @@ class GalaxyDiplomacyAndIntelTest extends IsolatedAccountTestCase
         $syncedIntel->assertSee('value="5"', false);
     }
 
+    public function testGalaxyAjaxReturnsScanAgeFreshnessPillAndOpenInIntelBoardShortcutForPersonalAndAllianceScans(): void
+    {
+        $allianceService = resolve(AllianceService::class);
+        $intelService = resolve(EspionageIntelService::class);
+        $planetServiceFactory = resolve(PlanetServiceFactory::class);
+
+        $viewer = User::findOrFail($this->currentUserId);
+        $viewerAlliance = $allianceService->createAlliance($viewer->id, 'SCOUT', 'Scout Wing');
+
+        // Teammate in viewer's alliance
+        $teammatePlanet = $this->createForeignPlanet();
+        $teammateUser = $this->planetUser($teammatePlanet);
+        $teammateUser->alliance_id = $viewerAlliance->id;
+        $teammateUser->save();
+        AllianceMember::create([
+            'alliance_id' => $viewerAlliance->id,
+            'user_id' => $teammateUser->id,
+            'joined_at' => Date::now(),
+        ]);
+
+        // Outsider in rival alliance (shares must NEVER leak)
+        $outsiderPlanet = $this->createForeignPlanet();
+        $outsiderUser = $this->planetUser($outsiderPlanet);
+        $allianceService->createAlliance($outsiderUser->id, 'OUT', 'Outsiders');
+
+        $testGalaxy = 1;
+        $testSystem = 252;
+        Planet::where('galaxy', $testGalaxy)->where('system', $testSystem)->delete();
+
+        // Pos 2: Fresh personal planet scan (4h old) + Stale personal moon scan (36h old)
+        $targetA = $this->createForeignPlanet();
+        $targetAUser = $this->planetUser($targetA);
+        $this->movePlanetTo($targetA->getPlanetId(), $testGalaxy, $testSystem, 2);
+        $reloadedTargetA = $planetServiceFactory->make($targetA->getPlanetId(), true);
+        $this->assertNotNull($reloadedTargetA);
+        $planetServiceFactory->createMoonForPlanet($reloadedTargetA, 2000000, 20);
+
+        $freshPersonalReport = $this->createSpyReportForViewer(
+            $viewer->id,
+            $targetAUser->id,
+            $testGalaxy,
+            $testSystem,
+            2,
+            PlanetType::Planet->value,
+            4 * 60,
+        );
+        $staleMoonReport = $this->createSpyReportForViewer(
+            $viewer->id,
+            $targetAUser->id,
+            $testGalaxy,
+            $testSystem,
+            2,
+            PlanetType::Moon->value,
+            36 * 60,
+        );
+
+        // Pos 3: Active Alliance Shared Intel scan by teammate (2h old, viewer has no personal scan)
+        $targetB = $this->createForeignPlanet();
+        $targetBUser = $this->planetUser($targetB);
+        $this->movePlanetTo($targetB->getPlanetId(), $testGalaxy, $testSystem, 3);
+        $allySharedReport = $this->createSpyReportForViewer(
+            $teammateUser->id,
+            $targetBUser->id,
+            $testGalaxy,
+            $testSystem,
+            3,
+            PlanetType::Planet->value,
+            2 * 60,
+        );
+        app()->forgetInstance(PlayerServiceFactory::class);
+        $teammatePlayer = resolve(PlayerServiceFactory::class)->make($teammateUser->id);
+        $intelService->shareReportWithAlliance($teammatePlayer, $allySharedReport->id, 48, 'Fresh ally scan');
+
+        // Pos 4: Expired teammate alliance share + rival outsider share -> must remain UNSCOUTED
+        $targetC = $this->createForeignPlanet();
+        $targetCUser = $this->planetUser($targetC);
+        $this->movePlanetTo($targetC->getPlanetId(), $testGalaxy, $testSystem, 4);
+        $expiredAllyReport = $this->createSpyReportForViewer(
+            $teammateUser->id,
+            $targetCUser->id,
+            $testGalaxy,
+            $testSystem,
+            4,
+            PlanetType::Planet->value,
+            60,
+        );
+        $expiredShare = $intelService->shareReportWithAlliance($teammatePlayer, $expiredAllyReport->id, 24);
+        $expiredShare->expires_at = Date::now()->subHour();
+        $expiredShare->save();
+
+        $outsiderReport = $this->createSpyReportForViewer(
+            $outsiderUser->id,
+            $targetCUser->id,
+            $testGalaxy,
+            $testSystem,
+            4,
+            PlanetType::Planet->value,
+            30,
+        );
+        app()->forgetInstance(PlayerServiceFactory::class);
+        $outsiderPlayer = resolve(PlayerServiceFactory::class)->make($outsiderUser->id);
+        $intelService->shareReportWithAlliance($outsiderPlayer, $outsiderReport->id, 48);
+
+        // Reload acting viewer so alliance_id is fresh
+        $freshViewer = User::findOrFail($viewer->id);
+        app()->forgetInstance(PlayerService::class);
+        app()->forgetInstance(PlayerServiceFactory::class);
+        $this->actingAs($freshViewer);
+
+        $response = $this->postJson(route('galaxy.ajax'), [
+            'galaxy' => $testGalaxy,
+            'system' => $testSystem,
+        ]);
+        $response->assertStatus(200);
+        $rows = $this->indexRowsByPosition($response->json('system.galaxyContent'));
+
+        // Pos 2: Personal fresh planet (4h) + Personal stale moon (STALE 1d)
+        $row2 = $rows[2];
+        $planet2 = $this->findSpaceObjectByType($row2['planets'], PlanetType::Planet->value);
+        $moon2 = $this->findSpaceObjectByType($row2['planets'], PlanetType::Moon->value);
+        $this->assertNotNull($planet2);
+        $this->assertNotNull($moon2);
+
+        $expectedCoords2 = $testGalaxy . ':' . $testSystem . ':2';
+        $expectedIntelUrl2 = route('intel.index', ['search' => $expectedCoords2]);
+
+        $this->assertTrue($planet2['intel']['hasSpyReport']);
+        $this->assertSame($freshPersonalReport->id, $planet2['intel']['spyReportId']);
+        $this->assertSame('personal', $planet2['intel']['spySource']);
+        $this->assertSame('4h', $planet2['intel']['scanAgeShort']);
+        $this->assertFalse($planet2['intel']['scanIsStale']);
+        $this->assertSame('4h', $planet2['intel']['scanBadgeLabel']);
+        $this->assertSame($expectedIntelUrl2, $planet2['intel']['intelBoardLink']);
+        $this->assertSame(__('t_ingame.galaxy.action_open_intel'), $planet2['intel']['intelBoardTitle']);
+
+        // Player tooltip action mirrors planet intelBoard shortcut
+        $this->assertTrue($row2['player']['actions']['intelBoard']['available']);
+        $this->assertSame($expectedIntelUrl2, $row2['player']['actions']['intelBoard']['link']);
+        $this->assertSame('4h', $row2['player']['actions']['intelBoard']['scanBadgeLabel']);
+        $this->assertFalse($row2['player']['actions']['intelBoard']['scanIsStale']);
+
+        // Moon is stale (>=24h)
+        $this->assertTrue($moon2['intel']['hasSpyReport']);
+        $this->assertSame($staleMoonReport->id, $moon2['intel']['spyReportId']);
+        $this->assertSame('1d', $moon2['intel']['scanAgeShort']);
+        $this->assertTrue($moon2['intel']['scanIsStale']);
+        $this->assertSame(__('t_ingame.galaxy.scan_badge_stale', ['age' => '1d']), $moon2['intel']['scanBadgeLabel']);
+        $this->assertSame($expectedIntelUrl2, $moon2['intel']['intelBoardLink']);
+
+        // Pos 3: Active Alliance Shared Intel scan links straight to Alliance Intel scope
+        $row3 = $rows[3];
+        $planet3 = $this->findSpaceObjectByType($row3['planets'], PlanetType::Planet->value);
+        $this->assertNotNull($planet3);
+
+        $expectedCoords3 = $testGalaxy . ':' . $testSystem . ':3';
+        $expectedAllyIntelUrl3 = route('intel.index', [
+            'scope' => EspionageIntelService::SCOPE_ALLIANCE,
+            'search' => $expectedCoords3,
+        ]);
+
+        $this->assertTrue($planet3['intel']['hasSpyReport']);
+        $this->assertSame($allySharedReport->id, $planet3['intel']['spyReportId']);
+        $this->assertSame('alliance', $planet3['intel']['spySource']);
+        $this->assertSame('2h', $planet3['intel']['scanAgeShort']);
+        $this->assertFalse($planet3['intel']['scanIsStale']);
+        $this->assertSame('2h', $planet3['intel']['scanBadgeLabel']);
+        $this->assertSame($expectedAllyIntelUrl3, $planet3['intel']['intelBoardLink']);
+        $this->assertTrue($row3['player']['actions']['intelBoard']['available']);
+        $this->assertSame('alliance', $row3['player']['actions']['intelBoard']['scanSource']);
+        $this->assertSame($expectedAllyIntelUrl3, $row3['player']['actions']['intelBoard']['link']);
+
+        // Pos 4: Expired teammate share + rival outsider share never leak
+        $row4 = $rows[4];
+        $planet4 = $this->findSpaceObjectByType($row4['planets'], PlanetType::Planet->value);
+        $this->assertNotNull($planet4);
+        $this->assertFalse($planet4['intel']['hasSpyReport']);
+        $this->assertNull($planet4['intel']['spyReportId']);
+        $this->assertNull($planet4['intel']['scanBadgeLabel']);
+        $this->assertNull($planet4['intel']['intelBoardLink']);
+        $this->assertFalse($row4['player']['actions']['intelBoard']['available']);
+        $this->assertNull($row4['player']['actions']['intelBoard']['link']);
+    }
+
     private function planetUser(PlanetService $planet): User
     {
         $player = $planet->getPlayer();
@@ -572,6 +756,7 @@ class GalaxyDiplomacyAndIntelTest extends IsolatedAccountTestCase
         int $system,
         int $position,
         int $planetType,
+        int $ageMinutes = 0,
     ): EspionageReport {
         $report = new EspionageReport();
         $report->planet_galaxy = $galaxy;
@@ -586,6 +771,11 @@ class GalaxyDiplomacyAndIntelTest extends IsolatedAccountTestCase
         $report->ships = ['light_fighter' => 15];
         $report->defense = ['rocket_launcher' => 10];
         $report->player_info = [];
+        if ($ageMinutes > 0) {
+            $ts = Date::now()->subMinutes($ageMinutes);
+            $report->created_at = $ts;
+            $report->updated_at = $ts;
+        }
         $report->save();
 
         $message = new Message();

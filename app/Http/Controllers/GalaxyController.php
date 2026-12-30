@@ -5,6 +5,7 @@ namespace OGame\Http\Controllers;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Date;
 use Illuminate\View\View;
 use Log;
 use OGame\Facades\AppUtil;
@@ -55,9 +56,10 @@ class GalaxyController extends OGameController
     private array $diplomacyMap = [];
 
     /**
-     * Viewer's latest owned espionage report ID per target in the currently viewed system: ["{position}:{planet_type}" => report_id].
+     * Viewer's latest accessible espionage report metadata per target in the currently viewed system:
+     * ["{position}:{planet_type}" => ['id' => int, 'created_at_ts' => int, 'source' => 'personal'|'alliance']].
      *
-     * @var array<string, int>
+     * @var array<string, array{id: int, created_at_ts: int, source: string}>
      */
     private array $espionageReportMap = [];
 
@@ -138,12 +140,13 @@ class GalaxyController extends OGameController
         $this->playerService = $player;
         $this->planetServiceFactory = $planetServiceFactory;
 
-        // Preload viewer's active alliance diplomatic statuses and owned espionage reports for this system in 2 batch queries.
+        // Preload viewer's active alliance diplomatic statuses and accessible espionage reports for this system in batch queries.
         $viewerAllianceId = $player->getUser()->alliance_id;
-        $this->diplomacyMap = $viewerAllianceId !== null
-            ? app(AllianceDiplomacyService::class)->getAllianceRelationMap((int)$viewerAllianceId)
+        $viewerAllianceIdInt = $viewerAllianceId !== null ? (int)$viewerAllianceId : null;
+        $this->diplomacyMap = $viewerAllianceIdInt !== null
+            ? app(AllianceDiplomacyService::class)->getAllianceRelationMap($viewerAllianceIdInt)
             : [];
-        $this->espionageReportMap = $this->loadEspionageReportMap($player->getId(), $galaxy, $system);
+        $this->espionageReportMap = $this->loadEspionageReportMap($player->getId(), $viewerAllianceIdInt, $galaxy, $system);
 
         // Retrieve all planets from this galaxy and system.
         $planet_list = Planet::where([
@@ -674,6 +677,16 @@ class GalaxyController extends OGameController
                     'title' => $planetIntel['flightCalcTitle'],
                     'link' => $planetIntel['flightCalcLink'],
                 ],
+                'intelBoard' => [
+                    'available' => $planetIntel['hasSpyReport'],
+                    'title' => $planetIntel['intelBoardTitle'],
+                    'link' => $planetIntel['intelBoardLink'],
+                    'scanAgeShort' => $planetIntel['scanAgeShort'],
+                    'scanIsStale' => $planetIntel['scanIsStale'],
+                    'scanSource' => $planetIntel['spySource'],
+                    'scanBadgeLabel' => $planetIntel['scanBadgeLabel'],
+                    'scanBadgeTitle' => $planetIntel['scanBadgeTitle'],
+                ],
                 'message' => [
                     'available' => $isForeignPlayer && !$isTargetAdmin,
                     'disabledChatBar' => false,
@@ -707,11 +720,12 @@ class GalaxyController extends OGameController
     }
 
     /**
-     * Load the viewer's most recent owned espionage report ID per planet/moon in the viewed system.
+     * Load the viewer's most recent accessible espionage report (personal owned or active non-expired
+     * alliance-shared) per planet/moon in the viewed system.
      *
-     * @return array<string, int> Map of "{position}:{planet_type}" => espionage_report_id
+     * @return array<string, array{id: int, created_at_ts: int, source: string}> Map of "{position}:{planet_type}" => report meta
      */
-    private function loadEspionageReportMap(int $viewerUserId, int $galaxy, int $system): array
+    private function loadEspionageReportMap(int $viewerUserId, int|null $viewerAllianceId, int $galaxy, int $system): array
     {
         $rows = EspionageReport::query()
             ->join('messages', 'messages.espionage_report_id', '=', 'espionage_reports.id')
@@ -723,13 +737,53 @@ class GalaxyController extends OGameController
                 'espionage_reports.id',
                 'espionage_reports.planet_position',
                 'espionage_reports.planet_type',
+                'espionage_reports.created_at',
             ]);
 
         $map = [];
         foreach ($rows as $row) {
             $key = $row->planet_position . ':' . $row->planet_type;
             if (!isset($map[$key])) {
-                $map[$key] = (int)$row->id;
+                $createdTs = $row->created_at !== null
+                    ? (int)$row->created_at->timestamp
+                    : (int)Date::now()->timestamp;
+                $map[$key] = [
+                    'id' => (int)$row->id,
+                    'created_at_ts' => $createdTs,
+                    'source' => 'personal',
+                ];
+            }
+        }
+
+        if ($viewerAllianceId !== null && $viewerAllianceId > 0) {
+            $sharedRows = EspionageReport::query()
+                ->join('alliance_shared_intels', 'alliance_shared_intels.espionage_report_id', '=', 'espionage_reports.id')
+                ->where('alliance_shared_intels.alliance_id', $viewerAllianceId)
+                ->where('alliance_shared_intels.expires_at', '>', Date::now())
+                ->where('espionage_reports.planet_galaxy', $galaxy)
+                ->where('espionage_reports.planet_system', $system)
+                ->orderByDesc('espionage_reports.id')
+                ->get([
+                    'espionage_reports.id',
+                    'espionage_reports.planet_position',
+                    'espionage_reports.planet_type',
+                    'espionage_reports.created_at',
+                ]);
+
+            foreach ($sharedRows as $sharedRow) {
+                $key = $sharedRow->planet_position . ':' . $sharedRow->planet_type;
+                $sharedTs = $sharedRow->created_at !== null
+                    ? (int)$sharedRow->created_at->timestamp
+                    : (int)Date::now()->timestamp;
+
+                // Use active alliance shared scan when no personal scan exists or when it is strictly newer.
+                if (!isset($map[$key]) || $sharedTs > $map[$key]['created_at_ts']) {
+                    $map[$key] = [
+                        'id' => (int)$sharedRow->id,
+                        'created_at_ts' => $sharedTs,
+                        'source' => 'alliance',
+                    ];
+                }
             }
         }
 
@@ -737,7 +791,8 @@ class GalaxyController extends OGameController
     }
 
     /**
-     * Build quick target intelligence shortcuts (Combat Simulator + Flight Calculator) for a planet or moon.
+     * Build quick target intelligence shortcuts (Combat Simulator + Flight Calculator + Open in Intel Board
+     * + scan age freshness pill) for a planet or moon.
      *
      * @return array{
      *     flightCalcLink: string,
@@ -746,14 +801,23 @@ class GalaxyController extends OGameController
      *     simulateLink: string|null,
      *     simulateTitle: string|null,
      *     hasSpyReport: bool,
-     *     spyReportId: int|null
+     *     spyReportId: int|null,
+     *     spySource: string|null,
+     *     scanAgeSeconds: int|null,
+     *     scanAgeShort: string|null,
+     *     scanIsStale: bool,
+     *     scanBadgeLabel: string|null,
+     *     scanBadgeTitle: string|null,
+     *     intelBoardLink: string|null,
+     *     intelBoardTitle: string|null
      * }
      */
     private function buildTargetIntel(int $galaxy, int $system, int $position, int $planetType, bool $isForeignPlayer): array
     {
-        $spyReportId = $isForeignPlayer
+        $reportMeta = $isForeignPlayer
             ? ($this->espionageReportMap[$position . ':' . $planetType] ?? null)
             : null;
+        $spyReportId = $reportMeta !== null ? $reportMeta['id'] : null;
 
         $defaultMission = $isForeignPlayer ? 1 : 3;
         $flightCalcLink = route('fleet.calculator.index', [
@@ -766,6 +830,15 @@ class GalaxyController extends OGameController
 
         $simulateLink = null;
         $simulateTitle = null;
+        $spySource = null;
+        $scanAgeSeconds = null;
+        $scanAgeShort = null;
+        $scanIsStale = false;
+        $scanBadgeLabel = null;
+        $scanBadgeTitle = null;
+        $intelBoardLink = null;
+        $intelBoardTitle = null;
+
         if ($isForeignPlayer) {
             $simulateLink = $spyReportId !== null
                 ? route('simulator.index', ['espionage_report' => $spyReportId])
@@ -773,6 +846,32 @@ class GalaxyController extends OGameController
             $simulateTitle = $spyReportId !== null
                 ? (string)__('t_ingame.galaxy.action_simulate_spy')
                 : (string)__('t_ingame.galaxy.action_simulate');
+
+            if ($reportMeta !== null) {
+                $nowTs = (int)Date::now()->timestamp;
+                $scanAgeSeconds = max(0, $nowTs - $reportMeta['created_at_ts']);
+                $scanAgeShort = $this->formatScanAgeShort($scanAgeSeconds);
+                $scanIsStale = $scanAgeSeconds >= EspionageIntelService::STALE_AGE_SECONDS;
+                $spySource = $reportMeta['source'];
+                $scanBadgeLabel = $scanIsStale
+                    ? (string)__('t_ingame.galaxy.scan_badge_stale', ['age' => $scanAgeShort])
+                    : $scanAgeShort;
+
+                $scannedUtc = Date::createFromTimestamp($reportMeta['created_at_ts'], 'UTC')->format('Y-m-d H:i') . ' UTC';
+                $titleKey = $spySource === 'alliance'
+                    ? 't_ingame.galaxy.scan_badge_title_alliance'
+                    : 't_ingame.galaxy.scan_badge_title_personal';
+                $scanBadgeTitle = (string)__($titleKey, [
+                    'age' => $scanAgeShort,
+                    'utc' => $scannedUtc,
+                ]);
+
+                $coords = $galaxy . ':' . $system . ':' . $position;
+                $intelBoardLink = $spySource === 'alliance'
+                    ? route('intel.index', ['scope' => EspionageIntelService::SCOPE_ALLIANCE, 'search' => $coords])
+                    : route('intel.index', ['search' => $coords]);
+                $intelBoardTitle = (string)__('t_ingame.galaxy.action_open_intel');
+            }
         }
 
         return [
@@ -783,7 +882,33 @@ class GalaxyController extends OGameController
             'simulateTitle' => $simulateTitle,
             'hasSpyReport' => $spyReportId !== null,
             'spyReportId' => $spyReportId,
+            'spySource' => $spySource,
+            'scanAgeSeconds' => $scanAgeSeconds,
+            'scanAgeShort' => $scanAgeShort,
+            'scanIsStale' => $scanIsStale,
+            'scanBadgeLabel' => $scanBadgeLabel,
+            'scanBadgeTitle' => $scanBadgeTitle,
+            'intelBoardLink' => $intelBoardLink,
+            'intelBoardTitle' => $intelBoardTitle,
         ];
+    }
+
+    /**
+     * Format a scan age in seconds into a compact badge string (e.g. "<1m", "15m", "4h", "2d").
+     */
+    private function formatScanAgeShort(int $ageSeconds): string
+    {
+        if ($ageSeconds < 60) {
+            return '<1m';
+        }
+        if ($ageSeconds < 3600) {
+            return intdiv($ageSeconds, 60) . 'm';
+        }
+        if ($ageSeconds < 86400) {
+            return intdiv($ageSeconds, 3600) . 'h';
+        }
+
+        return intdiv($ageSeconds, 86400) . 'd';
     }
 
     /**

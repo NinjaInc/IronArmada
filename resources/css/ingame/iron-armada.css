@@ -2058,6 +2058,52 @@ body#ingamepage #buttonz div.move-box:hover { background-color: var(--ia-amber-h
     color: #8bf0b8 !important;
     font-weight: 700;
 }
+.galaxyTooltip .ia-galaxy-intel-item.ia-galaxy-intel-board a {
+    color: #9cd6ff !important;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+.galaxyTooltip .ia-galaxy-intel-item.ia-galaxy-intel-board a:hover {
+    color: #ffffff !important;
+}
+.ia-galaxy-scan-pill {
+    display: inline-block;
+    margin-left: 5px;
+    padding: 0 4px;
+    border-radius: 2px;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1.45;
+    letter-spacing: .02em;
+    font-variant-numeric: tabular-nums;
+    text-decoration: none !important;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+.ia-galaxy-scan-pill.is-fresh {
+    background: rgba(34, 158, 92, .24);
+    border: 1px solid rgba(74, 214, 138, .62);
+    color: #9ff5c6 !important;
+}
+.ia-galaxy-scan-pill.is-fresh.is-alliance {
+    background: rgba(58, 128, 210, .24);
+    border-color: rgba(116, 186, 250, .66);
+    color: #b5e0ff !important;
+}
+.ia-galaxy-scan-pill.is-stale {
+    background: rgba(212, 118, 36, .24);
+    border: 1px solid rgba(246, 172, 74, .72);
+    color: #ffdca0 !important;
+}
+a.ia-galaxy-scan-pill:hover {
+    filter: brightness(1.18);
+    color: #ffffff !important;
+}
+.galaxyTooltip .ia-galaxy-scan-pill {
+    margin-left: 0;
+}
 
 #legendTT dl dt .ia-dip-badge {
     margin-left: 0;

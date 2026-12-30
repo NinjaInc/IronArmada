@@ -600,9 +600,13 @@ return [
         'legend_diplomacy_war'    => 'Alliance at war with yours',
         'legend_diplomacy_allied' => 'Allied alliance (Military Pact)',
         'legend_diplomacy_nap'    => 'Non-Aggression Pact (NAP)',
-        'action_simulate'         => 'Simulate Battle',
-        'action_simulate_spy'     => 'Simulate (Latest Spy Report)',
-        'action_flight_calc'      => 'Flight Calculator',
+        'action_simulate'             => 'Simulate Battle',
+        'action_simulate_spy'         => 'Simulate (Latest Spy Report)',
+        'action_flight_calc'          => 'Flight Calculator',
+        'action_open_intel'           => 'Open in Intel Board',
+        'scan_badge_stale'            => 'STALE :age',
+        'scan_badge_title_personal'   => 'Latest personal spy report: :age ago (:utc) — click to open in Target Intel Board',
+        'scan_badge_title_alliance'   => 'Latest alliance shared spy report: :age ago (:utc) — click to open in Alliance Intel',
 
         // Quick-Spy Batch System Sweep
         'sweep_bar_label'         => 'System Quick-Spy Sweep',
