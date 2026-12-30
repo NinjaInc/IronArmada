@@ -133,6 +133,9 @@ return [
     // Public community invite shown in the footers. The webhook itself must only ever live in .env.
     'discord_invite' => env('DISCORD_INVITE_URL', 'https://discord.gg/sAqbt5taT'),
 
+    // Admin usernames (comma separated) that may appear on the public highscore feed. Every other admin stays hidden.
+    'public_highscore_show_admins' => array_values(array_filter(array_map('trim', explode(',', (string) env('PUBLIC_HIGHSCORE_SHOW_ADMINS', ''))))),
+
     // Developer shortcuts and player impersonation: off by default in production unless opted in via ADMIN_DEV_SHORTCUTS=true.
     'admin_dev_shortcuts' => filter_var(
         env('ADMIN_DEV_SHORTCUTS', env('APP_ENV', 'production') !== 'production'),

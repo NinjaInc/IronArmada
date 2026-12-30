@@ -79,4 +79,23 @@ class PublicHighscoreTest extends IsolatedAccountTestCase
 
         $this->get('/api/public/highscores')->assertStatus(200)->assertJsonPath('game', 'Iron Armada');
     }
+
+    public function testListedAdminAppearsWhileOtherAdminsStayHidden(): void
+    {
+        $shown = $this->createUser();
+        $shown->assignRole('admin');
+        Highscore::updateOrCreate(['player_id' => $shown->id], ['general' => 9_900_000_000_000, 'economy' => 9_900_000_000_000, 'research' => 9_900_000_000_000, 'military' => 9_900_000_000_000]);
+
+        $hidden = $this->createUser();
+        $hidden->assignRole('admin');
+        Highscore::updateOrCreate(['player_id' => $hidden->id], ['general' => 9_800_000_000_000, 'economy' => 9_800_000_000_000, 'research' => 9_800_000_000_000, 'military' => 9_800_000_000_000]);
+
+        config(['app.public_highscore_show_admins' => [$shown->username]]);
+
+        $list = $this->get('/api/public/highscores')->json('categories.general');
+        $names = array_column($list, 'name');
+
+        $this->assertSame($shown->username, $list[0]['name']);
+        $this->assertNotContains($hidden->username, $names);
+    }
 }

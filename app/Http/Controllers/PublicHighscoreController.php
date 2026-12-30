@@ -12,8 +12,9 @@ use OGame\Models\Highscore;
 /**
  * Read-only public feed of the top players, for outside sites such as the
  * xLAx clan website. Returns names, alliance tags and points only: no
- * emails, account IDs or coordinates. Admin accounts and Legor are always
- * left out, whatever the in-game highscore setting says.
+ * emails, account IDs or coordinates. Admin accounts and Legor are left out,
+ * whatever the in-game highscore setting says, except admins whose username is
+ * listed in PUBLIC_HIGHSCORE_SHOW_ADMINS.
  */
 class PublicHighscoreController extends Controller
 {
@@ -87,12 +88,17 @@ class PublicHighscoreController extends Controller
      */
     private function rankedPlayers(): Builder
     {
+        /** @var array<int, string> $shownAdmins */
+        $shownAdmins = (array) config('app.public_highscore_show_admins', []);
+
         return Highscore::query()
             ->whereHas('player.tech')
-            ->whereHas('player', function (Builder $query): void {
+            ->whereHas('player', function (Builder $query) use ($shownAdmins): void {
                 $query->where('username', '!=', 'Legor')
-                    ->whereDoesntHave('roles', function (Builder $roleQuery): void {
-                        $roleQuery->where('name', 'admin');
+                    ->where(function (Builder $visible) use ($shownAdmins): void {
+                        $visible->whereDoesntHave('roles', function (Builder $roleQuery): void {
+                            $roleQuery->where('name', 'admin');
+                        })->orWhereIn('username', $shownAdmins);
                     });
             });
     }
