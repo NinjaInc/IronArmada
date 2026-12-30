@@ -5,7 +5,7 @@ Written 2026-11-18 so work can continue in Claude Code. Everything here comes fr
 ## Project
 
 - Private OGame-style browser game, forked from OGameX (lanedirt, MIT). Repo: `github.com/NinjaInc/IronArmada`, pushing straight to `main`.
-- Live: https://ironarmada.archonhosting.au (Docker, behind a Cloudflare Tunnel). Tunnel targets `<host-ip>:8280` (game) and `8290` (websocket), published by `docker-compose.override.yml`.
+- Live: https://ironarmada.xyz (canonical; ironarmada.archonhosting.au is the legacy domain and should 301 to it) (Docker, behind a Cloudflare Tunnel). Tunnel targets `<host-ip>:8280` (game) and `8290` (websocket), published by `docker-compose.override.yml`.
 - Stack: Laravel (PHP ^8.5), Blade, legacy jQuery, Vite, MariaDB, Reverb, Rust battle engine via FFI.
 - Services: `ogamex-db`, `ogamex-app`, `ogamex-webserver`, `ogamex-scheduler`, `ogamex-queue-worker`, `ogamex-reverb`, `ogamex-phpmyadmin`. The entrypoint runs `php artisan migrate --force` on start.
 - Owner: Josh Neufield (Archon Tech). Commit trailer preference: `Co-Authored-By: Josh Neufield <ozeyeball@gmail.com>`.

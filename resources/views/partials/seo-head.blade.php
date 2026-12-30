@@ -1,9 +1,9 @@
 @php
     $seoBase = \OGame\Http\Controllers\SeoController::canonicalBase(request());
     $seoUrl = $seoBase . '/' . ltrim(request()->path(), '/');
-    $seoUrl = rtrim($seoUrl, '/') === $seoBase ? $seoBase . '/login' : $seoUrl;
-    $seoTitle = __('t_external.seo.title');
-    $seoDescription = __('t_external.home.hero_text');
+    $seoUrl = rtrim($seoUrl, '/') === $seoBase ? $seoBase . '/' : $seoUrl;
+    $seoTitle = trim($__env->yieldContent('seo_title')) ?: __('t_external.seo.title');
+    $seoDescription = trim($__env->yieldContent('seo_description')) ?: __('t_external.home.hero_text');
     $seoImage = $seoBase . '/img/iron-armada/og-image.jpg';
 @endphp
 <meta name="Description" content="{{ $seoDescription }}"/>
@@ -28,7 +28,7 @@
     '@context' => 'https://schema.org',
     '@type' => 'VideoGame',
     'name' => 'Iron Armada',
-    'url' => $seoBase . '/login',
+    'url' => $seoBase . '/',
     'description' => $seoDescription,
     'image' => $seoImage,
     'genre' => ['Strategy', 'Science fiction'],

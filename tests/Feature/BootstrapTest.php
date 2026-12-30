@@ -11,12 +11,13 @@ use Tests\TestCase;
 class BootstrapTest extends TestCase
 {
     /**
-     * Verify that when accessing the root a redirect is issued to the login page.
+     * Verify that a guest accessing the root sees the public landing page with a Play link to login.
      */
-    public function testLoginRedirect(): void
+    public function testLandingPageForGuests(): void
     {
         $response = $this->get('/');
-        $response->assertStatus(301);
+        $response->assertStatus(200);
+        $response->assertSee(route('login'), false);
     }
 
     /**

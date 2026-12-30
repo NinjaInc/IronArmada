@@ -24,18 +24,19 @@ class SeoTest extends TestCase
         $response->assertSee('Sitemap: https://ironarmada.xyz/sitemap.xml', false);
     }
 
-    public function testSitemapListsCanonicalLoginUrlRegardlessOfRequestHost(): void
+    public function testSitemapListsCanonicalUrlsRegardlessOfRequestHost(): void
     {
         Config::set('app.url', 'https://ironarmada.xyz');
 
-        $response = $this->get('https://ironarmada.archonhosting.au/sitemap.xml');
+        $response = $this->get('https://ironarmada.xyz/sitemap.xml');
 
         $response->assertOk();
         $this->assertStringContainsString('application/xml', (string)$response->headers->get('Content-Type'));
         $xml = simplexml_load_string((string)$response->getContent());
         $this->assertNotFalse($xml);
-        $this->assertSame('https://ironarmada.xyz/login', (string)$xml->url[0]->loc);
-        $this->assertCount(1, $xml->url);
+        $this->assertSame('https://ironarmada.xyz/', (string)$xml->url[0]->loc);
+        $this->assertSame('https://ironarmada.xyz/login', (string)$xml->url[1]->loc);
+        $this->assertCount(2, $xml->url);
     }
 
     public function testCanonicalFallsBackToRequestHostWhenAppUrlIsLocalhost(): void

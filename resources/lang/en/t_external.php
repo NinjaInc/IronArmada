@@ -91,6 +91,256 @@ return [
         ],
     ],
 
+    // Public landing page (/)
+    'landing' => [
+        'seo_title'       => 'Iron Armada: Free Space Strategy Browser Game',
+        'seo_description' => 'Iron Armada is a free, private space strategy browser game. Mine metal, crystal and deuterium, research better ships and fight for the top of the highscore. No pay-to-win, no download.',
+        'nav_label'       => 'Page sections',
+        'nav' => [
+            'universe' => 'The universe',
+            'play'     => 'How to play',
+            'fleet'    => 'Ships',
+            'features' => 'Features',
+            'help'     => 'Help',
+        ],
+        'hero' => [
+            'kicker'   => 'Private space strategy for a small crew',
+            'title'    => 'Build the yard. Launch the fleet.',
+            'text'     => 'Iron Armada is a persistent universe that runs in your browser. Dig resources out of your homeworld, research better hulls and take the galaxy one system at a time. Every fleet flies in real time, and the game keeps running while you sleep.',
+            'play'     => 'Play now',
+            'continue' => 'Continue playing',
+            'register' => 'Create account',
+            'learn'    => 'How it works',
+            'free'     => 'Free to play. No download. No dark matter shop.',
+        ],
+        'stats' => [
+            'label'      => 'Universe status',
+            'commanders' => 'Commanders',
+            'planets'    => 'Worlds claimed',
+            'online'     => 'Active this week',
+        ],
+        'universe' => [
+            'title' => 'The universe',
+            'intro' => 'You start with one planet and a handful of resources. Everything else in the universe is a rival, a resource or a risk. Here is how the map is laid out.',
+            'coords' => [
+                'title' => 'Coordinates',
+                'text'  => 'Every world has an address written as galaxy, system and position, like [1:42:8]. Distance decides flight time and fuel cost, so your neighbours are the people you will fight, trade with or ally with first.',
+            ],
+            'planets' => [
+                'title' => 'Planets and colonies',
+                'text'  => 'Your homeworld is only the start. Send colony ships to free positions to widen your economy. Where a planet sits changes its temperature, size and what it is good at.',
+            ],
+            'moons' => [
+                'title' => 'Moons',
+                'text'  => 'Big battles can leave a moon behind. A moon gets a sensor phalanx to watch enemy fleets and a jump gate to move a whole fleet between moons instantly.',
+            ],
+            'debris' => [
+                'title' => 'Debris and wrecks',
+                'text'  => 'Destroyed ships leave debris in orbit that recyclers can scoop up, and bigger fights can leave a wreck field that the Space Dock can repair. Every battle feeds somebody.',
+            ],
+            'resources' => [
+                'title' => 'Resources',
+                'metal' => [
+                    'title' => 'Metal',
+                    'text'  => 'Hulls, buildings and everything else. You will never have enough.',
+                ],
+                'crystal' => [
+                    'title' => 'Crystal',
+                    'text'  => 'Electronics and research. Your lab and your better ships eat it.',
+                ],
+                'deuterium' => [
+                    'title' => 'Deuterium',
+                    'text'  => 'Fuel for every flight and for the fusion reactors that power late-game worlds.',
+                ],
+                'energy' => [
+                    'title' => 'Energy',
+                    'text'  => 'Not stored, only balanced. Short on power and every mine slows down.',
+                ],
+                'dark_matter' => [
+                    'title' => 'Dark matter',
+                    'text'  => 'A rare currency earned from directives, expeditions and auctions. It is never sold for real money here.',
+                ],
+            ],
+        ],
+        'loop_title' => 'The loop',
+        'play' => [
+            'title' => 'How to play: your first hour',
+            'intro' => 'Nobody is expecting you to know OGame. Follow this order and you will be fine.',
+            'steps' => [
+                '1' => [
+                    'title' => 'Get the economy running',
+                    'text'  => 'Build the Metal Mine, Crystal Mine and Solar Plant first. Watch the energy figure, because a power shortage slows every mine.',
+                ],
+                '2' => [
+                    'title' => 'Unlock research',
+                    'text'  => 'A Research Lab opens technology. Energy and Computer tech are cheap and useful early. Weapons, Shielding and Armour come before any real fight.',
+                ],
+                '3' => [
+                    'title' => 'Build a shipyard and some probes',
+                    'text'  => 'Espionage probes are cheap and tell you exactly what a neighbour has before you commit a fleet.',
+                ],
+                '4' => [
+                    'title' => 'Scout the galaxy',
+                    'text'  => 'Open the Galaxy view, find inactive players near you and spy on them. Their stored resources are your first real income, and their fleets show what you are up against.',
+                ],
+                '5' => [
+                    'title' => 'Expand',
+                    'text'  => 'Research Astrophysics, build a colony ship and claim a second world. More planets means more of everything.',
+                ],
+                '6' => [
+                    'title' => 'Find your crew',
+                    'text'  => 'Join or found an alliance, set up Non-Aggression Pacts, and use the Discord for fleet timing and trading information.',
+                ],
+            ],
+            'tip' => 'Tip: the Directives page hands out daily and weekly objectives that pay dark matter. Check it every day.',
+        ],
+        'fleet' => [
+            'title' => 'The fleet',
+            'intro' => 'From scouts to world-breakers. Each hull has a job, and the Combat Simulator will tell you honestly whether you are about to lose it.',
+            'ships' => [
+                'light_fighter' => [
+                    'name' => 'Light Fighter',
+                    'text' => 'Cheap, fast and expendable. Fodder that wins fights by numbers.',
+                ],
+                'cruiser' => [
+                    'name' => 'Cruiser',
+                    'text' => 'The first real warship. Strong against swarms of light fighters.',
+                ],
+                'battleship' => [
+                    'name' => 'Battleship',
+                    'text' => 'The backbone of most fleets. Tough, armed and good value.',
+                ],
+                'bomber' => [
+                    'name' => 'Bomber',
+                    'text' => 'Built to break planetary defences so the heavy ships can follow.',
+                ],
+                'destroyer' => [
+                    'name' => 'Destroyer',
+                    'text' => 'Hunts the big stuff and chews through light escorts.',
+                ],
+                'reaper' => [
+                    'name' => 'Reaper',
+                    'text' => 'A late-game raider that also salvages debris straight from the fight.',
+                ],
+                'recycler' => [
+                    'name' => 'Recycler',
+                    'text' => 'The quiet money-maker. Scoops debris fields into your holds.',
+                ],
+                'deathstar' => [
+                    'name' => 'Deathstar',
+                    'text' => 'The end of the tech tree. Slow, enormous and the only thing that can destroy a moon.',
+                ],
+            ],
+        ],
+        'features' => [
+            'title' => 'What is built in',
+            'intro' => 'Beyond the classic loop, Iron Armada adds a pile of tools so you can play smarter and spend less time clicking.',
+            'items' => [
+                'alliances' => [
+                    'title' => 'Alliances and wars',
+                    'text'  => 'Alliance classes, Non-Aggression Pacts, military alliances, declared wars with a live scoreboard and shared intel.',
+                ],
+                'bots' => [
+                    'title' => 'Bots and pirates',
+                    'text'  => 'Computer-run empires keep the universe busy, colonise free slots and send expeditions. Pirates raid with fleets sized so you can beat them.',
+                ],
+                'simulator' => [
+                    'title' => 'Combat simulator',
+                    'text'  => 'Run any fight on the real battle engine before you risk it: odds, loot, debris and the recyclers you will need.',
+                ],
+                'intel' => [
+                    'title' => 'Intel board',
+                    'text'  => 'Every espionage report in one place, with target status, loot estimates and 1-click re-spy and raid shortcuts.',
+                ],
+                'auction' => [
+                    'title' => 'Daily auctions',
+                    'text'  => 'Bid dark matter in a daily salvage auction with anti-sniping and instant outbid refunds.',
+                ],
+                'directives' => [
+                    'title' => 'Directives',
+                    'text'  => 'Daily and weekly objectives that pay out dark matter, so there is always a reason to log in.',
+                ],
+                'fame' => [
+                    'title' => 'Hall of Fame',
+                    'text'  => 'The biggest battles are archived and can be shared as signed links that anyone can open.',
+                ],
+                'mobile' => [
+                    'title' => 'Plays on your phone',
+                    'text'  => 'A responsive layout and an installable app (PWA) so your fleets are one tap away.',
+                ],
+            ],
+        ],
+        'news' => [
+            'title' => 'Recent updates',
+            'items' => [
+                'a' => [
+                    'title' => 'Fleet Movement arrival timeline',
+                    'text'  => 'See every arriving fleet in order, with a safer bulk recall.',
+                ],
+                'b' => [
+                    'title' => 'Alliance War Targets',
+                    'text'  => 'A live war digest and unscouted enemy roster on the war room.',
+                ],
+                'c' => [
+                    'title' => 'Galaxy quick-spy sweep',
+                    'text'  => 'Spy a whole system in one click, with your probe settings remembered.',
+                ],
+                'd' => [
+                    'title' => 'New art across the game',
+                    'text'  => 'Custom banners for every page, a new logo and a space-battle login screen.',
+                ],
+            ],
+        ],
+        'help' => [
+            'title' => 'Help',
+            'intro' => 'Quick answers. Anything missing, ask in Discord.',
+            'items' => [
+                'cost' => [
+                    'q' => 'Is it really free?',
+                    'a' => 'Yes. There is no shop and no way to buy resources or dark matter. You earn dark matter in game.',
+                ],
+                'install' => [
+                    'q' => 'Do I need to install anything?',
+                    'a' => 'No. It runs in any modern browser on desktop or mobile. You can add it to your home screen like an app.',
+                ],
+                'real_time' => [
+                    'q' => 'What happens when I am offline?',
+                    'a' => 'Your queues and fleets keep going. Buildings finish, research completes and fleets arrive on time. Other players can still attack you, so check the protection rules and fleetsave when you go away.',
+                ],
+                'ogame' => [
+                    'q' => 'Is this OGame?',
+                    'a' => 'It is built on OGameX, an open-source recreation of the classic, and extended by Archon Tech with new features and art. It is a private fan project and is not affiliated with GameForge or OGame.',
+                ],
+                'universe' => [
+                    'q' => 'What is the universe selector on the login page?',
+                    'a' => 'It picks which game world you play in. For now there is one universe, so you can ignore it.',
+                ],
+                'vacation' => [
+                    'q' => 'Can I take a break?',
+                    'a' => 'Use vacation mode from the options page when you know you will be away. It protects your planets, with some limits on what you can do while it is on.',
+                ],
+                'password' => [
+                    'q' => 'I forgot my password.',
+                    'a' => 'Ask in Discord and an admin will sort it out.',
+                ],
+                'bug' => [
+                    'q' => 'I found a bug.',
+                    'a' => 'Please tell us in Discord with what you were doing and, if you can, a screenshot. Bug reports make the game better for everyone.',
+                ],
+            ],
+        ],
+        'fair' => [
+            'title' => 'Fair play',
+            'text'  => 'One account per person, no exploiting bugs, and no harassment. The full rules apply to everyone, including admins.',
+            'rules' => 'Read the rules',
+        ],
+        'cta' => [
+            'title' => 'Ready, commander?',
+            'text'  => 'Your first planet is waiting. It takes about a minute to sign up.',
+            'discord' => 'Join the Discord',
+        ],
+    ],
+
     // Archon Tech links (edit URLs here)
     'links' => [
         'archon_tech'        => 'Archon Tech',
