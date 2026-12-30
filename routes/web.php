@@ -27,6 +27,7 @@ use OGame\Http\Controllers\FleetCalculatorController;
 use OGame\Http\Controllers\FleetController;
 use OGame\Http\Controllers\FleetEventsController;
 use OGame\Http\Controllers\GalaxyController;
+use OGame\Http\Controllers\GuideController;
 use OGame\Http\Controllers\HallOfFameController;
 use OGame\Http\Controllers\HighscoreController;
 use OGame\Http\Controllers\HomeController;
@@ -66,6 +67,7 @@ use OGame\Http\Controllers\TechtreeController;
 */
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/guide', [GuideController::class, 'index'])->name('guide');
 
 // Language switcher — accessible to both guests and authenticated users.
 Route::get('/lang/{lang}', [LanguageController::class, 'switchLang'])->name('language.switch');

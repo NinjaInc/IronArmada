@@ -35,8 +35,9 @@ class SeoTest extends TestCase
         $xml = simplexml_load_string((string)$response->getContent());
         $this->assertNotFalse($xml);
         $this->assertSame('https://ironarmada.xyz/', (string)$xml->url[0]->loc);
-        $this->assertSame('https://ironarmada.xyz/login', (string)$xml->url[1]->loc);
-        $this->assertCount(2, $xml->url);
+        $this->assertSame('https://ironarmada.xyz/guide', (string)$xml->url[1]->loc);
+        $this->assertSame('https://ironarmada.xyz/login', (string)$xml->url[2]->loc);
+        $this->assertCount(3, $xml->url);
     }
 
     public function testCanonicalFallsBackToRequestHostWhenAppUrlIsLocalhost(): void

@@ -35,6 +35,7 @@
         @foreach (['universe', 'play', 'fleet', 'features', 'help'] as $k)
             <a href="#{{ $k }}">{{ __("$l.nav.$k") }}</a>
         @endforeach
+        <a href="{{ route('guide') }}">{{ __("$l.nav.guide") }}</a>
     </nav>
 
     <section class="ih-section" id="universe" aria-labelledby="ih-universe-h">
@@ -87,6 +88,7 @@
     <section class="ih-section" id="fleet" aria-labelledby="ih-fleet-h">
         <h2 id="ih-fleet-h">{{ __("$l.fleet.title") }}</h2>
         <p class="ih-intro">{{ __("$l.fleet.intro") }}</p>
+        <p><a class="ih-link" href="{{ route('guide') }}#ships">{{ __("$l.nav.guide") }} &rarr;</a></p>
         <div class="ih-grid ih-grid-4">
             @foreach ($ships as $k => $img)
                 <article class="ih-card ih-ship">

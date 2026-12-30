@@ -581,3 +581,33 @@ html:has(body.ia) {
     .ih .ih-btn { width: 100%; text-align: center; }
     .ih-section h2, .ih-final h2 { font-size: 30px; }
 }
+
+/* ---- Public guide (/guide) ---- */
+.ih .ih-link, .ih .ih-link:link, .ih .ih-link:visited { color: var(--amber-300); font: 600 17px/1 var(--display); letter-spacing: .06em; text-transform: uppercase; text-decoration: none; }
+.ih .ih-kicker a, .ih .ih-kicker a:link, .ih .ih-kicker a:visited { color: var(--amber-300); text-decoration: none; }
+.ig-hero { padding-bottom: 24px; }
+.ig-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.ig-search { margin-left: auto; }
+.ig-search input { box-sizing: border-box; width: 220px; height: 38px; line-height: 20px; margin: 0; padding: 8px 12px; text-shadow: none; float: none; border: 1px solid var(--seam); background: rgba(12, 18, 24, .9); color: var(--ink); font: 400 15px var(--body); }
+.ig-search input:focus { outline: 2px solid var(--steel-500); }
+.ig-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.ig-card[hidden] { display: none; }
+.ig-card header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.ig-card header img { width: 56px; height: 56px; object-fit: contain; background: rgba(36, 53, 67, .5); }
+.ig-card header h3 { margin: 0; }
+.ih .ig-card .ig-desc { margin: 0 0 14px; font-size: 14px; color: var(--ink-soft); text-shadow: none; }
+.ig-meta { margin: 0; display: grid; gap: 8px; }
+.ig-meta dt { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-mute); }
+.ig-meta dd { margin: 2px 0 0; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 14px; }
+.ig-res-metal { color: #c8ced6; }
+.ig-res-crystal { color: #6fd0e0; }
+.ig-res-deuterium { color: #4fc29a; }
+.ig-req { color: var(--steel-300); }
+.ig-none { color: var(--ink-mute); }
+.ig-stats span { white-space: nowrap; }
+.ig-stats b { color: var(--ink-mute); font-weight: 500; margin-right: 3px; }
+.ig-empty { text-align: center; color: var(--ink-soft); }
+@media (max-width: 900px) { .ig-grid { grid-template-columns: repeat(2, 1fr); } .ig-search { margin-left: 0; width: 100%; } .ig-search input { width: 100%; } }
+@media (max-width: 560px) { .ig-grid { grid-template-columns: 1fr; } }
+
+.ig-search input::placeholder { color: var(--ink-mute); font: 400 15px/20px var(--body); opacity: 1; }
