@@ -255,10 +255,10 @@
                 "name": "{{ $planet->getPlanetName() }}"
             }];
             var standardFleets = [];
-            var unions = @json(collect($availableUnions)->map(fn($u) => ['id' => $u['id'], 'time' => $u['time']])->values());
+            var unions = @json(array_values($availableUnions));
 
-            var mission = {{ $mission ?? 0}};
-            var unionID = 0;
+            var mission = {{ $mission ?? 0 }};
+            var unionID = {{ $selectedUnionId ?? 0 }};
             var speed = {{ $fleetSpeedValue ?? 10 }};
             var fleetSpeedValue = {{ $fleetSpeedValue ?? 10 }};
             var iaFleetServerNowEpoch = {{ \Illuminate\Support\Facades\Date::now()->timestamp }};
@@ -406,7 +406,32 @@
                 "LOCA_FLEET_TIMING_DEPLOY_SUB": "{{ __('t_ingame.fleet.timing_deploy_sub') }}",
                 "LOCA_FLEET_TIMING_RECALL_LANDS_SUB": "{{ __('t_ingame.fleet.timing_recall_lands_sub') }}",
                 "LOCA_FLEET_TIMING_RECALL_TOOLTIP": "{{ __('t_ingame.fleet.timing_recall_tooltip') }}",
-                "LOCA_FLEET_TIMING_UNAVAILABLE": "{{ __('t_ingame.fleet.timing_unavailable') }}"
+                "LOCA_FLEET_TIMING_UNAVAILABLE": "{{ __('t_ingame.fleet.timing_unavailable') }}",
+                "LOCA_FLEET_ACS_QUICK_JOIN_BTN": "{{ __('t_ingame.fleet.acs_quick_join_btn') }}",
+                "LOCA_FLEET_ACS_QUICK_JOIN_ACTIVE": "{{ __('t_ingame.fleet.acs_quick_join_active') }}",
+                "LOCA_FLEET_ACS_QUICK_JOIN_FULL": "{{ __('t_ingame.fleet.acs_quick_join_full') }}",
+                "LOCA_FLEET_ACS_QUICK_JOIN_SLOTS": "{{ __('t_ingame.fleet.acs_quick_join_slots') }}",
+                "LOCA_FLEET_ACS_QUICK_JOIN_ETA": "{{ __('t_ingame.fleet.acs_quick_join_eta') }}",
+                "LOCA_FLEET_ACS_SYNC_UNION_SUB": "{{ __('t_ingame.fleet.acs_sync_union_sub') }}",
+                "LOCA_FLEET_ACS_SYNC_WINDOW_SUB": "{{ __('t_ingame.fleet.acs_sync_window_sub') }}",
+                "LOCA_FLEET_ACS_SYNC_STATUS_SYNCED": "{{ __('t_ingame.fleet.acs_sync_status_synced') }}",
+                "LOCA_FLEET_ACS_SYNC_STATUS_WINDOW": "{{ __('t_ingame.fleet.acs_sync_status_window') }}",
+                "LOCA_FLEET_ACS_SYNC_STATUS_TOO_SLOW": "{{ __('t_ingame.fleet.acs_sync_status_too_slow') }}",
+                "LOCA_FLEET_ACS_SYNC_STATUS_EXPIRED": "{{ __('t_ingame.fleet.acs_sync_status_expired') }}",
+                "LOCA_FLEET_ACS_SYNC_EARLY_SUB": "{{ __('t_ingame.fleet.acs_sync_early_sub') }}",
+                "LOCA_FLEET_ACS_SYNC_DELAY_SUB": "{{ __('t_ingame.fleet.acs_sync_delay_sub') }}",
+                "LOCA_FLEET_ACS_SYNC_OVER_SUB": "{{ __('t_ingame.fleet.acs_sync_over_sub') }}",
+                "LOCA_FLEET_ACS_SYNC_EXPIRED_SUB": "{{ __('t_ingame.fleet.acs_sync_expired_sub') }}",
+                "LOCA_FLEET_ACS_SYNC_METER_ZERO": "{{ __('t_ingame.fleet.acs_sync_meter_zero') }}",
+                "LOCA_FLEET_ACS_SYNC_METER_USED": "{{ __('t_ingame.fleet.acs_sync_meter_used') }}",
+                "LOCA_FLEET_ACS_SYNC_METER_OVER": "{{ __('t_ingame.fleet.acs_sync_meter_over') }}",
+                "LOCA_FLEET_ACS_SYNC_HINT_SYNCED": "{{ __('t_ingame.fleet.acs_sync_hint_synced') }}",
+                "LOCA_FLEET_ACS_SYNC_HINT_WINDOW": "{{ __('t_ingame.fleet.acs_sync_hint_window') }}",
+                "LOCA_FLEET_ACS_SYNC_HINT_TOO_SLOW": "{{ __('t_ingame.fleet.acs_sync_hint_too_slow') }}",
+                "LOCA_FLEET_ACS_SYNC_HINT_IMPOSSIBLE": "{{ __('t_ingame.fleet.acs_sync_hint_impossible') }}",
+                "LOCA_FLEET_ACS_SYNC_HINT_FULL": "{{ __('t_ingame.fleet.acs_sync_hint_full') }}",
+                "LOCA_FLEET_ACS_SYNC_HINT_EXPIRED": "{{ __('t_ingame.fleet.acs_sync_hint_expired') }}",
+                "LOCA_FLEET_ACS_SYNC_AUTOFIT_BTN": "{{ __('t_ingame.fleet.acs_sync_autofit_btn') }}"
             };
             var locadyn = {
                 "locaAllOutlawWarning": "{{ __('t_ingame.layout.js_outlaw_warning') }}",
@@ -1136,16 +1161,14 @@
                                             </div>
                                         </div>
                                         <div style="padding-top: 12px;">
-                                            {{-- TODO: show the player their synchronized arrival time when a union is
-                                                 selected. The live arrival time update logic is in ingame.js
-                                                 (FleetDispatcher.prototype refreshFleetTimes / MISSION_UNIONATTACK block). --}}
                                             <span id="combatunits tips">{{ __('t_ingame.fleet.combat_forces') }}:</span>
                                             <div class="glow">
                                                 <select size="1" class="combatunits" id="aksbox"
                                                         name="acsValues">
                                                     <option value="-">-</option>
                                                     @foreach ($availableUnions as $union)
-                                                        <option value="{{ $union['galaxy'] }}#{{ $union['system'] }}#{{ $union['position'] }}#{{ $union['planet_type'] }}#{{ $union['name'] }}#{{ $union['id'] }}">
+                                                        <option value="{{ $union['galaxy'] }}#{{ $union['system'] }}#{{ $union['position'] }}#{{ $union['planet_type'] }}#{{ $union['name'] }}#{{ $union['id'] }}"
+                                                                @if (($selectedUnionId ?? 0) === $union['id']) selected="selected" @endif>
                                                             {{ $union['name'] }}
                                                         </option>
                                                     @endforeach
@@ -1156,6 +1179,45 @@
                                 </tr>
                                 </tbody>
                             </table>
+                            @if (count($availableUnions) > 0)
+                                <div id="iaAcsQuickJoinBar" aria-label="{{ __('t_ingame.fleet.acs_quick_join_title') }}">
+                                    <div class="ia-acs-qj-header">
+                                        <span class="ia-acs-qj-title">{{ __('t_ingame.fleet.acs_quick_join_title') }}</span>
+                                        <span class="ia-acs-qj-hint">{{ __('t_ingame.fleet.acs_quick_join_hint') }}</span>
+                                    </div>
+                                    <div class="ia-acs-qj-list">
+                                        @foreach ($availableUnions as $union)
+                                            @php
+                                                $unionArrivalUtc = \Illuminate\Support\Facades\Date::createFromTimestamp($union['time'])->utc()->format('H:i:s') . ' UTC';
+                                                $isUnionSelected = ($selectedUnionId ?? 0) === $union['id'];
+                                            @endphp
+                                            <div class="ia-acs-qj-card {{ $isUnionSelected ? 'is-selected' : '' }} {{ !$union['can_join'] ? 'is-full' : '' }}"
+                                                 data-union-id="{{ $union['id'] }}"
+                                                 data-union-time="{{ $union['time'] }}">
+                                                <div class="ia-acs-qj-meta">
+                                                    <span class="ia-acs-qj-name">{{ $union['name'] }}</span>
+                                                    <span class="ia-acs-qj-coords">[{{ $union['galaxy'] }}:{{ $union['system'] }}:{{ $union['position'] }}]@if ($union['planet_type'] === 3) {{ __('t_ingame.fleet.moon') }}@endif</span>
+                                                    <span class="ia-acs-qj-slots">{{ __('t_ingame.fleet.acs_quick_join_slots', ['fleets' => $union['fleet_count'], 'max_fleets' => $union['max_fleets'], 'players' => $union['player_count'], 'max_players' => $union['max_players']]) }}</span>
+                                                    <span class="ia-acs-qj-clock">{{ __('t_ingame.fleet.acs_quick_join_lands', ['time' => $unionArrivalUtc]) }}</span>
+                                                    <span class="ia-acs-qj-eta" data-union-eta="{{ $union['id'] }}"></span>
+                                                </div>
+                                                <button type="button"
+                                                        class="ia-acs-qj-btn js-ia-acs-quick-join {{ $isUnionSelected ? 'is-active' : '' }}"
+                                                        data-union-id="{{ $union['id'] }}"
+                                                        @if (!$union['can_join']) disabled="disabled" @endif>
+                                                    @if (!$union['can_join'])
+                                                        {{ __('t_ingame.fleet.acs_quick_join_full') }}
+                                                    @elseif ($isUnionSelected)
+                                                        {{ __('t_ingame.fleet.acs_quick_join_active') }}
+                                                    @else
+                                                        {{ __('t_ingame.fleet.acs_quick_join_btn') }}
+                                                    @endif
+                                                </button>
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @endif
                             <br class="clearfloat">
                             <div class="footer"></div>
                         </div>
@@ -1502,6 +1564,68 @@
                                             });
                                         </script>
                                         <div id="additionalFleetSpeedInfo" style="margin-top:43px"></div>
+                                        <!-- START: ACS Union Arrival Sync & +30% Slow-Down Window Preview -->
+                                        <div id="iaAcsSyncPreview"
+                                             aria-label="{{ __('t_ingame.fleet.acs_sync_title') }}"
+                                             @if (($selectedUnionId ?? 0) <= 0) hidden @endif>
+                                            <div class="ia-acs-sync-header">
+                                                <div class="ia-acs-sync-title-wrap">
+                                                    <span class="ia-acs-sync-title">{{ __('t_ingame.fleet.acs_sync_title') }}</span>
+                                                    <span id="iaAcsSyncUnionBadge" class="ia-acs-sync-union-badge"></span>
+                                                </div>
+                                                <div class="ia-acs-sync-head-actions">
+                                                    <span id="iaAcsSyncStatusPill" class="ia-acs-sync-status-pill"></span>
+                                                    <button type="button"
+                                                            id="iaAcsSyncClearBtn"
+                                                            class="ia-acs-sync-clear-btn">
+                                                        {{ __('t_ingame.fleet.acs_sync_clear_btn') }}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <div class="ia-acs-sync-grid">
+                                                <div class="ia-acs-sync-card is-union" id="iaAcsSyncUnionCard">
+                                                    <span class="ia-acs-sync-card-label">{{ __('t_ingame.fleet.acs_sync_union_arrival') }}</span>
+                                                    <div class="ia-timing-clock-row">
+                                                        <time id="iaAcsSyncUnionUtc" class="ia-timing-clock">--:--:-- UTC</time>
+                                                        <span id="iaAcsSyncUnionDay" class="ia-timing-day-chip" hidden></span>
+                                                    </div>
+                                                    <span id="iaAcsSyncUnionSub" class="ia-timing-sub"></span>
+                                                </div>
+                                                <div class="ia-acs-sync-card is-window" id="iaAcsSyncWindowCard">
+                                                    <span class="ia-acs-sync-card-label">{{ __('t_ingame.fleet.acs_sync_window_label') }}</span>
+                                                    <div class="ia-timing-clock-row">
+                                                        <time id="iaAcsSyncWindowUtc" class="ia-timing-clock">--:--:-- UTC</time>
+                                                        <span id="iaAcsSyncWindowDay" class="ia-timing-day-chip" hidden></span>
+                                                    </div>
+                                                    <span id="iaAcsSyncWindowSub" class="ia-timing-sub"></span>
+                                                </div>
+                                                <div class="ia-acs-sync-card is-fleet" id="iaAcsSyncFleetCard">
+                                                    <span class="ia-acs-sync-card-label">{{ __('t_ingame.fleet.acs_sync_your_arrival') }}</span>
+                                                    <div class="ia-timing-clock-row">
+                                                        <time id="iaAcsSyncFleetUtc" class="ia-timing-clock">--:--:-- UTC</time>
+                                                        <span id="iaAcsSyncFleetDay" class="ia-timing-day-chip" hidden></span>
+                                                    </div>
+                                                    <span id="iaAcsSyncFleetSub" class="ia-timing-sub"></span>
+                                                </div>
+                                            </div>
+                                            <div class="ia-acs-sync-meter-row" id="iaAcsSyncMeterWrap">
+                                                <span class="ia-acs-sync-meter-label">{{ __('t_ingame.fleet.acs_sync_meter_label') }}</span>
+                                                <div class="ia-acs-sync-meter-track" aria-hidden="true">
+                                                    <div id="iaAcsSyncMeterFill" class="ia-acs-sync-meter-fill"></div>
+                                                </div>
+                                                <span id="iaAcsSyncMeterText" class="ia-acs-sync-meter-text"></span>
+                                            </div>
+                                            <div class="ia-acs-sync-footer" id="iaAcsSyncFooter">
+                                                <span id="iaAcsSyncHint" class="ia-acs-sync-hint"></span>
+                                                <button type="button"
+                                                        id="iaAcsAutoFitSpeedBtn"
+                                                        class="ia-acs-autofit-btn"
+                                                        data-speed-val=""
+                                                        hidden>
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <!-- END: ACS Union Arrival Sync & +30% Slow-Down Window Preview -->
                                         <!-- START: Return-Time & Recall Preview -->
                                         <div id="iaFleetTimingPreview" aria-label="{{ __('t_ingame.fleet.timing_preview_title') }}">
                                             <div class="ia-timing-header">

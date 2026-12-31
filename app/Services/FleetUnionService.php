@@ -18,7 +18,7 @@ class FleetUnionService
     /**
      * Maximum delay percentage (30% of remaining time).
      */
-    private const MAX_DELAY_PERCENTAGE = 0.30;
+    public const MAX_DELAY_PERCENTAGE = 0.30;
 
     /**
      * FleetUnionService constructor.

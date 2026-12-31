@@ -108,6 +108,28 @@ class FleetController extends OGameController
         // Get active fleet unions this player can join (buddy/ally of creator, not full, not expired)
         $availableUnions = $this->getAvailableUnionsForPlayer($player, $fleetUnionService);
 
+        $galaxy = $request->input('galaxy');
+        $system = $request->input('system');
+        $position = $request->input('position');
+        $type = $request->input('type');
+        $mission = $request->input('mission');
+        $selectedUnionId = 0;
+
+        $requestedUnionId = (int)$request->input('union', 0);
+        if ($requestedUnionId > 0) {
+            foreach ($availableUnions as $candidateUnion) {
+                if ($candidateUnion['id'] === $requestedUnionId && $candidateUnion['can_join']) {
+                    $selectedUnionId = $candidateUnion['id'];
+                    $galaxy = $galaxy ?? $candidateUnion['galaxy'];
+                    $system = $system ?? $candidateUnion['system'];
+                    $position = $position ?? $candidateUnion['position'];
+                    $type = $type ?? $candidateUnion['planet_type'];
+                    $mission = $mission ?? 2;
+                    break;
+                }
+            }
+        }
+
         $tacticalRetreatService = new TacticalRetreatService();
         $fleeableUnits = $tacticalRetreatService->extractFleeingUnits($planet->getShipUnits());
         $tacticalRetreatDeuteriumCost = $tacticalRetreatService->calculateFleeDeuteriumCost($planet, $fleeableUnits);
@@ -129,11 +151,11 @@ class FleetController extends OGameController
             'shipsToSend' => $shipsToSend,
             'objects' => ObjectService::getShipObjects(),
             'shipAmount' => $planet->getFlightShipAmount(),
-            'galaxy' => $request->input('galaxy'),
-            'system' => $request->input('system'),
-            'position' => $request->input('position'),
-            'type' => $request->input('type'),
-            'mission' => $request->input('mission'),
+            'galaxy' => $galaxy,
+            'system' => $system,
+            'position' => $position,
+            'type' => $type,
+            'mission' => $mission,
             'cargoMetal' => $cargoMetal,
             'cargoCrystal' => $cargoCrystal,
             'cargoDeuterium' => $cargoDeuterium,
@@ -145,6 +167,7 @@ class FleetController extends OGameController
             'expeditionSlotsMax' => $player->getExpeditionSlotsMax(),
             'fleetSpeedIncrement' => $fleetSpeedIncrement,
             'availableUnions' => $availableUnions,
+            'selectedUnionId' => $selectedUnionId,
             'tacticalRetreatRatio' => $tacticalRetreatRatio,
             'tacticalRetreatDeuteriumCost' => $tacticalRetreatDeuteriumCost,
             'hasAdmiral' => $player->hasAdmiral(),
@@ -1415,15 +1438,33 @@ class FleetController extends OGameController
      *
      * @param PlayerService $player
      * @param FleetUnionService $fleetUnionService
-     * @return array<array{id: int, name: string, galaxy: int, system: int, position: int, planet_type: int, creator: string}>
+     * @return array<array{
+     *     id: int,
+     *     name: string,
+     *     galaxy: int,
+     *     system: int,
+     *     position: int,
+     *     planet_type: int,
+     *     creator: string,
+     *     time: int,
+     *     fleet_count: int,
+     *     max_fleets: int,
+     *     player_count: int,
+     *     max_players: int,
+     *     is_member: bool,
+     *     can_join: bool,
+     *     max_delay_pct: int,
+     *     max_delay_seconds: int,
+     *     max_arrival_time: int
+     * }>
      */
     private function getAvailableUnionsForPlayer(PlayerService $player, FleetUnionService $fleetUnionService): array
     {
         $playerId = $player->getId();
 
         // Get unions where the player was invited or is the creator
-        $unions = FleetUnion::with(['creator'])
-            ->where('time_arrival', '>', now()->timestamp)
+        $unions = FleetUnion::with(['creator', 'activeFleetMissions'])
+            ->where('time_arrival', '>', Date::now()->timestamp)
             ->whereHas('activeFleetMissions', function ($query) {
                 $query->where('processed', 0)->where('canceled', 0);
             })
@@ -1433,10 +1474,19 @@ class FleetController extends OGameController
                         $query->where('user_id', $playerId);
                     });
             })
+            ->orderBy('time_arrival')
             ->get();
 
+        $maxDelayPct = (int)round(FleetUnionService::MAX_DELAY_PERCENTAGE * 100);
         $availableUnions = [];
         foreach ($unions as $union) {
+            $activeMissions = $union->activeFleetMissions;
+            $fleetCount = $activeMissions->count();
+            $playerCount = $activeMissions->pluck('user_id')->unique()->count();
+            $isMember = $activeMissions->contains('user_id', $playerId);
+            $canJoin = $fleetCount < $union->max_fleets && ($isMember || $playerCount < $union->max_players);
+            $maxDelaySeconds = $fleetUnionService->getMaxDelayTime($union);
+
             $availableUnions[] = [
                 'id' => $union->id,
                 'name' => $union->name ?? ('KV' . $union->id),
@@ -1446,6 +1496,15 @@ class FleetController extends OGameController
                 'planet_type' => $union->planet_type_to,
                 'creator' => $union->creator->username,
                 'time' => $union->time_arrival,
+                'fleet_count' => $fleetCount,
+                'max_fleets' => $union->max_fleets,
+                'player_count' => $playerCount,
+                'max_players' => $union->max_players,
+                'is_member' => $isMember,
+                'can_join' => $canJoin,
+                'max_delay_pct' => $maxDelayPct,
+                'max_delay_seconds' => $maxDelaySeconds,
+                'max_arrival_time' => $union->time_arrival + $maxDelaySeconds,
             ];
         }
 

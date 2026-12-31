@@ -2,7 +2,11 @@
 
 namespace Tests\Feature\FleetDispatch;
 
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use OGame\Models\FleetUnion;
+use OGame\Models\FleetUnionInvite;
+use OGame\Models\User;
 use Tests\FleetDispatchTestCase;
 
 /**
@@ -155,5 +159,237 @@ class FleetDispatchPageResourcesTest extends FleetDispatchTestCase
         $defaultResponse = $this->get(route('fleet.index'));
         $defaultResponse->assertStatus(200);
         $defaultResponse->assertSee(__('t_ingame.fleet.timing_speed_badge', ['pct' => 100]));
+    }
+
+    /**
+     * When the commander has no active ACS unions, /fleet omits the Quick-Join bar and keeps #iaAcsSyncPreview hidden.
+     */
+    public function testFleetPageHidesAcsQuickJoinWhenNoActiveUnionsExist(): void
+    {
+        $response = $this->get(route('fleet.index'));
+        $response->assertStatus(200);
+
+        $response->assertDontSee('id="iaAcsQuickJoinBar"', false);
+        $response->assertSee('id="iaAcsSyncPreview"', false);
+        $response->assertSee('var unionID = 0;', false);
+        $response->assertSee('var unions = [];', false);
+        $response->assertSee('"LOCA_FLEET_ACS_SYNC_STATUS_SYNCED":', false);
+        $response->assertSee('"LOCA_FLEET_ACS_SYNC_STATUS_WINDOW":', false);
+        $response->assertSee('"LOCA_FLEET_ACS_SYNC_STATUS_TOO_SLOW":', false);
+        $response->assertSee('"LOCA_FLEET_ACS_SYNC_AUTOFIT_BTN":', false);
+    }
+
+    /**
+     * /fleet surfaces active invited ACS unions in the Quick-Join strip with enriched +30% slow-down window metadata,
+     * hides uninvited or expired unions, and supports ?union= deep-link pre-selection.
+     */
+    public function testFleetPageRendersAcsQuickJoinAndArrivalSyncPreviewForActiveInvitedUnions(): void
+    {
+        $frozenNow = Date::createFromTimestamp(1767090000);
+        Date::setTestNow($frozenNow);
+
+        $allyUser = User::factory()->create();
+        $createdUnionIds = [];
+        $createdMissionIds = [];
+
+        try {
+            $nowTs = (int)$frozenNow->timestamp;
+            $unionArrivalTs = $nowTs + 1000; // remaining = 1000s => max +30% delay = 300s => max arrival = $nowTs + 1300
+            $expectedUnionUtc = Date::createFromTimestamp($unionArrivalTs)->utc()->format('H:i:s') . ' UTC';
+
+            // 1. Active union where current player is invited
+            $invitedUnion = FleetUnion::create([
+                'user_id' => $allyUser->id,
+                'name' => 'StrikeAlpha',
+                'galaxy_to' => 2,
+                'system_to' => 45,
+                'position_to' => 8,
+                'planet_type_to' => 1,
+                'time_arrival' => $unionArrivalTs,
+                'max_fleets' => 16,
+                'max_players' => 5,
+            ]);
+            $createdUnionIds[] = $invitedUnion->id;
+
+            FleetUnionInvite::create([
+                'fleet_union_id' => $invitedUnion->id,
+                'user_id' => $this->currentUserId,
+            ]);
+
+            $createdMissionIds[] = DB::table('fleet_missions')->insertGetId([
+                'user_id' => $allyUser->id,
+                'planet_id_from' => $this->planetService->getPlanetId(),
+                'galaxy_from' => 1,
+                'system_from' => 1,
+                'position_from' => 1,
+                'type_from' => 1,
+                'galaxy_to' => 2,
+                'system_to' => 45,
+                'position_to' => 8,
+                'type_to' => 1,
+                'mission_type' => 2,
+                'time_departure' => $nowTs - 200,
+                'time_arrival' => $unionArrivalTs,
+                'light_fighter' => 10,
+                'processed' => 0,
+                'canceled' => 0,
+                'union_id' => $invitedUnion->id,
+                'union_slot' => 1,
+            ]);
+
+            // 2. Active union where current player is NOT invited (must be excluded)
+            $uninvitedUnion = FleetUnion::create([
+                'user_id' => $allyUser->id,
+                'name' => 'SecretStrike',
+                'galaxy_to' => 3,
+                'system_to' => 12,
+                'position_to' => 4,
+                'planet_type_to' => 1,
+                'time_arrival' => $unionArrivalTs + 500,
+                'max_fleets' => 16,
+                'max_players' => 5,
+            ]);
+            $createdUnionIds[] = $uninvitedUnion->id;
+
+            $createdMissionIds[] = DB::table('fleet_missions')->insertGetId([
+                'user_id' => $allyUser->id,
+                'planet_id_from' => $this->planetService->getPlanetId(),
+                'galaxy_from' => 1,
+                'system_from' => 1,
+                'position_from' => 1,
+                'type_from' => 1,
+                'galaxy_to' => 3,
+                'system_to' => 12,
+                'position_to' => 4,
+                'type_to' => 1,
+                'mission_type' => 2,
+                'time_departure' => $nowTs - 100,
+                'time_arrival' => $unionArrivalTs + 500,
+                'light_fighter' => 5,
+                'processed' => 0,
+                'canceled' => 0,
+                'union_id' => $uninvitedUnion->id,
+                'union_slot' => 1,
+            ]);
+
+            // 3. Expired union where current player WAS invited (must be excluded)
+            $expiredUnion = FleetUnion::create([
+                'user_id' => $allyUser->id,
+                'name' => 'ExpiredStrike',
+                'galaxy_to' => 4,
+                'system_to' => 9,
+                'position_to' => 6,
+                'planet_type_to' => 1,
+                'time_arrival' => $nowTs - 60,
+                'max_fleets' => 16,
+                'max_players' => 5,
+            ]);
+            $createdUnionIds[] = $expiredUnion->id;
+
+            FleetUnionInvite::create([
+                'fleet_union_id' => $expiredUnion->id,
+                'user_id' => $this->currentUserId,
+            ]);
+
+            $createdMissionIds[] = DB::table('fleet_missions')->insertGetId([
+                'user_id' => $allyUser->id,
+                'planet_id_from' => $this->planetService->getPlanetId(),
+                'galaxy_from' => 1,
+                'system_from' => 1,
+                'position_from' => 1,
+                'type_from' => 1,
+                'galaxy_to' => 4,
+                'system_to' => 9,
+                'position_to' => 6,
+                'type_to' => 1,
+                'mission_type' => 2,
+                'time_departure' => $nowTs - 600,
+                'time_arrival' => $nowTs - 60,
+                'light_fighter' => 5,
+                'processed' => 0,
+                'canceled' => 0,
+                'union_id' => $expiredUnion->id,
+                'union_slot' => 1,
+            ]);
+
+            // Base /fleet load: shows invited active union, hides uninvited & expired unions
+            $response = $this->get(route('fleet.index'));
+            $response->assertStatus(200);
+
+            $response->assertSee('id="iaAcsQuickJoinBar"', false);
+            $response->assertSee(__('t_ingame.fleet.acs_quick_join_title'));
+            $response->assertSee('StrikeAlpha');
+            $response->assertSee('[2:45:8]');
+            $response->assertSee($expectedUnionUtc);
+            $response->assertSee(__('t_ingame.fleet.acs_quick_join_slots', [
+                'fleets' => 1,
+                'max_fleets' => 16,
+                'players' => 1,
+                'max_players' => 5,
+            ]));
+            $response->assertSee('js-ia-acs-quick-join', false);
+            $response->assertDontSee('SecretStrike');
+            $response->assertDontSee('ExpiredStrike');
+
+            // Arrival Sync Preview DOM slots next to Step 3 speed slider
+            $response->assertSee('id="iaAcsSyncPreview"', false);
+            $response->assertSee('id="iaAcsSyncUnionBadge"', false);
+            $response->assertSee('id="iaAcsSyncStatusPill"', false);
+            $response->assertSee('id="iaAcsSyncUnionUtc"', false);
+            $response->assertSee('id="iaAcsSyncWindowUtc"', false);
+            $response->assertSee('id="iaAcsSyncFleetUtc"', false);
+            $response->assertSee('id="iaAcsSyncMeterFill"', false);
+            $response->assertSee('id="iaAcsAutoFitSpeedBtn"', false);
+            $response->assertSee('id="iaAcsSyncClearBtn"', false);
+
+            // Verify enriched unions JS payload includes exact +30% delay math
+            $html = $response->getContent();
+            $this->assertIsString($html);
+            $matched = preg_match('/var unions = (\[.*?\]);/', $html, $matches);
+            $this->assertSame(1, $matched);
+            $this->assertArrayHasKey(1, $matches);
+            $decodedUnions = json_decode($matches[1], true);
+            $this->assertIsArray($decodedUnions);
+            $this->assertCount(1, $decodedUnions);
+            $this->assertSame($invitedUnion->id, $decodedUnions[0]['id']);
+            $this->assertSame('StrikeAlpha', $decodedUnions[0]['name']);
+            $this->assertSame(1, $decodedUnions[0]['fleet_count']);
+            $this->assertSame(16, $decodedUnions[0]['max_fleets']);
+            $this->assertSame(1, $decodedUnions[0]['player_count']);
+            $this->assertSame(5, $decodedUnions[0]['max_players']);
+            $this->assertTrue($decodedUnions[0]['can_join']);
+            $this->assertSame(30, $decodedUnions[0]['max_delay_pct']);
+            $this->assertSame(300, $decodedUnions[0]['max_delay_seconds']);
+            $this->assertSame($unionArrivalTs + 300, $decodedUnions[0]['max_arrival_time']);
+
+            // Deep-link ?union=<invitedUnionId> pre-selects the union, coordinates, mission=2, and reveals #iaAcsSyncPreview
+            $preselectedResponse = $this->get(route('fleet.index', ['union' => $invitedUnion->id]));
+            $preselectedResponse->assertStatus(200);
+            $preselectedResponse->assertSee('var unionID = ' . $invitedUnion->id . ';', false);
+            $preselectedResponse->assertSee('var mission = 2;', false);
+            $preselectedResponse->assertSee('"galaxy": 2,', false);
+            $preselectedResponse->assertSee('"system": 45,', false);
+            $preselectedResponse->assertSee('"position": 8,', false);
+            $preselectedResponse->assertSee('ia-acs-qj-card is-selected', false);
+            $preselectedResponse->assertSee(__('t_ingame.fleet.acs_quick_join_active'));
+
+            // Passing an uninvited union ID must NOT pre-select it
+            $unauthorizedResponse = $this->get(route('fleet.index', ['union' => $uninvitedUnion->id]));
+            $unauthorizedResponse->assertStatus(200);
+            $unauthorizedResponse->assertSee('var unionID = 0;', false);
+        } finally {
+            Date::setTestNow();
+
+            if (!empty($createdMissionIds)) {
+                DB::table('fleet_missions')->whereIn('parent_id', $createdMissionIds)->delete();
+                DB::table('fleet_missions')->whereIn('id', $createdMissionIds)->delete();
+            }
+            if (!empty($createdUnionIds)) {
+                DB::table('fleet_missions')->whereIn('union_id', $createdUnionIds)->update(['union_id' => null, 'union_slot' => null]);
+                DB::table('fleet_union_invites')->whereIn('fleet_union_id', $createdUnionIds)->delete();
+                DB::table('fleet_unions')->whereIn('id', $createdUnionIds)->delete();
+            }
+            DB::table('users')->where('id', $allyUser->id)->delete();
+        }
     }
 }

@@ -32453,7 +32453,7 @@ function FleetDispatcher(cfg) {
   this.orderNames = cfg.orderNames || [];
   this.orderDescriptions = cfg.orderDescriptions || [];
   this.mission = cfg.mission || this.fleetHelper.MISSION_NONE;
-  this.union = 0;
+  this.union = parseInt(cfg.unionID, 10) || 0;
   this.targetIsStrong = false;
   this.targetIsOutlaw = false;
   this.targetIsBuddyOrAllyMember = false;
@@ -33147,6 +33147,18 @@ FleetDispatcher.prototype.initFleet2 = function () {
     that.updateTarget();
     that.refresh();
   });
+  elem.on('click', '.js-ia-acs-quick-join', function (e) {
+    e.preventDefault();
+    that.quickJoinUnion($(e.currentTarget).data('union-id'));
+  });
+  elem.on('click', '#iaAcsSyncClearBtn', function (e) {
+    e.preventDefault();
+    that.clearCombatUnion();
+  });
+  elem.on('click', '#iaAcsAutoFitSpeedBtn', function (e) {
+    e.preventDefault();
+    that.applyAcsAutoFitSpeed($(e.currentTarget).attr('data-speed-val'));
+  });
   elem.on('click', '#selectMaxMetal', function (e) {
     e.preventDefault();
     that.selectMaxMetal();
@@ -33438,28 +33450,35 @@ FleetDispatcher.prototype.refreshFleetTimes = function () {
 
   duration = !isNaN(duration) && isFinite(duration) ? duration : 0;
   holdingTime = !isNaN(holdingTime) && isFinite(holdingTime) ? holdingTime : 0;
-  let arrivalTime = getFormatedDate(serverTime.getTime() + duration * 1000, '[d].[m].[y] [G]:[i]:[s]');
-  let returnTime = getFormatedDate(serverTime.getTime() + (2 * duration + holdingTime) * 1000, '[d].[m].[y] [G]:[i]:[s]');
-  $('#fleet2 #arrivalTime').html(arrivalTime);
-  $('#fleet2 #returnTime').html(returnTime);
+  let nowMs = serverTime.getTime();
+  let effectiveArrivalMs = nowMs + duration * 1000;
+  let effectiveReturnMs = nowMs + (2 * duration + holdingTime) * 1000;
 
-  if (this.mission === this.fleetHelper.MISSION_UNIONATTACK) {
+  if (this.mission === this.fleetHelper.MISSION_UNIONATTACK && this.union > 0) {
     let union = this.getUnionData(this.union);
 
     if (union !== null) {
-      let durationAKS = parseInt(union.time - serverTime.getTime() / 1000);
+      let nowSec = Math.floor(nowMs / 1000);
+      let durationAKS = Math.max(0, parseInt(union.time - nowSec, 10));
       let unionArrivalTime = formatTime(durationAKS);
       $('#durationAKS').html(unionArrivalTime);
-      // TODO: Show the player the actual synchronized arrival time they will be locked to.
-      // If this fleet arrives earlier than the union, it will be delayed to union.time.
-      // If this fleet arrives later (within the 30% delay window), all union members
-      // will be pushed to this fleet's arrival time. The live #arrivalTime display above
-      // should reflect the post-sync arrival time so the player knows exactly when their
-      // fleet will land before confirming dispatch.
+
+      let unionArrivalMs = union.time * 1000;
+      if (unionArrivalMs > effectiveArrivalMs) {
+        effectiveArrivalMs = unionArrivalMs;
+        effectiveReturnMs = effectiveArrivalMs + (duration + holdingTime) * 1000;
+      }
     }
   }
 
+  let arrivalTime = getFormatedDate(effectiveArrivalMs, '[d].[m].[y] [G]:[i]:[s]');
+  let returnTime = getFormatedDate(effectiveReturnMs, '[d].[m].[y] [G]:[i]:[s]');
+  $('#fleet2 #arrivalTime').html(arrivalTime);
+  $('#fleet2 #returnTime').html(returnTime);
+
   this.refreshTimingPreview();
+  this.refreshAcsQuickJoinBar();
+  this.refreshAcsSyncPreview();
 };
 
 FleetDispatcher.prototype.iaFormatUtcTime = function (tsSec) {
@@ -33679,6 +33698,460 @@ FleetDispatcher.prototype.refreshTimingPreview = function () {
   recallSubEl.text(recallLandsTpl.replace(':time', recallLandsDisplay));
 };
 
+FleetDispatcher.prototype.getAcsDuration = function (speedPercentVal) {
+  if (!this.fleetHelper || !this.shipsToSend || this.shipsToSend.length === 0) {
+    return 0;
+  }
+  let distance = this.getDistance();
+  let maxSpeed = this.getMaxSpeed();
+  let speedVal = parseFloat(speedPercentVal);
+  if (isNaN(speedVal) || speedVal <= 0 || isNaN(maxSpeed) || maxSpeed <= 0 || !isFinite(maxSpeed)) {
+    return 0;
+  }
+  let duration = this.fleetHelper.calcDuration(distance, maxSpeed, speedVal, this.fleetHelper.MISSION_UNIONATTACK);
+  return !isNaN(duration) && isFinite(duration) && duration > 0 ? Math.round(duration) : 0;
+};
+
+FleetDispatcher.prototype.computeAcsSyncPreview = function (nowUtcSec, durationSec, union) {
+  if (!union || !union.time) {
+    return null;
+  }
+
+  let unionArrivalTs = parseInt(union.time, 10) || 0;
+  let remainingSec = Math.max(0, unionArrivalTs - nowUtcSec);
+  let maxDelayPct = parseInt(union.max_delay_pct, 10) || 30;
+  let maxDelaySec = Math.floor(remainingSec * (maxDelayPct / 100));
+  let maxArrivalTs = unionArrivalTs + maxDelaySec;
+  let oneWaySec = !isNaN(durationSec) && isFinite(durationSec) && durationSec > 0 ? Math.round(durationSec) : 0;
+
+  if (remainingSec <= 0) {
+    return {
+      status: 'expired',
+      unionArrivalTs: unionArrivalTs,
+      remainingSec: 0,
+      maxDelayPct: maxDelayPct,
+      maxDelaySec: 0,
+      maxArrivalTs: unionArrivalTs,
+      oneWaySec: oneWaySec,
+      rawArrivalTs: oneWaySec > 0 ? nowUtcSec + oneWaySec : null,
+      effectiveArrivalTs: unionArrivalTs,
+      delaySec: 0,
+      earlyBySec: 0,
+      overBySec: 0,
+      delayBudgetPct: 100
+    };
+  }
+
+  if (oneWaySec <= 0) {
+    return {
+      status: 'no_ships',
+      unionArrivalTs: unionArrivalTs,
+      remainingSec: remainingSec,
+      maxDelayPct: maxDelayPct,
+      maxDelaySec: maxDelaySec,
+      maxArrivalTs: maxArrivalTs,
+      oneWaySec: 0,
+      rawArrivalTs: null,
+      effectiveArrivalTs: unionArrivalTs,
+      delaySec: 0,
+      earlyBySec: 0,
+      overBySec: 0,
+      delayBudgetPct: 0
+    };
+  }
+
+  let rawArrivalTs = nowUtcSec + oneWaySec;
+  if (rawArrivalTs <= unionArrivalTs) {
+    return {
+      status: 'synced',
+      unionArrivalTs: unionArrivalTs,
+      remainingSec: remainingSec,
+      maxDelayPct: maxDelayPct,
+      maxDelaySec: maxDelaySec,
+      maxArrivalTs: maxArrivalTs,
+      oneWaySec: oneWaySec,
+      rawArrivalTs: rawArrivalTs,
+      effectiveArrivalTs: unionArrivalTs,
+      delaySec: 0,
+      earlyBySec: unionArrivalTs - rawArrivalTs,
+      overBySec: 0,
+      delayBudgetPct: 0
+    };
+  }
+
+  let delaySec = rawArrivalTs - unionArrivalTs;
+  if (rawArrivalTs <= maxArrivalTs) {
+    let budgetPct = maxDelaySec > 0 ? Math.min(100, Math.round((delaySec / maxDelaySec) * 100)) : 100;
+    return {
+      status: 'within_window',
+      unionArrivalTs: unionArrivalTs,
+      remainingSec: remainingSec,
+      maxDelayPct: maxDelayPct,
+      maxDelaySec: maxDelaySec,
+      maxArrivalTs: maxArrivalTs,
+      oneWaySec: oneWaySec,
+      rawArrivalTs: rawArrivalTs,
+      effectiveArrivalTs: rawArrivalTs,
+      delaySec: delaySec,
+      earlyBySec: 0,
+      overBySec: 0,
+      delayBudgetPct: budgetPct
+    };
+  }
+
+  return {
+    status: 'too_slow',
+    unionArrivalTs: unionArrivalTs,
+    remainingSec: remainingSec,
+    maxDelayPct: maxDelayPct,
+    maxDelaySec: maxDelaySec,
+    maxArrivalTs: maxArrivalTs,
+    oneWaySec: oneWaySec,
+    rawArrivalTs: rawArrivalTs,
+    effectiveArrivalTs: rawArrivalTs,
+    delaySec: delaySec,
+    earlyBySec: 0,
+    overBySec: rawArrivalTs - maxArrivalTs,
+    delayBudgetPct: 100
+  };
+};
+
+FleetDispatcher.prototype.findBestFittingAcsSpeed = function (nowUtcSec, union) {
+  let speedEl = $('#speedPercentage');
+  let stepPct = parseInt(speedEl.attr('stepsize'), 10);
+  if (isNaN(stepPct) || (stepPct !== 5 && stepPct !== 10)) {
+    stepPct = 10;
+  }
+
+  let unionArrivalTs = parseInt(union.time, 10) || 0;
+  let remainingSec = Math.max(0, unionArrivalTs - nowUtcSec);
+  let maxDelayPct = parseInt(union.max_delay_pct, 10) || 30;
+  let maxArrivalTs = unionArrivalTs + Math.floor(remainingSec * (maxDelayPct / 100));
+
+  let fittingSpeedVal = null;
+  let fittingSpeedPct = null;
+  for (let pct = stepPct; pct <= 100; pct += stepPct) {
+    let val = pct / 10;
+    let dur = this.getAcsDuration(val);
+    if (dur > 0 && nowUtcSec + dur <= maxArrivalTs) {
+      fittingSpeedVal = val;
+      fittingSpeedPct = pct;
+      break;
+    }
+  }
+
+  let durAt100 = this.getAcsDuration(10);
+  let overAt100Sec = durAt100 > 0 ? Math.max(0, (nowUtcSec + durAt100) - maxArrivalTs) : 0;
+
+  return {
+    fittingSpeedVal: fittingSpeedVal,
+    fittingSpeedPct: fittingSpeedPct,
+    overAt100Sec: overAt100Sec
+  };
+};
+
+FleetDispatcher.prototype.applyAcsAutoFitSpeed = function (speedValRaw) {
+  let speedVal = parseFloat(speedValRaw);
+  if (isNaN(speedVal) || speedVal <= 0 || speedVal > 10) {
+    return;
+  }
+
+  let speedEl = $('#speedPercentage');
+  let speedBar = speedEl.data('percentageBarInstance');
+  if (speedBar) {
+    speedBar.setValue(speedVal);
+    speedBar.updateBar();
+  }
+  this.setFleetPercent(speedVal);
+  this.refresh();
+};
+
+FleetDispatcher.prototype.clearCombatUnion = function () {
+  this.union = 0;
+  let aksbox = $('#aksbox');
+  if (aksbox.length) {
+    aksbox.val('-');
+    if (typeof aksbox.ogameDropDown === 'function') {
+      aksbox.ogameDropDown('select', '-');
+    }
+  }
+  if (this.fleetHelper && this.mission === this.fleetHelper.MISSION_UNIONATTACK) {
+    this.mission = this.fleetHelper.MISSION_NONE;
+  }
+  this.refresh();
+};
+
+FleetDispatcher.prototype.quickJoinUnion = function (unionId) {
+  let id = parseInt(unionId, 10) || 0;
+  if (id <= 0 || this.union === id) {
+    this.clearCombatUnion();
+    return;
+  }
+
+  let union = this.getUnionData(id);
+  if (!union || union.can_join === false) {
+    return;
+  }
+
+  let optionVal = [
+    union.galaxy,
+    union.system,
+    union.position,
+    union.planet_type,
+    union.name,
+    union.id
+  ].join('#');
+
+  let aksbox = $('#aksbox');
+  if (aksbox.length) {
+    aksbox.val(optionVal);
+    if (typeof aksbox.ogameDropDown === 'function') {
+      aksbox.ogameDropDown('select', optionVal);
+    }
+  }
+
+  $('#galaxy').val(union.galaxy);
+  $('#system').val(union.system);
+  $('#position').val(union.position);
+  this.setTargetType(parseInt(union.planet_type, 10), true);
+  this.union = union.id;
+  if (this.fleetHelper) {
+    this.mission = this.fleetHelper.MISSION_NONE;
+  }
+  this.updateTarget(true);
+  this.refresh();
+};
+
+FleetDispatcher.prototype.refreshAcsQuickJoinBar = function () {
+  let bar = $('#iaAcsQuickJoinBar');
+  if (!bar.length) {
+    return;
+  }
+
+  let loca = this.loca || {};
+  let nowUtcSec = Math.floor(Date.now() / 1000) + (this.iaServerOffsetSec || 0);
+  let activeId = parseInt(this.union, 10) || 0;
+  let etaTpl = loca.LOCA_FLEET_ACS_QUICK_JOIN_ETA || 'T-:eta';
+  let btnJoinLabel = loca.LOCA_FLEET_ACS_QUICK_JOIN_BTN || 'Quick-Join';
+  let btnActiveLabel = loca.LOCA_FLEET_ACS_QUICK_JOIN_ACTIVE || 'Selected';
+  let btnFullLabel = loca.LOCA_FLEET_ACS_QUICK_JOIN_FULL || 'Full';
+  let expiredLabel = loca.LOCA_FLEET_ACS_SYNC_STATUS_EXPIRED || 'Union Landed';
+
+  let that = this;
+  bar.find('.ia-acs-qj-card').each(function () {
+    let card = $(this);
+    let uid = parseInt(card.attr('data-union-id'), 10) || 0;
+    let union = that.getUnionData(uid);
+    let uTime = parseInt(card.attr('data-union-time'), 10) || (union ? union.time : 0);
+    let remSec = Math.max(0, uTime - nowUtcSec);
+    let isSelected = activeId > 0 && activeId === uid;
+    let isExpired = remSec <= 0;
+    let isFull = union ? union.can_join === false : false;
+
+    card
+      .toggleClass('is-selected', isSelected)
+      .toggleClass('is-expired', isExpired)
+      .toggleClass('is-full', isFull);
+
+    let etaEl = card.find('[data-union-eta]');
+    if (isExpired) {
+      etaEl.text(expiredLabel);
+    } else {
+      etaEl.text(etaTpl.replace(':eta', formatTime(remSec)));
+    }
+
+    let btn = card.find('.js-ia-acs-quick-join');
+    btn.toggleClass('is-active', isSelected);
+    if (isFull) {
+      btn.prop('disabled', true).text(btnFullLabel);
+    } else if (isExpired) {
+      btn.prop('disabled', true).text(expiredLabel);
+    } else {
+      btn.prop('disabled', false).text(isSelected ? btnActiveLabel : btnJoinLabel);
+    }
+  });
+};
+
+FleetDispatcher.prototype.refreshAcsSyncPreview = function () {
+  let panel = $('#iaAcsSyncPreview');
+  if (!panel.length) {
+    return;
+  }
+
+  let unionId = parseInt(this.union, 10) || 0;
+  let union = unionId > 0 ? this.getUnionData(unionId) : null;
+  if (!union) {
+    panel.prop('hidden', true).removeClass('is-ok is-warn is-err');
+    return;
+  }
+
+  panel.prop('hidden', false);
+
+  let loca = this.loca || {};
+  let nowUtcSec = Math.floor(Date.now() / 1000) + (this.iaServerOffsetSec || 0);
+  let acsDuration = this.getAcsDuration(this.speedPercent);
+  let sync = this.computeAcsSyncPreview(nowUtcSec, acsDuration, union);
+  if (!sync) {
+    panel.prop('hidden', true);
+    return;
+  }
+
+  let coordsLabel = '[' + union.galaxy + ':' + union.system + ':' + union.position + ']';
+  let slotsTpl = loca.LOCA_FLEET_ACS_QUICK_JOIN_SLOTS || ':fleets/:max_fleets fleets · :players/:max_players cmdrs';
+  let slotsText = slotsTpl
+    .replace(':fleets', String(union.fleet_count !== undefined ? union.fleet_count : 1))
+    .replace(':max_fleets', String(union.max_fleets !== undefined ? union.max_fleets : 16))
+    .replace(':players', String(union.player_count !== undefined ? union.player_count : 1))
+    .replace(':max_players', String(union.max_players !== undefined ? union.max_players : 5));
+  $('#iaAcsSyncUnionBadge').text(union.name + ' · ' + coordsLabel + ' · ' + slotsText);
+
+  let setClockCard = function (utcSel, daySel, tsSec, thatRef) {
+    if (!tsSec) {
+      $(utcSel).text('--:--:-- UTC').removeAttr('datetime').removeAttr('title');
+      $(daySel).text('').prop('hidden', true);
+      return;
+    }
+    let dayDiff = thatRef.iaUtcDayOffset(nowUtcSec, tsSec);
+    $(utcSel)
+      .text(thatRef.iaFormatUtcTime(tsSec))
+      .attr('datetime', new Date(tsSec * 1000).toISOString())
+      .attr('title', thatRef.iaFormatUtcFull(tsSec));
+    if (dayDiff > 0) {
+      $(daySel).text('+' + dayDiff + 'd').prop('hidden', false);
+    } else {
+      $(daySel).text('').prop('hidden', true);
+    }
+  };
+
+  setClockCard('#iaAcsSyncUnionUtc', '#iaAcsSyncUnionDay', sync.unionArrivalTs, this);
+  setClockCard('#iaAcsSyncWindowUtc', '#iaAcsSyncWindowDay', sync.maxArrivalTs, this);
+  setClockCard('#iaAcsSyncFleetUtc', '#iaAcsSyncFleetDay', sync.effectiveArrivalTs, this);
+
+  let unionSubTpl = loca.LOCA_FLEET_ACS_SYNC_UNION_SUB || 'In :eta · Lead: :creator';
+  $('#iaAcsSyncUnionSub').text(
+    sync.status === 'expired'
+      ? (loca.LOCA_FLEET_ACS_SYNC_EXPIRED_SUB || 'This ACS union has already arrived')
+      : unionSubTpl
+          .replace(':eta', formatTime(sync.remainingSec))
+          .replace(':creator', union.creator || '')
+  );
+
+  let windowSubTpl = loca.LOCA_FLEET_ACS_SYNC_WINDOW_SUB || 'Max slow-down: +:delay (30% cap)';
+  $('#iaAcsSyncWindowSub').text(windowSubTpl.replace(':delay', formatTime(sync.maxDelaySec)));
+
+  let statusPill = $('#iaAcsSyncStatusPill');
+  let fleetSub = $('#iaAcsSyncFleetSub');
+  let meterFill = $('#iaAcsSyncMeterFill');
+  let meterText = $('#iaAcsSyncMeterText');
+  let hintEl = $('#iaAcsSyncHint');
+  let autoFitBtn = $('#iaAcsAutoFitSpeedBtn');
+
+  panel.removeClass('is-ok is-warn is-err');
+  statusPill.removeClass('is-ok is-warn is-err');
+  meterFill.removeClass('is-ok is-warn is-err');
+  autoFitBtn.prop('hidden', true).attr('data-speed-val', '');
+
+  let currentSpeedPct = Math.round((parseFloat(this.speedPercent) || 10) * 10);
+
+  if (sync.status === 'expired') {
+    panel.addClass('is-err');
+    statusPill.addClass('is-err').text(loca.LOCA_FLEET_ACS_SYNC_STATUS_EXPIRED || 'Union Landed');
+    fleetSub.text(loca.LOCA_FLEET_ACS_SYNC_EXPIRED_SUB || 'This ACS union has already arrived');
+    meterFill.addClass('is-err').css('width', '100%');
+    meterText.text(loca.LOCA_FLEET_ACS_SYNC_STATUS_EXPIRED || 'Union Landed');
+    hintEl.text(loca.LOCA_FLEET_ACS_SYNC_HINT_EXPIRED || 'This ACS union has already reached its target and can no longer be joined.');
+    return;
+  }
+
+  if (union.can_join === false) {
+    panel.addClass('is-err');
+    statusPill.addClass('is-err').text(loca.LOCA_FLEET_ACS_QUICK_JOIN_FULL || 'Full');
+    fleetSub.text(loca.LOCA_FLEET_ACS_SYNC_HINT_FULL || 'This ACS union has reached its fleet or player capacity.');
+    meterFill.addClass('is-err').css('width', '100%');
+    meterText.text(slotsText);
+    hintEl.text(loca.LOCA_FLEET_ACS_SYNC_HINT_FULL || 'This ACS union has reached its fleet or player capacity.');
+    return;
+  }
+
+  if (sync.status === 'no_ships') {
+    let unavail = loca.LOCA_FLEET_TIMING_UNAVAILABLE || 'Select target & ships';
+    statusPill.text(unavail);
+    fleetSub.text(unavail);
+    meterFill.css('width', '0%');
+    meterText.text(unavail);
+    hintEl.text(unavail);
+    return;
+  }
+
+  if (sync.status === 'synced') {
+    panel.addClass('is-ok');
+    statusPill.addClass('is-ok').text(loca.LOCA_FLEET_ACS_SYNC_STATUS_SYNCED || 'Synced (+0s delay)');
+    let earlyTpl = loca.LOCA_FLEET_ACS_SYNC_EARLY_SUB || 'Arrives -:early early — holds to union';
+    fleetSub.text(earlyTpl.replace(':early', formatTime(sync.earlyBySec)));
+    meterFill.addClass('is-ok').css('width', '0%');
+    meterText.text(loca.LOCA_FLEET_ACS_SYNC_METER_ZERO || '0% used (arrives on time)');
+    hintEl.text(loca.LOCA_FLEET_ACS_SYNC_HINT_SYNCED || 'Fleet arrives early and locks to the union strike clock without delaying teammates.');
+    return;
+  }
+
+  if (sync.status === 'within_window') {
+    panel.addClass('is-warn');
+    statusPill.addClass('is-warn').text(loca.LOCA_FLEET_ACS_SYNC_STATUS_WINDOW || 'Fits +30% Window');
+    let delaySubTpl = loca.LOCA_FLEET_ACS_SYNC_DELAY_SUB || 'Delays union +:delay (:pct% of 30% cap)';
+    fleetSub.text(
+      delaySubTpl
+        .replace(':delay', formatTime(sync.delaySec))
+        .replace(':pct', String(sync.delayBudgetPct))
+    );
+    meterFill.addClass('is-warn').css('width', sync.delayBudgetPct + '%');
+    let meterUsedTpl = loca.LOCA_FLEET_ACS_SYNC_METER_USED || ':pct% of +30% cap (+:delay / +:max)';
+    meterText.text(
+      meterUsedTpl
+        .replace(':pct', String(sync.delayBudgetPct))
+        .replace(':delay', formatTime(sync.delaySec))
+        .replace(':max', formatTime(sync.maxDelaySec))
+    );
+    let winHintTpl = loca.LOCA_FLEET_ACS_SYNC_HINT_WINDOW || 'Valid join: pushes the entire union arrival forward by +:delay to :new_time.';
+    hintEl.text(
+      winHintTpl
+        .replace(':delay', formatTime(sync.delaySec))
+        .replace(':new_time', this.iaFormatUtcTime(sync.effectiveArrivalTs))
+    );
+    return;
+  }
+
+  // status === 'too_slow'
+  panel.addClass('is-err');
+  statusPill.addClass('is-err').text(loca.LOCA_FLEET_ACS_SYNC_STATUS_TOO_SLOW || 'Exceeds +30% Cap');
+  let overSubTpl = loca.LOCA_FLEET_ACS_SYNC_OVER_SUB || 'Over +30% cap by +:over';
+  fleetSub.text(overSubTpl.replace(':over', formatTime(sync.overBySec)));
+  meterFill.addClass('is-err').css('width', '100%');
+  let meterOverTpl = loca.LOCA_FLEET_ACS_SYNC_METER_OVER || 'Over cap (+:over past +:max limit)';
+  meterText.text(
+    meterOverTpl
+      .replace(':over', formatTime(sync.overBySec))
+      .replace(':max', formatTime(sync.maxDelaySec))
+  );
+
+  let bestSpeed = this.findBestFittingAcsSpeed(nowUtcSec, union);
+  if (bestSpeed.fittingSpeedVal !== null && bestSpeed.fittingSpeedPct !== null) {
+    let slowHintTpl = loca.LOCA_FLEET_ACS_SYNC_HINT_TOO_SLOW || 'Too slow at :current% speed — exceeds the +30% delay limit by +:over.';
+    hintEl.text(
+      slowHintTpl
+        .replace(':current', String(currentSpeedPct))
+        .replace(':over', formatTime(sync.overBySec))
+    );
+    let autoFitTpl = loca.LOCA_FLEET_ACS_SYNC_AUTOFIT_BTN || 'Auto-Fit Speed (:pct%)';
+    autoFitBtn
+      .text(autoFitTpl.replace(':pct', String(bestSpeed.fittingSpeedPct)))
+      .attr('data-speed-val', String(bestSpeed.fittingSpeedVal))
+      .prop('hidden', false);
+  } else {
+    let impossibleTpl = loca.LOCA_FLEET_ACS_SYNC_HINT_IMPOSSIBLE || 'Even at 100% speed this fleet misses the +30% window by +:over — drop slower ships or launch closer.';
+    hintEl.text(impossibleTpl.replace(':over', formatTime(bestSpeed.overAt100Sec || sync.overBySec)));
+  }
+};
+
 FleetDispatcher.prototype.refreshMaxSpeed = function () {
   let maxSpeed = this.getMaxSpeed();
   $('#maxspeed').html(tsdpkt(maxSpeed));
@@ -33767,6 +34240,9 @@ FleetDispatcher.prototype.resetDropDown = function (elementId) {
 
   if (selection.length === 0) {
     $(elementId).ogameDropDown('select', '-');
+    if (elementId === '#aksbox') {
+      this.union = 0;
+    }
   }
 };
 
@@ -33779,6 +34255,8 @@ FleetDispatcher.prototype.selectShortLink = function (elem) {
     $('#system').val(parts[1]);
     $('#position').val(parts[2]);
     this.setTargetType(parseInt(parts[3]), true);
+    this.union = 0;
+    $('#aksbox').ogameDropDown('select', '-');
   }
 };
 
@@ -33802,6 +34280,9 @@ FleetDispatcher.prototype.selectCombatUnion = function (elem) {
     $('#position').val(parts[2]);
     this.setTargetType(parseInt(parts[3]), true);
     this.union = parseInt(parts[5]);
+    if (this.fleetHelper && this.mission !== this.fleetHelper.MISSION_UNIONATTACK) {
+      this.mission = this.fleetHelper.MISSION_NONE;
+    }
   } else {
     this.union = 0;
   }

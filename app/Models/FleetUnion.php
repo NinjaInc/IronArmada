@@ -30,6 +30,7 @@ use OGame\Models\Planet\Coordinate;
  * @property Carbon|null $updated_at
  * @property-read User $creator
  * @property-read Collection<int, FleetMission> $fleetMissions
+ * @property-read Collection<int, FleetMission> $activeFleetMissions
  * @property-read int|null $fleet_missions_count
  * @method static Builder|FleetUnion newModelQuery()
  * @method static Builder|FleetUnion newQuery()
